@@ -1,0 +1,18 @@
+# Secrets
+.env
+*.jks
+*.keystore
+google-services.json
+GoogleService-Info.plist
+
+# Build output
+build/
+.gradle/
+.kotlin/
+local.properties
+DerivedData/
+xcuserdata/
+
+# Editors and system
+.idea/
+.DS_Store
