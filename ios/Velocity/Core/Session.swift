@@ -13,11 +13,15 @@ final class Session {
     }
 
     private(set) var state = State.loading
+    /// The live ride this phone is connected to, if any.
+    private(set) var live: LiveRide?
     let api: APIClient
+    private let openSocket: (URLRequest) -> LiveSocket
 
-    init(api: APIClient) {
+    init(api: APIClient, openSocket: @escaping (URLRequest) -> LiveSocket = { WebSocket($0) }) {
         self.api = api
-        api.onLoggedOut = { [weak self] in self?.state = .loggedOut }
+        self.openSocket = openSocket
+        api.onLoggedOut = { [weak self] in self?.showLogin() }
     }
 
     static func forApp() -> Session {
@@ -61,8 +65,30 @@ final class Session {
     }
 
     func logOut() async {
+        live?.stop()
         await api.logOut()
+        showLogin()
+    }
+
+    private func showLogin() {
+        live?.stop()
+        live = nil
         state = .loggedOut
+    }
+
+    /// Opens the live map of a ride. Going back to the same one doesn't start again.
+    func goLive(_ ride: UUID) -> LiveRide? {
+        guard let profile else { return nil }
+        if let live, live.rideId == ride, !live.isOver { return live }
+        live?.stop()
+        let new = LiveRide(rideId: ride, myId: profile.id, api: api, openSocket: openSocket)
+        #if DEBUG
+        new.start(sharingLocation: !Demo.isOn)
+        #else
+        new.start()
+        #endif
+        live = new
+        return new
     }
 
     // MARK: - Profile
@@ -84,7 +110,7 @@ final class Session {
     func deleteAccount() async throws {
         try await api.delete("/me")
         api.forget()
-        state = .loggedOut
+        showLogin()
     }
 
     func addBike(make: String, model: String, engineCc: Int?) async throws {

@@ -11,6 +11,7 @@ struct RideView: View {
     @State private var ride: Ride?
     @State private var bikeId: UUID?
     @State private var isEditing = false
+    @State private var live: LiveRide?
     @State private var confirming: Confirmation?
     @State private var error: (any Error)?
 
@@ -37,6 +38,7 @@ struct RideView: View {
         List {
             if let ride {
                 RideHeader(ride: ride.summary)
+                if ride.summary.status == .live, ride.details != nil { liveMap(ride.summary) }
                 if let details = ride.details {
                     RidePlaces(details: details)
                     if isHost(ride.summary) { hostTools(ride.summary, details) }
@@ -66,6 +68,9 @@ struct RideView: View {
                 RideFormView(editing: ride.summary, details: details) { self.ride = $0 }
             }
         }
+        .fullScreenCover(item: $live, onDismiss: { Task { await load() } }) {
+            LiveMapView(live: $0)
+        }
         .confirmationDialog(
             confirming.map { "\($0.rawValue)?" } ?? "",
             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
@@ -78,6 +83,17 @@ struct RideView: View {
         .task { await load() }
         .refreshable { await load() }
         .errorAlert($error)
+    }
+
+    private func liveMap(_ ride: RideSummary) -> some View {
+        Section {
+            Button("Open live map", systemImage: "location.fill") {
+                live = session.goLive(ride.id)
+            }
+        } footer: {
+            Text("Shares your location with this group, also when the screen is off. "
+                + "It stops when the ride ends or when you choose Stop sharing.")
+        }
     }
 
     @ViewBuilder
@@ -184,7 +200,9 @@ struct RideView: View {
         do {
             switch action {
             case .start: ride = try await session.api.change(id, .start)
-            case .end: ride = try await session.api.change(id, .end)
+            case .end:
+                ride = try await session.api.change(id, .end)
+                if session.live?.rideId == id { session.live?.stop() }
             case .cancel: ride = try await session.api.change(id, .cancel)
             case .leave: try await leave()
             }

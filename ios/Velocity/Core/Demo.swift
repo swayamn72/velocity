@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// Made-up data for screenshots and UI tests. It is not part of the released app.
-/// Start the app with `-demo` and `new`, `setup` or `rider`. Add `-dark` for dark mode.
+/// Start the app with `-demo` and `new`, `setup`, `rider` or `live`. Add `-dark` for dark mode.
 enum Demo {
     /// Empty means that the app follows the phone's setting, as it normally does.
     static var colorScheme: ColorScheme? {
@@ -21,29 +21,39 @@ enum Demo {
             api: APIClient(
                 baseURL: URL(string: "https://demo.invalid")!,
                 tokens: MemoryTokenStore(mode == "new" ? nil : "demo"),
-                transport: { reply(to: $0, isSetUp: mode == "rider") }))
+                transport: { reply(to: $0, mode: mode) }),
+            openSocket: { _ in DemoSocket() })
     }
 
-    private static func reply(to request: URLRequest, isSetUp: Bool) -> (Data, URLResponse) {
+    private static func reply(to request: URLRequest, mode: String) -> (Data, URLResponse) {
         let json = switch request.url!.path {
         case "/auth/refresh", "/auth/google":
             #"{"access_token": "demo", "refresh_token": "demo"}"#
         case "/me":
-            isSetUp ? rider : newRider
+            mode == "setup" ? newRider : rider
         case "/me/rides":
             "[\(joinedRide), \(hostedRide)]"
         case "/rides/search":
             "{\"rides\": [\(joinedRide)], \"next\": null}"
         case let path where path.hasSuffix("/requests"):
             requests
+        case let path where path.hasSuffix("/signals"):
+            request.httpMethod == "GET" ? "[]" : "{}"
+        case let path where path.hasSuffix("/contacts"):
+            #"[{"slot": 1, "name": "Father", "phone": "+919876500000"}]"#
         case let path where path.hasSuffix("F4"):
             joinedRide
         default:
             hostedRide
         }
+        // One ride for all screens: still planned, or on the road.
+        let body = mode == "live"
+            ? json.replacing("\"status\": \"scheduled\", \"visibility\": \"invite_only\"",
+                with: "\"status\": \"live\", \"visibility\": \"invite_only\"")
+            : json
         let response = HTTPURLResponse(
             url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-        return (Data(json.utf8), response)
+        return (Data(body.utf8), response)
     }
 
     private static let newRider = """
@@ -97,6 +107,37 @@ enum Demo {
          {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E4", "name": "Zoya", "role": "rider",
           "bike_make": null, "bike_model": null}]
         """
+}
+
+/// Two riders on the road, one of whom needs help.
+private final class DemoSocket: LiveSocket {
+    private var messages: [String] = {
+        let now = Date.now.formatted(.iso8601)
+        return [
+            """
+            {"type": "signal", "signal": {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964D1",
+             "user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "type": "help",
+             "lat": 18.99, "lng": 73.12, "created_at": "\(now)"}}
+            """,
+            """
+            {"type": "snapshot", "locations": [
+              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "lat": 18.93, "lng": 73.2,
+               "heading": 130, "received_at": "\(now)"},
+              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "lat": 18.99, "lng": 73.12,
+               "heading": null, "received_at": "2026-01-01T00:00:00Z"}]}
+            """,
+        ]
+    }()
+
+    func receive() async throws -> String {
+        if let next = messages.popLast() { return next }
+        try await Task.sleep(for: .seconds(3600))
+        return "{}"
+    }
+
+    func send(_ text: String) async throws {}
+    func ping(onAnswer: @escaping @Sendable () -> Void) { onAnswer() }
+    func close() {}
 }
 
 final class MemoryTokenStore: TokenStore {

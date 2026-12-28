@@ -26,6 +26,7 @@ jobs:
           - { name: logic, tests: VelocityTests }
           - { name: basics, tests: VelocityUITests/ScreenTests }
           - { name: rides, tests: VelocityUITests/RideScreenTests }
+          - { name: live, tests: VelocityUITests/LiveScreenTests }
     defaults:
       run:
         working-directory: ios

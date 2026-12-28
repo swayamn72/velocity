@@ -116,6 +116,17 @@ final class APIClient {
         accessToken = new.accessToken
     }
 
+    /// For opening the live connection. Make a normal request first, so the token is fresh.
+    func liveRequest(_ path: String) throws -> URLRequest {
+        guard let accessToken else { throw APIError.unexpected }
+        var url = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)
+        url?.scheme = baseURL.scheme == "https" ? "wss" : "ws"
+        guard let url = url?.url else { throw APIError.unexpected }
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
     // MARK: - Sending
 
     private func send(
@@ -161,14 +172,14 @@ final class APIClient {
     }
 
     /// The backend writes `photo_url` where Swift writes `photoUrl`.
-    private static let encoder: JSONEncoder = {
+    static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         encoder.dateEncodingStrategy = .iso8601
         return encoder
     }()
 
-    private static let decoder: JSONDecoder = {
+    static let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         decoder.dateDecodingStrategy = .custom { decoder in

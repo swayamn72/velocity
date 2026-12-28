@@ -1,0 +1,267 @@
+import Foundation
+import Observation
+
+/// A live ride on this phone: the connection, everyone's location and the signals.
+/// It belongs to `Session`, not to a screen, so it goes on when the map is closed.
+@Observable
+final class LiveRide: Identifiable {
+    enum State: Equatable {
+        case connecting, connected, reconnecting
+        case over(Reason)
+    }
+
+    enum Reason {
+        case ended, removed, openedElsewhere, stopped
+    }
+
+    /// A signal that has not reached the backend yet.
+    struct Outgoing: Identifiable, Equatable {
+        let id: UUID
+        let kind: SignalKind
+        var hasFailed = false
+    }
+
+    let rideId: UUID
+    private(set) var state = State.connecting
+    private(set) var ride: Ride?
+    private(set) var locations: [UUID: LiveLocation] = [:]
+    /// Newest first.
+    private(set) var signals: [Signal] = []
+    private(set) var outgoing: [Outgoing] = []
+    private(set) var isLocationAllowed = true
+    /// Signals the rider has swiped away on this phone.
+    private(set) var dismissed: Set<UUID> = []
+
+    private let api: APIClient
+    private let myId: UUID
+    private let openSocket: (URLRequest) -> LiveSocket
+    private let retryDelay: Duration
+    private let sharer = LocationSharer()
+    private var socket: LiveSocket?
+    private var rule = SharingRule()
+    private var lastFix: Fix?
+    private var lastAnswer = Date.now
+    private var loop: Task<Void, Never>?
+    private var sending: [UUID: Task<Void, Never>] = [:]
+
+    init(
+        rideId: UUID, myId: UUID, api: APIClient, retryDelay: Duration = .seconds(1),
+        openSocket: @escaping (URLRequest) -> LiveSocket
+    ) {
+        self.rideId = rideId
+        self.myId = myId
+        self.api = api
+        self.retryDelay = retryDelay
+        self.openSocket = openSocket
+    }
+
+    var isOver: Bool {
+        if case .over = state { true } else { false }
+    }
+
+    func start(sharingLocation: Bool = true) {
+        loop = Task { await run() }
+        guard sharingLocation else { return }
+        sharer.onFix = { [weak self] in self?.share($0) }
+        sharer.onPermission = { [weak self] in self?.isLocationAllowed = $0 }
+        sharer.start()
+        SignalAlerts.askPermission()
+    }
+
+    /// The rider no longer wants to share. They stay in the ride.
+    func stop() { finish(.stopped) }
+
+    private func finish(_ reason: Reason) {
+        guard !isOver else { return }
+        state = .over(reason)
+        sharer.stop()
+        locations = [:]
+        socket?.close()
+        socket = nil
+        for task in sending.values { task.cancel() }
+        sending = [:]
+        outgoing = []
+        loop?.cancel()
+    }
+
+    // MARK: - Connection
+
+    /// Connects, and connects again whenever the signal is lost.
+    private func run() async {
+        var failures = 0
+        while !isOver, !Task.isCancelled {
+            do {
+                // Fetches what was missed. It also renews the access token if it has
+                // expired, which the live connection can't do by itself.
+                try await reload()
+                if isOver { return }
+                let socket = openSocket(try api.liveRequest("/rides/\(rideId)/live"))
+                self.socket = socket
+                rule.reset()
+                defer { socket.close() }
+                let watcher = watch(socket)
+                defer { watcher.cancel() }
+                while !isOver {
+                    handle(try await socket.receive())
+                    failures = 0
+                }
+            } catch APIError.refused("not_found") {
+                finish(.removed)
+            } catch APIError.refused("wrong_ride_state") {
+                finish(.ended)
+            } catch {
+                // No signal. Try again below.
+            }
+            if isOver || Task.isCancelled { return }
+            socket = nil
+            state = .reconnecting
+            failures += 1
+            // 1, 2, 4, 8 and then every 16 seconds, at slightly different moments so that
+            // not every phone comes back at once after a problem with the backend.
+            let steps = pow(2, Double(min(failures - 1, 4))) * Double.random(in: 0.8...1.2)
+            try? await Task.sleep(for: retryDelay * steps)
+        }
+    }
+
+    private func reload() async throws {
+        let ride = try await api.ride(rideId)
+        guard let details = ride.details else { return finish(.removed) }
+        guard ride.summary.status == .live else { return finish(.ended) }
+        let signals = try await api.signals(in: rideId)
+        guard !isOver else { return }
+        // Something may have arrived over the connection while this was loading.
+        let known = Set(signals.map(\.id))
+        self.signals = self.signals.filter { !known.contains($0.id) } + signals
+        self.signals.sort { $0.createdAt > $1.createdAt }
+        self.ride = ride
+        let members = Set(details.members.map(\.userId))
+        locations = locations.filter { members.contains($0.key) }
+    }
+
+    /// Without this, a phone that loses signal might not notice for minutes.
+    private func watch(_ socket: LiveSocket) -> Task<Void, Never> {
+        lastAnswer = .now
+        return Task {
+            while (try? await Task.sleep(for: .seconds(15))) != nil {
+                if Date.now.timeIntervalSince(lastAnswer) > 40 {
+                    socket.close()
+                    return
+                }
+                socket.ping { [weak self] in
+                    Task { @MainActor in self?.lastAnswer = .now }
+                }
+            }
+        }
+    }
+
+    private func handle(_ text: String) {
+        lastAnswer = .now
+        guard let message = try? APIClient.decoder.decode(LiveMessage.self, from: Data(text.utf8))
+        else { return }
+        switch message.type {
+        case "snapshot":
+            state = .connected
+            locations = [:]
+            add(message.locations)
+            // Catches a signal sent just before this connection was ready.
+            Task { try? await reload() }
+        case "locations":
+            add(message.locations)
+        case "signal":
+            if let signal = message.signal { add(signal) }
+        case "members_changed":
+            Task { try? await reload() }
+        case "ride_ended":
+            finish(.ended)
+        case "removed":
+            finish(.removed)
+        case "replaced":
+            finish(.openedElsewhere)
+        default:
+            break
+        }
+    }
+
+    private func add(_ new: [LiveLocation]?) {
+        for location in new ?? [] { locations[location.userId] = location }
+    }
+
+    // MARK: - My location
+
+    private func share(_ fix: Fix) {
+        lastFix = fix
+        guard let socket, state == .connected, rule.shouldSend(fix) else { return }
+        struct Message: Encodable {
+            let type = "location"
+            let lat: Double
+            let lng: Double
+            let heading: Int?
+        }
+        let isMoving = fix.speed > 1 && fix.course >= 0
+        let message = Message(
+            lat: fix.point.lat, lng: fix.point.lng,
+            heading: isMoving ? Int(fix.course) % 360 : nil)
+        guard let data = try? APIClient.encoder.encode(message) else { return }
+        // A lost one doesn't matter, because the next follows in seconds.
+        Task { try? await socket.send(String(decoding: data, as: UTF8.self)) }
+    }
+
+    // MARK: - Signals
+
+    /// The signals to show on the map: from others, not dismissed, help first.
+    /// Fuel and stop are only interesting for a while.
+    func visibleSignals(at now: Date = .now) -> [Signal] {
+        let shown = signals.filter { signal in
+            signal.userId != myId && !dismissed.contains(signal.id)
+                && (signal.kind == .help || now.timeIntervalSince(signal.createdAt) < 15 * 60)
+        }
+        return shown.filter { $0.kind == .help } + shown.filter { $0.kind != .help }
+    }
+
+    func dismiss(_ signal: Signal) { dismissed.insert(signal.id) }
+
+    func name(of rider: UUID) -> String {
+        ride?.details?.members.first { $0.userId == rider }?.displayName ?? "A rider"
+    }
+
+    private func add(_ signal: Signal) {
+        guard !signals.contains(where: { $0.id == signal.id }) else { return }
+        signals.insert(signal, at: 0)
+        if signal.userId != myId {
+            SignalAlerts.show(signal, from: name(of: signal.userId))
+        }
+    }
+
+    /// Keeps trying until the signal arrives, the rider cancels or the ride is over.
+    func send(_ kind: SignalKind) {
+        let id = UUID()
+        outgoing.append(Outgoing(id: id, kind: kind))
+        sending[id] = Task {
+            var isDone = false
+            while !isDone, !Task.isCancelled {
+                // The newest known location, but not an old one from before a long gap.
+                let fix = lastFix.flatMap { $0.time.timeIntervalSinceNow > -300 ? $0 : nil }
+                let point = kind == .help ? fix?.point : nil
+                do {
+                    try await api.sendSignal(id, kind, at: point, in: rideId)
+                    outgoing.removeAll { $0.id == id }
+                    isDone = true
+                } catch APIError.refused(let reason) where reason != "internal" {
+                    if let index = outgoing.firstIndex(where: { $0.id == id }) {
+                        outgoing[index].hasFailed = true
+                    }
+                    isDone = true
+                } catch {
+                    try? await Task.sleep(for: retryDelay * 3)
+                }
+            }
+            sending[id] = nil
+        }
+    }
+
+    func cancel(_ signal: Outgoing) {
+        sending[signal.id]?.cancel()
+        sending[signal.id] = nil
+        outgoing.removeAll { $0.id == signal.id }
+    }
+}

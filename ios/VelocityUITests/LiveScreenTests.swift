@@ -1,0 +1,26 @@
+import XCTest
+
+/// The same for the live map.
+final class LiveScreenTests: XCTestCase {
+    @MainActor func testLiveMap() {
+        inBothModes { mode in
+            let app = launch("live", mode)
+            XCTAssert(ride("Sunday coffee run", in: app).waitForExistence(timeout: 20))
+            ride("Sunday coffee run", in: app).tap()
+            let open = app.buttons["Open live map"]
+            XCTAssert(open.waitForExistence(timeout: 10))
+            open.tap()
+            XCTAssert(app.staticTexts["Meera needs help"].waitForExistence(timeout: 15))
+            // Gives the map a moment to draw.
+            _ = app.staticTexts["never there"].waitForExistence(timeout: 4)
+            capture("11-live-map-\(mode)")
+
+            app.buttons["Emergency contacts"].tap()
+            XCTAssert(app.staticTexts["Father"].waitForExistence(timeout: 10))
+            app.buttons["Done"].tap()
+            app.buttons["Help"].tap()
+            XCTAssert(app.buttons["Send help"].waitForExistence(timeout: 10))
+            capture("12-help-\(mode)")
+        }
+    }
+}
