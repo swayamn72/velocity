@@ -181,6 +181,7 @@ pub async fn change(
     let mut transaction = state.database.begin().await?;
     let (ride_status, max_riders) = lock_as_host(&mut transaction, ride_id, user.user_id).await?;
     check_open(&ride_status)?;
+    let is_removal = matches!(change, MemberChange::Status(NewStatus::Removed));
     match change {
         MemberChange::Status(status) => {
             set_status(&mut transaction, ride_id, member_id, status, max_riders).await?;
@@ -190,6 +191,11 @@ pub async fn change(
         }
     }
     transaction.commit().await?;
+    if is_removal {
+        state.live.remove(ride_id, member_id);
+    } else {
+        state.live.members_changed(ride_id);
+    }
 
     let ride = view::load(&state.database, ride_id, user.user_id).await?;
     Ok(Json(ride))
@@ -310,6 +316,7 @@ pub async fn leave(
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;
+    state.live.remove(ride_id, user.user_id);
     Ok(StatusCode::NO_CONTENT)
 }
 

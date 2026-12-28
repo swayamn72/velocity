@@ -1,3 +1,4 @@
+use crate::app::AppState;
 use crate::rides;
 use anyhow::Context;
 use sqlx::PgPool;
@@ -22,19 +23,21 @@ pub async fn open(url: &str) -> anyhow::Result<PgPool> {
 }
 
 /// Deletes expired sessions and closes forgotten rides.
-pub async fn clean_up_every_minute(database: PgPool) {
+pub async fn clean_up_every_minute(state: AppState) {
     let mut timer = tokio::time::interval(Duration::from_secs(60));
     loop {
         timer.tick().await;
-        if let Err(error) = clean_up(&database).await {
+        if let Err(error) = clean_up(&state).await {
             tracing::error!(%error, "clean-up failed");
         }
     }
 }
 
-async fn clean_up(database: &PgPool) -> sqlx::Result<()> {
+async fn clean_up(state: &AppState) -> sqlx::Result<()> {
     sqlx::query("DELETE FROM sessions WHERE expires_at < now()")
-        .execute(database)
+        .execute(&state.database)
         .await?;
-    rides::status::close_old_rides(database).await
+    rides::status::close_old_rides(state).await?;
+    state.live.tidy();
+    Ok(())
 }

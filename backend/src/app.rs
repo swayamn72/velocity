@@ -1,4 +1,5 @@
 use crate::auth::{self, google::Google};
+use crate::live::{Live, signals, socket};
 use crate::profile::{self, bikes, contacts};
 use crate::rides::{self, members, search, status};
 use crate::safety;
@@ -15,6 +16,7 @@ pub struct AppState {
     pub database: PgPool,
     pub auth_secret: Arc<str>,
     pub google: Arc<Google>,
+    pub live: Live,
 }
 
 /// Lists the server's routes. Tests use this same function without a real network port.
@@ -43,6 +45,15 @@ pub fn router(state: AppState) -> Router {
         .route("/rides/{id}/join", post(members::join))
         .route("/rides/{id}/requests", get(members::requests))
         .route("/rides/{id}/members/{user_id}", patch(members::change))
+        .route(
+            "/rides/{id}/members/{user_id}/contacts",
+            get(signals::emergency_contacts),
+        )
+        .route("/rides/{id}/live", get(socket::connect))
+        .route(
+            "/rides/{id}/signals",
+            get(signals::list).post(signals::send),
+        )
         .route("/rides/{id}/leave", post(members::leave))
         .route("/rides/{id}/start", post(status::start))
         .route("/rides/{id}/end", post(status::end))

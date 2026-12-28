@@ -88,7 +88,7 @@ pub async fn delete(
 ) -> Result<StatusCode, ApiError> {
     let mut transaction = state.database.begin().await?;
     lock_user(&mut transaction, user.user_id).await?;
-    rides::status::leave_everything(&mut transaction, user.user_id).await?;
+    let left_rides = rides::status::leave_everything(&mut transaction, user.user_id).await?;
 
     sqlx::query(
         "UPDATE users SET deleted_at = now(), google_id = NULL, email = NULL, name = NULL,
@@ -111,6 +111,7 @@ pub async fn delete(
     }
 
     transaction.commit().await?;
+    left_rides.tell(&state.live, user.user_id);
     Ok(StatusCode::NO_CONTENT)
 }
 

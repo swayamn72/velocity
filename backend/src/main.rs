@@ -3,6 +3,7 @@ mod auth;
 mod config;
 mod database;
 mod error;
+mod live;
 mod profile;
 mod rides;
 mod safety;
@@ -14,6 +15,7 @@ use anyhow::Context;
 use app::AppState;
 use auth::google::Google;
 use config::Config;
+use live::Live;
 use std::sync::Arc;
 use tokio::net::TcpListener;
 
@@ -24,13 +26,14 @@ async fn main() -> anyhow::Result<()> {
 
     let config = Config::from_environment()?;
     let database = database::open(&config.database_url).await?;
-    tokio::spawn(database::clean_up_every_minute(database.clone()));
 
     let state = AppState {
         database,
         auth_secret: config.auth_secret.into(),
         google: Arc::new(Google::new(config.google_client_id)?),
+        live: Live::default(),
     };
+    tokio::spawn(database::clean_up_every_minute(state.clone()));
 
     let listener = TcpListener::bind(&config.bind_address)
         .await

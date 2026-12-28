@@ -2,6 +2,7 @@
 
 use crate::app::{AppState, router};
 use crate::auth::google::Google;
+use crate::live::Live;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Method, Request, StatusCode};
@@ -58,8 +59,26 @@ impl TestApp {
             database,
             auth_secret: SECRET.into(),
             google: Arc::new(Google::with_keys(CLIENT_ID, keys)),
+            live: Live::default(),
         };
         Self { state }
+    }
+
+    pub fn state(&self) -> &AppState {
+        &self.state
+    }
+
+    /// Starts a real server on a free port and returns its address.
+    pub async fn listen(&self) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let server = axum::serve(listener, router(self.state.clone()));
+        tokio::spawn(server.into_future());
+        address
+    }
+
+    pub fn live_rides(&self) -> usize {
+        self.state.live.count()
     }
 
     pub async fn get_status(&self, path: &str) -> StatusCode {
@@ -106,7 +125,7 @@ impl TestApp {
 /// A logged-in rider who can send requests.
 pub struct Rider<'a> {
     app: &'a TestApp,
-    token: String,
+    pub token: String,
 }
 
 impl<'a> Rider<'a> {

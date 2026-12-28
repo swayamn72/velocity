@@ -45,6 +45,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `too_many_bikes` | 409 | A rider can have 10 bikes |
 | `too_many_rides` | 409 | A host can have 20 rides that are not over yet |
 | `too_many_reports` | 429 | 20 reports a day |
+| `too_many_signals` | 429 | 20 signals a minute |
 | `age_not_confirmed` | 403 | Confirm being 18 or older first |
 | `cannot_join` | 403 | The host declined or removed this rider |
 | `host_cannot_leave` | 409 | End or cancel the ride instead |
@@ -94,7 +95,8 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `POST /rides/search` | Find upcoming public rides near a point. The location is in the body, not the URL |
 | `POST /rides/{id}/leave` | Leave the ride, or take back a request |
 | `POST /rides/{id}/start`, `/end`, `/cancel` | Host controls the ride |
-| `POST /rides/{id}/signals` | Not built yet. Send fuel, stop or help |
+| `POST`, `GET /rides/{id}/signals` | Send fuel, stop or help, or see the last 100, newest first |
+| `GET /rides/{id}/members/{userId}/contacts` | Host sees the emergency contacts of a rider who sent help |
 | `PUT /rides/{id}/my-distance` | Not built yet. Save the rider's distance for the summary |
 
 To create a ride, send:
@@ -164,8 +166,44 @@ The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first
 
 ## Live map
 
-`/rides/{id}/live` is a WebSocket. The token is checked when it connects.
+`GET /rides/{id}/live` opens a WebSocket. It needs the same `Authorization` header as other requests, which is checked when it connects. Only approved riders can connect, and only while the ride is live.
 
-- The app sends its location every 3 seconds when moving and every 30 seconds when stopped.
-- The backend sends group locations, signals and "ride ended".
-- After reconnecting, the app fetches any signals it missed.
+### The app sends
+
+```json
+{ "type": "location", "lat": 19.05, "lng": 72.82, "heading": 90 }
+```
+
+- Every 3 seconds when moving and every 30 seconds when stopped. Locations less than half a second apart are ignored.
+- `heading` is the direction in degrees, 0 to 359. It is optional. Speed is never sent.
+- After losing signal, send only the current location, not the missed ones.
+
+### The backend sends
+
+| `type` | Meaning |
+|---|---|
+| `snapshot` | All known `locations`. Comes first, and again if the phone fell behind. Replace the whole map |
+| `locations` | The `locations` that changed, at most once a second. This includes the rider's own |
+| `signal` | Someone sent the `signal` |
+| `members_changed` | Load the ride again, and take riders who are gone off the map |
+| `ride_ended` | The ride is over. The connection closes |
+| `removed` | This rider is no longer in the ride. The connection closes |
+| `replaced` | This phone connected again. The older connection closes |
+
+- A location is `{"user_id", "lat", "lng", "heading", "received_at"}`. Use `received_at` to show how old it is. A rider who loses signal keeps their last location.
+- Ignore types you don't know, so the backend can add new ones.
+- After `ride_ended`, `removed` or `replaced`, don't reconnect. After any other disconnect, wait a moment and connect again, then load the signals and the ride.
+
+### Signals
+
+Send `{"id": "...", "type": "help", "lat": 19.05, "lng": 72.82}`. The type is `fuel`, `stop` or `help`.
+
+- The app makes a new UUID for `id`. If no reply comes, send the same signal with the same `id` until one does. The group is told only once.
+- The location is saved only for help, and it is optional. It is hidden once the ride is over.
+- The host can see the emergency contacts of a rider who sent help, during the ride and for 24 hours after it.
+- **Not built yet:** push notifications. Until then, a signal reaches only phones that have the live map connected.
+
+### Limits
+
+- Locations are kept only in memory, so they are gone when the ride ends or the server restarts. Phones send them again after reconnecting.
+- All phones must be connected to the same server. Using several servers needs a way to pass messages between them.

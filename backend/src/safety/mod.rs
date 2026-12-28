@@ -56,19 +56,23 @@ pub async fn block(
     .execute(&mut *transaction)
     .await?;
     // In my rides they are removed. In their rides I leave.
-    sqlx::query(
+    let removed: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "UPDATE ride_members m SET role = 'rider',
              status = CASE WHEN r.host_id = $1 THEN 'removed' ELSE 'left' END
          FROM rides r
          WHERE r.id = m.ride_id AND r.status IN ('scheduled', 'live')
            AND m.status IN ('requested', 'approved')
-           AND ((r.host_id = $1 AND m.user_id = $2) OR (r.host_id = $2 AND m.user_id = $1))",
+           AND ((r.host_id = $1 AND m.user_id = $2) OR (r.host_id = $2 AND m.user_id = $1))
+         RETURNING m.ride_id, m.user_id",
     )
     .bind(user.user_id)
     .bind(block.user_id)
-    .execute(&mut *transaction)
+    .fetch_all(&mut *transaction)
     .await?;
     transaction.commit().await?;
+    for (ride_id, user_id) in removed {
+        state.live.remove(ride_id, user_id);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

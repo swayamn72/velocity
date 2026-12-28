@@ -5,9 +5,10 @@ use super::view::{self, Ride};
 use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, PathPart};
+use crate::live::Live;
 use axum::Json;
 use axum::extract::State;
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 /// `POST /rides/{id}/start`
@@ -16,7 +17,7 @@ pub async fn start(
     user: CurrentUser,
     PathPart(ride_id): PathPart<Uuid>,
 ) -> Result<Json<Ride>, ApiError> {
-    change(&state.database, ride_id, user.user_id, "scheduled", "live").await
+    change(&state, ride_id, user.user_id, "scheduled", "live").await
 }
 
 /// `POST /rides/{id}/end`
@@ -25,7 +26,7 @@ pub async fn end(
     user: CurrentUser,
     PathPart(ride_id): PathPart<Uuid>,
 ) -> Result<Json<Ride>, ApiError> {
-    change(&state.database, ride_id, user.user_id, "live", "ended").await
+    change(&state, ride_id, user.user_id, "live", "ended").await
 }
 
 /// `POST /rides/{id}/cancel`
@@ -34,26 +35,19 @@ pub async fn cancel(
     user: CurrentUser,
     PathPart(ride_id): PathPart<Uuid>,
 ) -> Result<Json<Ride>, ApiError> {
-    change(
-        &state.database,
-        ride_id,
-        user.user_id,
-        "scheduled",
-        "cancelled",
-    )
-    .await
+    change(&state, ride_id, user.user_id, "scheduled", "cancelled").await
 }
 
 /// Asking for a status the ride already has is fine. A phone with bad signal may ask
 /// twice, because it never got the first reply.
 async fn change(
-    database: &PgPool,
+    state: &AppState,
     ride_id: Uuid,
     user_id: Uuid,
     from: &str,
     to: &str,
 ) -> Result<Json<Ride>, ApiError> {
-    let mut transaction = database.begin().await?;
+    let mut transaction = state.database.begin().await?;
     let (status, _) = lock_as_host(&mut transaction, ride_id, user_id).await?;
     if status != to {
         if status != from {
@@ -71,7 +65,10 @@ async fn change(
         .await?;
     }
     transaction.commit().await?;
-    Ok(Json(view::load(database, ride_id, user_id).await?))
+    if to == "ended" {
+        state.live.end(ride_id);
+    }
+    Ok(Json(view::load(&state.database, ride_id, user_id).await?))
 }
 
 /// Returns the ride's status and its limit of riders, and makes other changes to the ride wait until the
@@ -91,32 +88,52 @@ pub async fn lock_as_host(
 
 /// Ends rides the host forgot about, so location sharing always stops, and cancels
 /// rides that never started.
-pub async fn close_old_rides(database: &PgPool) -> sqlx::Result<()> {
-    sqlx::query(
+pub async fn close_old_rides(state: &AppState) -> sqlx::Result<()> {
+    let ended: Vec<Uuid> = sqlx::query_scalar(
         "UPDATE rides SET status = 'ended', ended_at = now()
-         WHERE status = 'live' AND started_at <= now() - interval '12 hours'",
+         WHERE status = 'live' AND started_at <= now() - interval '12 hours'
+         RETURNING id",
     )
-    .execute(database)
+    .fetch_all(&state.database)
     .await?;
+    for ride_id in ended {
+        state.live.end(ride_id);
+    }
     sqlx::query(
         "UPDATE rides SET status = 'cancelled'
          WHERE status = 'scheduled' AND starts_at <= now() - interval '12 hours'",
     )
-    .execute(database)
+    .execute(&state.database)
     .await?;
     Ok(())
 }
 
+/// The rides that changed when someone deleted their account. The live map has to be
+/// told, but only after the transaction is committed.
+pub struct LeftRides {
+    ended: Vec<Uuid>,
+    left: Vec<Uuid>,
+}
+
+impl LeftRides {
+    pub fn tell(self, live: &Live, user_id: Uuid) {
+        for ride_id in self.ended {
+            live.end(ride_id);
+        }
+        for ride_id in self.left {
+            live.remove(ride_id, user_id);
+        }
+    }
+}
+
 /// Part of deleting an account: closes the rides this person hosts and takes them out
 /// of the others. Past rides stay as they were, without the locations of help signals.
-pub async fn leave_everything(connection: &mut PgConnection, user_id: Uuid) -> sqlx::Result<()> {
+pub async fn leave_everything(
+    connection: &mut PgConnection,
+    user_id: Uuid,
+) -> sqlx::Result<LeftRides> {
     for sql in [
         "UPDATE rides SET status = 'cancelled' WHERE host_id = $1 AND status = 'scheduled'",
-        "UPDATE rides SET status = 'ended', ended_at = now()
-         WHERE host_id = $1 AND status = 'live'",
-        "UPDATE ride_members m SET status = 'left', role = 'rider' FROM rides r
-         WHERE r.id = m.ride_id AND m.user_id = $1 AND m.role <> 'host'
-           AND m.status IN ('requested', 'approved') AND r.status IN ('scheduled', 'live')",
         "UPDATE ride_signals SET location = NULL WHERE user_id = $1",
     ] {
         sqlx::query(sql)
@@ -124,5 +141,21 @@ pub async fn leave_everything(connection: &mut PgConnection, user_id: Uuid) -> s
             .execute(&mut *connection)
             .await?;
     }
-    Ok(())
+    let ended = sqlx::query_scalar(
+        "UPDATE rides SET status = 'ended', ended_at = now()
+         WHERE host_id = $1 AND status = 'live' RETURNING id",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *connection)
+    .await?;
+    let left = sqlx::query_scalar(
+        "UPDATE ride_members m SET status = 'left', role = 'rider' FROM rides r
+         WHERE r.id = m.ride_id AND m.user_id = $1 AND m.role <> 'host'
+           AND m.status IN ('requested', 'approved') AND r.status IN ('scheduled', 'live')
+         RETURNING m.ride_id",
+    )
+    .bind(user_id)
+    .fetch_all(connection)
+    .await?;
+    Ok(LeftRides { ended, left })
 }

@@ -9,6 +9,7 @@ pub const POST: Method = Method::POST;
 pub const GET: Method = Method::GET;
 pub const PATCH: Method = Method::PATCH;
 pub const DELETE: Method = Method::DELETE;
+pub const PUT: Method = Method::PUT;
 
 pub fn new_ride() -> Value {
     json!({
@@ -624,7 +625,7 @@ async fn forgotten_rides_are_closed(database: PgPool) {
         .unwrap();
     }
 
-    close_old_rides(&database).await.unwrap();
+    close_old_rides(app.state()).await.unwrap();
     for (ride, expected) in rides
         .iter()
         .zip(["ended", "live", "cancelled", "scheduled"])
