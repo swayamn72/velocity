@@ -17,3 +17,7 @@ xcuserdata/
 # Editors and system
 .idea/
 .DS_Store
+
+# Made by XcodeGen from ios/project.yml
+ios/Velocity.xcodeproj/
+ios/Generated/

@@ -1,0 +1,78 @@
+# Builds and tests the iPhone app on GitHub's Macs, and saves pictures of its screens.
+name: iPhone app
+
+on:
+  push:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push stops the older build.
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Make the Xcode project
+        run: |
+          brew install --quiet xcodegen
+          xcodegen generate
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project Velocity.xcodeproj -scheme Velocity \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -derivedDataPath build \
+            2>&1 | tee build.log | grep -E "error:|warning: .*ios/|BUILD|TEST BUILD" || {
+              tail -60 build.log; exit 1; }
+
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project Velocity.xcodeproj -scheme Velocity \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -derivedDataPath build -resultBundlePath result.xcresult \
+            2>&1 | tee test.log | grep -E "error:|Test [Cc]ase|✔|✘|Test run|EXECUTE|Executed" || {
+              tail -60 test.log; exit 1; }
+
+      - name: Collect the pictures
+        if: ${{ !cancelled() }}
+        run: |
+          [ -d result.xcresult ] || exit 0
+          xcrun xcresulttool export attachments --path result.xcresult --output-path attachments
+          mkdir -p screens
+          python3 - <<'PYTHON'
+          import json, re, shutil
+          for test in json.load(open("attachments/manifest.json")):
+              for item in test["attachments"]:
+                  name = item["suggestedHumanReadableName"]
+                  match = re.match(r"(\d+-[a-z-]+)_", name)
+                  if match:
+                      shutil.copy(f"attachments/{item['exportedFileName']}", f"screens/{match[1]}.png")
+          PYTHON
+          ls screens
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: screens
+          path: |
+            ios/screens
+            ios/*.log
+          retention-days: 14

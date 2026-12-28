@@ -1,0 +1,118 @@
+import Foundation
+import Observation
+
+/// Who is logged in. Screens read it, and update by themselves when it changes.
+@Observable
+final class Session {
+    enum State: Equatable {
+        case loading
+        /// There is a saved login, but the backend can't be reached.
+        case offline
+        case loggedOut
+        case loggedIn(Profile)
+    }
+
+    private(set) var state = State.loading
+    let api: APIClient
+
+    init(api: APIClient) {
+        self.api = api
+        api.onLoggedOut = { [weak self] in self?.state = .loggedOut }
+    }
+
+    static func forApp() -> Session {
+        #if DEBUG
+        if let demo = Demo.session() { return demo }
+        #endif
+        let address = Bundle.main.object(forInfoDictionaryKey: "APIBaseURL") as? String
+        guard let url = address.flatMap(URL.init(string:)) else {
+            fatalError("API_BASE_URL in project.yml is not a web address")
+        }
+        return Session(
+            api: APIClient(
+                baseURL: url,
+                tokens: KeychainTokenStore(),
+                transport: { try await URLSession.shared.data(for: $0) }))
+    }
+
+    var profile: Profile? {
+        if case .loggedIn(let profile) = state { profile } else { nil }
+    }
+
+    /// Continues where the rider left off.
+    func start() async {
+        guard api.hasLogin else {
+            state = .loggedOut
+            return
+        }
+        state = .loading
+        do {
+            try await reload()
+        } catch APIError.notLoggedIn {
+            state = .loggedOut
+        } catch {
+            state = .offline
+        }
+    }
+
+    func logIn(googleIdToken: String) async throws {
+        try await api.logIn(googleIdToken: googleIdToken)
+        try await reload()
+    }
+
+    func logOut() async {
+        await api.logOut()
+        state = .loggedOut
+    }
+
+    // MARK: - Profile
+
+    func reload() async throws {
+        state = .loggedIn(try await api.get("/me"))
+    }
+
+    func save(name: String, confirmAge: Bool = false) async throws {
+        struct Changes: Encodable {
+            let name: String
+            /// Left out of the request when empty.
+            let ageConfirmed: Bool?
+        }
+        let changes = Changes(name: name, ageConfirmed: confirmAge ? true : nil)
+        state = .loggedIn(try await api.send("PATCH", "/me", changes))
+    }
+
+    func deleteAccount() async throws {
+        try await api.delete("/me")
+        api.forget()
+        state = .loggedOut
+    }
+
+    func addBike(make: String, model: String, engineCc: Int?) async throws {
+        struct NewBike: Encodable {
+            let make: String
+            let model: String
+            let engineCc: Int?
+        }
+        let _: Bike = try await api.send(
+            "POST", "/me/bikes", NewBike(make: make, model: model, engineCc: engineCc))
+        try await reload()
+    }
+
+    func removeBike(_ bike: Bike) async throws {
+        try await api.delete("/me/bikes/\(bike.id.uuidString.lowercased())")
+        try await reload()
+    }
+
+    func setContact(slot: Int, name: String, phone: String) async throws {
+        // People write numbers with spaces and dashes. The backend wants only + and digits.
+        let digits = phone.filter { $0 == "+" || $0.isNumber }
+        let _: Contact = try await api.send(
+            "PUT", "/me/contacts/\(slot)", ["name": name, "phone": digits])
+        try await reload()
+    }
+
+    func removeContact(_ contact: Contact) async throws {
+        try await api.delete("/me/contacts/\(contact.slot)")
+        try await reload()
+    }
+}
