@@ -46,6 +46,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `too_many_rides` | 409 | A host can have 20 rides that are not over yet |
 | `too_many_reports` | 429 | 20 reports a day |
 | `too_many_signals` | 429 | 20 signals a minute |
+| `too_many_requests` | 429 | 300 requests a minute. Wait a moment and try again |
 | `age_not_confirmed` | 403 | Confirm being 18 or older first |
 | `cannot_join` | 403 | The host declined or removed this rider |
 | `host_cannot_leave` | 409 | End or cancel the ride instead |
@@ -97,7 +98,8 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `POST /rides/{id}/start`, `/end`, `/cancel` | Host controls the ride |
 | `POST`, `GET /rides/{id}/signals` | Send fuel, stop or help, or see the last 100, newest first |
 | `GET /rides/{id}/members/{userId}/contacts` | Host sees the emergency contacts of a rider who sent help |
-| `PUT /rides/{id}/my-distance` | Not built yet. Save the rider's distance for the summary |
+| `PUT`, `DELETE /rides/{id}/regroup` | Host or lead sets where the group meets, or clears it |
+| `PUT /rides/{id}/my-distance` | Save how far this rider rode. Send `{"distance_m": 84200}` |
 
 To create a ride, send:
 
@@ -149,6 +151,8 @@ The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first
 - A host can have 20 rides that are not over yet.
 - The host can't leave. They end or cancel the ride instead.
 - A live ride ends by itself after 12 hours. A ride that never started is cancelled 12 hours after its planned start.
+- The regroup point is `{"lat", "lng", "name"}`. It can be set only while the ride is live, and disappears from `details` when it ends.
+- The phone measures the distance itself, because the backend keeps no locations. It can be sent while the ride is live and for 7 days after, and sending it again replaces it. Riders in the ride see each other's distance in `members`.
 - Deleting an account cancels or ends the rides it hosts and leaves the others.
 
 ## Safety
@@ -185,7 +189,7 @@ The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first
 | `snapshot` | All known `locations`. Comes first, and again if the phone fell behind. Replace the whole map |
 | `locations` | The `locations` that changed, at most once a second. This includes the rider's own |
 | `signal` | Someone sent the `signal` |
-| `members_changed` | Load the ride again, and take riders who are gone off the map |
+| `members_changed` | The riders, their roles or the regroup point changed. Load the ride again, and take riders who are gone off the map |
 | `ride_ended` | The ride is over. The connection closes |
 | `removed` | This rider is no longer in the ride. The connection closes |
 | `replaced` | This phone connected again. The older connection closes |

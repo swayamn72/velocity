@@ -3,8 +3,10 @@
 //! - `members`: asking to join, the host's decisions, roles and leaving
 //! - `search`: finding public rides nearby
 //! - `status`: starting, ending and cancelling
+//! - `on_the_road`: the regroup point and the distance of each rider
 
 pub mod members;
+pub mod on_the_road;
 pub mod search;
 pub mod status;
 #[cfg(test)]

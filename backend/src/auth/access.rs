@@ -60,6 +60,9 @@ impl FromRequestParts<AppState> for CurrentUser {
             .and_then(|key| decode::<Claims>(token, &key, &Validation::new(Algorithm::HS256)))
             .map_err(|_| ApiError::NotLoggedIn)?
             .claims;
+        if !state.limits.allow(claims.sub) {
+            return Err(ApiError::TooManyRequests);
+        }
 
         Ok(Self {
             user_id: claims.sub,

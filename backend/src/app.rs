@@ -1,7 +1,8 @@
 use crate::auth::{self, google::Google};
+use crate::limits::RequestLimits;
 use crate::live::{Live, signals, socket};
 use crate::profile::{self, bikes, contacts};
-use crate::rides::{self, members, search, status};
+use crate::rides::{self, members, on_the_road, search, status};
 use crate::safety;
 use axum::Router;
 use axum::extract::State;
@@ -17,6 +18,7 @@ pub struct AppState {
     pub auth_secret: Arc<str>,
     pub google: Arc<Google>,
     pub live: Live,
+    pub limits: RequestLimits,
 }
 
 /// Lists the server's routes. Tests use this same function without a real network port.
@@ -55,6 +57,11 @@ pub fn router(state: AppState) -> Router {
             get(signals::list).post(signals::send),
         )
         .route("/rides/{id}/leave", post(members::leave))
+        .route(
+            "/rides/{id}/regroup",
+            put(on_the_road::set_regroup).delete(on_the_road::clear_regroup),
+        )
+        .route("/rides/{id}/my-distance", put(on_the_road::save_distance))
         .route("/rides/{id}/start", post(status::start))
         .route("/rides/{id}/end", post(status::end))
         .route("/rides/{id}/cancel", post(status::cancel))

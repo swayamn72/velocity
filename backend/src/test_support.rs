@@ -2,6 +2,7 @@
 
 use crate::app::{AppState, router};
 use crate::auth::google::Google;
+use crate::limits::RequestLimits;
 use crate::live::Live;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
@@ -60,6 +61,7 @@ impl TestApp {
             auth_secret: SECRET.into(),
             google: Arc::new(Google::with_keys(CLIENT_ID, keys)),
             live: Live::default(),
+            limits: RequestLimits::default(),
         };
         Self { state }
     }

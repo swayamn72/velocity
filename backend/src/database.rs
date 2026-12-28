@@ -22,11 +22,13 @@ pub async fn open(url: &str) -> anyhow::Result<PgPool> {
     Ok(pool)
 }
 
-/// Deletes expired sessions and closes forgotten rides.
+/// Deletes expired sessions, closes forgotten rides and starts counting requests again.
 pub async fn clean_up_every_minute(state: AppState) {
     let mut timer = tokio::time::interval(Duration::from_secs(60));
     loop {
         timer.tick().await;
+        // First, so that a problem with the database can't lock riders out.
+        state.limits.reset();
         if let Err(error) = clean_up(&state).await {
             tracing::error!(%error, "clean-up failed");
         }

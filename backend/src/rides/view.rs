@@ -41,6 +41,8 @@ pub struct Ride {
 struct Details {
     start: Place,
     end: Place,
+    /// Where the group should meet. Only while the ride is live.
+    regroup: Option<Place>,
     /// Only for the host, who decides who gets the link.
     invite_code: Option<String>,
     /// Only for the host: how many people are waiting for an answer.
@@ -56,6 +58,8 @@ pub struct Member {
     role: String,
     bike_make: Option<String>,
     bike_model: Option<String>,
+    /// How far they rode. Empty until their phone has sent it.
+    distance_m: Option<i32>,
 }
 
 /// The start of every summary query. `$1` is always the person looking.
@@ -157,6 +161,9 @@ async fn load_details(
         end_lat: f64,
         end_lng: f64,
         end_name: String,
+        regroup_lat: Option<f64>,
+        regroup_lng: Option<f64>,
+        regroup_name: Option<String>,
         invite_code: String,
         request_count: i64,
     }
@@ -164,7 +171,9 @@ async fn load_details(
         "SELECT ST_Y(start_point::geometry) AS start_lat, ST_X(start_point::geometry) AS start_lng,
              start_name,
              ST_Y(end_point::geometry) AS end_lat, ST_X(end_point::geometry) AS end_lng,
-             end_name, invite_code,
+             end_name,
+             ST_Y(regroup_point::geometry) AS regroup_lat,
+             ST_X(regroup_point::geometry) AS regroup_lng, regroup_name, invite_code,
              (SELECT count(*) FROM ride_members m
               WHERE m.ride_id = rides.id AND m.status = 'requested') AS request_count
          FROM rides WHERE id = $1",
@@ -175,7 +184,7 @@ async fn load_details(
 
     let members = sqlx::query_as(
         "SELECT m.user_id, u.name, u.photo_url, m.role,
-             b.make AS bike_make, b.model AS bike_model
+             b.make AS bike_make, b.model AS bike_model, m.distance_m
          FROM ride_members m
          JOIN users u ON u.id = m.user_id
          LEFT JOIN bikes b ON b.id = m.bike_id
@@ -187,6 +196,15 @@ async fn load_details(
     .await?;
 
     let is_host = summary.host_id == viewer;
+    let regroup = match (row.regroup_lat, row.regroup_lng, row.regroup_name) {
+        (Some(lat), Some(lng), Some(name)) if summary.status == "live" => Some(Place {
+            lat,
+            lng,
+            name,
+            area: None,
+        }),
+        _ => None,
+    };
     Ok(Details {
         start: Place {
             lat: row.start_lat,
@@ -200,6 +218,7 @@ async fn load_details(
             name: row.end_name,
             area: summary.end_area.clone(),
         },
+        regroup,
         invite_code: is_host.then_some(row.invite_code),
         request_count: is_host.then_some(row.request_count),
         members,
@@ -223,7 +242,7 @@ pub async fn list_requests(
     }
     let requests = sqlx::query_as(
         "SELECT m.user_id, u.name, u.photo_url, m.role,
-             b.make AS bike_make, b.model AS bike_model
+             b.make AS bike_make, b.model AS bike_model, m.distance_m
          FROM ride_members m
          JOIN users u ON u.id = m.user_id
          LEFT JOIN bikes b ON b.id = m.bike_id

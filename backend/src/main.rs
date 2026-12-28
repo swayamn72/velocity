@@ -3,6 +3,7 @@ mod auth;
 mod config;
 mod database;
 mod error;
+mod limits;
 mod live;
 mod profile;
 mod rides;
@@ -15,6 +16,7 @@ use anyhow::Context;
 use app::AppState;
 use auth::google::Google;
 use config::Config;
+use limits::RequestLimits;
 use live::Live;
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -32,6 +34,7 @@ async fn main() -> anyhow::Result<()> {
         auth_secret: config.auth_secret.into(),
         google: Arc::new(Google::new(config.google_client_id)?),
         live: Live::default(),
+        limits: RequestLimits::default(),
     };
     tokio::spawn(database::clean_up_every_minute(state.clone()));
 

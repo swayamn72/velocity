@@ -1,5 +1,8 @@
 use crate::auth::access;
-use crate::rides::tests::{DELETE, GET, PATCH, POST, act, add, adult, create, new_ride, not_found};
+use crate::limits::MAX_REQUESTS_PER_MINUTE;
+use crate::rides::tests::{
+    DELETE, GET, PATCH, POST, PUT, act, add, adult, create, new_ride, not_found,
+};
 use crate::test_support::{Rider, SECRET, TestApp, error};
 use axum::http::StatusCode;
 use futures_util::{SinkExt, StreamExt};
@@ -321,9 +324,7 @@ async fn the_host_sees_emergency_contacts_only_after_help(database: PgPool) {
     let friend = adult(&app, "friend").await;
     let other = adult(&app, "other").await;
     let mother = json!({ "name": "Mother", "phone": "+919876543210" });
-    friend
-        .send(crate::rides::tests::PUT, "/me/contacts/1", mother)
-        .await;
+    friend.send(PUT, "/me/contacts/1", mother).await;
     let (ride, invite) = live_ride(&host, &friend).await;
     add(&host, &other, &invite).await;
     let contacts = format!("{ride}/members/{}/contacts", friend.id().await);
@@ -347,6 +348,111 @@ async fn the_host_sees_emergency_contacts_only_after_help(database: PgPool) {
         .await
         .unwrap();
     assert_eq!(host.send(GET, &contacts, Value::Null).await, not_found());
+}
+
+#[sqlx::test]
+async fn the_host_and_lead_choose_where_to_regroup(database: PgPool) {
+    let app = TestApp::new(database);
+    let address = app.listen().await;
+    let host = adult(&app, "host").await;
+    let friend = adult(&app, "friend").await;
+    let (ride, invite) = create(&host, new_ride()).await;
+    add(&host, &friend, &invite).await;
+    let path = format!("{ride}/regroup");
+    let place = json!({ "lat": 18.99, "lng": 73.12, "name": "Fuel station" });
+    let wrong_state = error(StatusCode::CONFLICT, "wrong_ride_state");
+    assert_eq!(host.send(PUT, &path, place.clone()).await, wrong_state);
+    act(&host, &ride, "start").await;
+    assert_eq!(friend.send(PUT, &path, place.clone()).await, not_found());
+
+    let mut phone = Phone::connect(&address, &ride, &friend.token)
+        .await
+        .unwrap();
+    phone.expect("snapshot").await;
+    let (code, _) = host.send(PUT, &path, place.clone()).await;
+    assert_eq!(code, StatusCode::OK);
+    phone.expect("members_changed").await;
+    let (_, seen) = friend.send(GET, &ride, Value::Null).await;
+    assert_eq!(seen["details"]["regroup"]["name"], "Fuel station");
+    assert_eq!(seen["details"]["regroup"]["lat"], 18.99);
+
+    let lead = format!("{ride}/members/{}", friend.id().await);
+    host.send(PATCH, &lead, json!({ "role": "lead" })).await;
+    let (code, cleared) = friend.send(DELETE, &path, Value::Null).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(cleared["details"]["regroup"], Value::Null);
+
+    host.send(PUT, &path, place).await;
+    act(&host, &ride, "end").await;
+    let (_, after) = host.send(GET, &ride, Value::Null).await;
+    assert_eq!(
+        after["details"]["regroup"],
+        Value::Null,
+        "hidden after the ride"
+    );
+}
+
+#[sqlx::test]
+async fn each_rider_saves_their_own_distance(database: PgPool) {
+    let app = TestApp::new(database.clone());
+    let host = adult(&app, "host").await;
+    let friend = adult(&app, "friend").await;
+    let outsider = adult(&app, "outsider").await;
+    let (ride, invite) = create(&host, new_ride()).await;
+    add(&host, &friend, &invite).await;
+    let path = format!("{ride}/my-distance");
+    let save = |meters: i64| json!({ "distance_m": meters });
+    let wrong_state = error(StatusCode::CONFLICT, "wrong_ride_state");
+    assert_eq!(friend.send(PUT, &path, save(1)).await, wrong_state);
+
+    act(&host, &ride, "start").await;
+    assert_eq!(
+        friend.send(PUT, &path, save(5_000)).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(outsider.send(PUT, &path, save(5_000)).await, not_found());
+    let invalid = error(StatusCode::BAD_REQUEST, "invalid_request");
+    assert_eq!(friend.send(PUT, &path, save(-1)).await, invalid);
+    assert_eq!(friend.send(PUT, &path, save(3_000_000)).await, invalid);
+
+    act(&host, &ride, "end").await;
+    assert_eq!(
+        friend.send(PUT, &path, save(84_200)).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let (_, seen) = host.send(GET, &ride, Value::Null).await;
+    let members = &seen["details"]["members"];
+    assert_eq!(members[0]["distance_m"], Value::Null);
+    assert_eq!(members[1]["distance_m"], 84_200);
+
+    sqlx::query("UPDATE rides SET ended_at = ended_at - interval '8 days'")
+        .execute(&database)
+        .await
+        .unwrap();
+    assert_eq!(friend.send(PUT, &path, save(1)).await, wrong_state);
+}
+
+#[sqlx::test]
+async fn one_account_cannot_flood_the_server(database: PgPool) {
+    let app = TestApp::new(database);
+    let rider = adult(&app, "rider").await;
+    let other = adult(&app, "other").await;
+    for _ in 0..MAX_REQUESTS_PER_MINUTE {
+        rider.send(GET, "/blocks", Value::Null).await;
+    }
+    assert_eq!(
+        rider.send(GET, "/blocks", Value::Null).await,
+        error(StatusCode::TOO_MANY_REQUESTS, "too_many_requests")
+    );
+    assert_eq!(
+        other.send(GET, "/blocks", Value::Null).await.0,
+        StatusCode::OK
+    );
+    app.state().limits.reset();
+    assert_eq!(
+        rider.send(GET, "/blocks", Value::Null).await.0,
+        StatusCode::OK
+    );
 }
 
 /// Not part of the normal tests. Run it with:

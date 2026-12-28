@@ -54,7 +54,8 @@ enum Message<'a> {
     Signal {
         signal: &'a Signal,
     },
-    /// Someone joined, left or got a role. The app should load the ride again.
+    /// Someone joined, left or got a role, or the regroup point changed. The app should
+    /// load the ride again.
     MembersChanged,
     /// The next three are followed by the end of the connection.
     RideEnded,
