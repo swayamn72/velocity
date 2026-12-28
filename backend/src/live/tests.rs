@@ -433,6 +433,39 @@ async fn each_rider_saves_their_own_distance(database: PgPool) {
 }
 
 #[sqlx::test]
+async fn totals_count_only_finished_rides(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    let friend = adult(&app, "friend").await;
+    let empty = json!({ "rides": 0, "hosted": 0, "distance_m": 0, "longest_m": 0 });
+    assert_eq!(friend.send(GET, "/me/totals", Value::Null).await.1, empty);
+
+    for distance in [30_000, 50_000] {
+        let (ride, _) = live_ride(&host, &friend).await;
+        let path = format!("{ride}/my-distance");
+        friend
+            .send(PUT, &path, json!({ "distance_m": distance }))
+            .await;
+        act(&host, &ride, "end").await;
+    }
+    // Still going on, so it doesn't count yet.
+    let (ride, _) = live_ride(&host, &friend).await;
+    let path = format!("{ride}/my-distance");
+    friend
+        .send(PUT, &path, json!({ "distance_m": 90_000 }))
+        .await;
+
+    assert_eq!(
+        friend.send(GET, "/me/totals", Value::Null).await.1,
+        json!({ "rides": 2, "hosted": 0, "distance_m": 80_000, "longest_m": 50_000 })
+    );
+    assert_eq!(
+        host.send(GET, "/me/totals", Value::Null).await.1,
+        json!({ "rides": 2, "hosted": 2, "distance_m": 0, "longest_m": 0 })
+    );
+}
+
+#[sqlx::test]
 async fn one_account_cannot_flood_the_server(database: PgPool) {
     let app = TestApp::new(database);
     let rider = adult(&app, "rider").await;

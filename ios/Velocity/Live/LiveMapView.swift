@@ -167,8 +167,7 @@ struct LiveMapView: View {
     }
 
     private func separatedRow(_ rider: UUID, meters: Double) -> some View {
-        let distance = Measurement(value: meters, unit: UnitLength.meters)
-            .formatted(.measurement(width: .abbreviated, usage: .road))
+        let distance = meters.asDistance
         let text = rider == session.profile?.id
             ? "You're \(distance) from the group"
             : "\(live.name(of: rider)) is \(distance) from the group"

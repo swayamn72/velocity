@@ -113,6 +113,17 @@ struct RideTests {
         #expect(try backend.sent() == ["role": "sweep"])
     }
 
+    @Test func theDurationIsFromTheRealStartToTheEnd() async throws {
+        let times = """
+            "started_at": "2027-01-10T01:00:00.5Z", "ended_at": "2027-01-10T03:15:00.5Z"
+            """
+        let backend = Recorder(reply: "{\(Self.summary), \(times), \"details\": null}")
+        let ride = try await backend.api.ride(id)
+        #expect(ride.summary.duration == 2.25 * 3600)
+        let planned = Recorder(reply: "{\(Self.summary), \"details\": null}")
+        #expect(try await planned.api.ride(id).summary.duration == nil)
+    }
+
     @Test func inviteCodesAreForgiving() {
         #expect(InviteCode(" k7m2q-x9rtp ")?.text == "K7M2QX9RTP")
         #expect(InviteCode("short") == nil)

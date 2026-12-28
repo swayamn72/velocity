@@ -2,7 +2,7 @@ use crate::auth::{self, google::Google};
 use crate::limits::RequestLimits;
 use crate::live::{Live, signals, socket};
 use crate::profile::{self, bikes, contacts};
-use crate::rides::{self, members, on_the_road, search, status};
+use crate::rides::{self, members, on_the_road, search, status, totals};
 use crate::safety;
 use axum::Router;
 use axum::extract::State;
@@ -41,6 +41,7 @@ pub fn router(state: AppState) -> Router {
             put(contacts::set).delete(contacts::remove),
         )
         .route("/me/rides", get(rides::mine))
+        .route("/me/totals", get(totals::show))
         .route("/rides", post(rides::create))
         .route("/rides/{id}", get(rides::show).patch(rides::edit))
         .route("/rides/search", post(search::search))

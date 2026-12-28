@@ -10,6 +10,10 @@ extension APIClient {
         try await get("/me/rides")
     }
 
+    func totals() async throws -> Totals {
+        try await get("/me/totals")
+    }
+
     func ride(_ id: UUID) async throws -> Ride {
         try await get("/rides/\(id)")
     }

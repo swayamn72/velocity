@@ -22,6 +22,16 @@ final class RideScreenTests: XCTestCase {
         }
     }
 
+    @MainActor func testFinishedRide() {
+        inBothModes { mode in
+            let app = launch("rider", mode)
+            XCTAssert(ride("Lavasa loop", in: app).waitForExistence(timeout: 20))
+            ride("Lavasa loop", in: app).tap()
+            XCTAssert(app.staticTexts["You rode"].waitForExistence(timeout: 10))
+            capture("13-finished-\(mode)")
+        }
+    }
+
     @MainActor func testNewRide() {
         inBothModes { mode in
             let app = launch("rider", mode)

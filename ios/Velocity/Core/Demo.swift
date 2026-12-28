@@ -32,7 +32,9 @@ enum Demo {
         case "/me":
             mode == "setup" ? newRider : rider
         case "/me/rides":
-            "[\(joinedRide), \(hostedRide)]"
+            "[\(joinedRide), \(hostedRide), \(finishedRide)]"
+        case "/me/totals":
+            #"{"rides": 14, "hosted": 5, "distance_m": 1284000, "longest_m": 212000}"#
         case "/rides/search":
             "{\"rides\": [\(joinedRide)], \"next\": null}"
         case let path where path.hasSuffix("/requests"):
@@ -41,6 +43,8 @@ enum Demo {
             request.httpMethod == "GET" ? "[]" : "{}"
         case let path where path.hasSuffix("/contacts"):
             #"[{"slot": 1, "name": "Father", "phone": "+919876500000"}]"#
+        case let path where path.hasSuffix("F5"):
+            finishedRide
         case let path where path.hasSuffix("F4"):
             joinedRide
         default:
@@ -100,6 +104,24 @@ enum Demo {
          "starts_at": "2027-01-16T01:00:00Z", "max_riders": 15, "rider_count": 9,
          "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "host_name": "Kabir",
          "my_status": "requested", "distance_km": 34, "details": null}
+        """
+
+    private static let finishedRide = """
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F5", "title": "Lavasa loop",
+         "status": "ended", "visibility": "public", "start_area": "Pune", "end_area": "Lavasa",
+         "starts_at": "2026-12-20T01:00:00Z", "started_at": "2026-12-20T01:10:00Z",
+         "ended_at": "2026-12-20T05:25:00Z", "max_riders": 12, "rider_count": 2,
+         "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "host_name": "Kabir",
+         "my_status": "approved",
+         "details": {
+           "start": {"lat": 18.5204, "lng": 73.8567, "name": "Shaniwar Wada", "area": "Pune"},
+           "end": {"lat": 18.4097, "lng": 73.5066, "name": "Lavasa", "area": "Lavasa"},
+           "invite_code": null, "request_count": null,
+           "members": [
+             {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "name": "Kabir", "role": "host",
+              "bike_make": "KTM", "bike_model": "390 Adventure", "distance_m": 131400},
+             {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "name": "Asha", "role": "rider",
+              "bike_make": "Royal Enfield", "bike_model": "Himalayan", "distance_m": 128700}]}}
         """
 
     private static let requests = """

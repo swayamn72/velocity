@@ -23,6 +23,7 @@ struct ProfileView: View {
                         .foregroundStyle(.primary)
                         LabeledContent("Email", value: profile.email ?? "")
                     }
+                    TotalsSection()
                     bikes(profile.bikes)
                     contacts(profile.emergencyContacts)
                 }

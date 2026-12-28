@@ -26,6 +26,9 @@ struct RideSummary: Codable, Equatable, Identifiable {
     let startArea: String?
     let endArea: String?
     let startsAt: Date
+    /// When it really began and ended.
+    var startedAt: Date?
+    var endedAt: Date?
     let maxRiders: Int
     let riderCount: Int
     let hostId: UUID
@@ -94,6 +97,14 @@ struct FoundRide: Decodable, Equatable, Identifiable {
         summary = try RideSummary(from: decoder)
         distanceKm = try decoder.container(keyedBy: Keys.self).decode(Int.self, forKey: .distanceKm)
     }
+}
+
+/// Everything a rider did in finished rides.
+struct Totals: Decodable, Equatable {
+    let rides: Int
+    let hosted: Int
+    let distanceM: Int
+    let longestM: Int
 }
 
 struct SearchPage: Decodable {

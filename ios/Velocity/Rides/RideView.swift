@@ -40,6 +40,12 @@ struct RideView: View {
                 RideHeader(ride: ride.summary)
                 if ride.summary.status == .live, ride.details != nil { liveMap(ride.summary) }
                 if let details = ride.details {
+                    if ride.summary.status == .ended {
+                        RideResults(
+                            ride: ride.summary,
+                            myDistance: details.members
+                                .first { $0.userId == session.profile?.id }?.distanceM)
+                    }
                     RidePlaces(details: details)
                     if isHost(ride.summary) { hostTools(ride.summary, details) }
                     MemberList(ride: ride.summary, members: details.members) { self.ride = $0 }

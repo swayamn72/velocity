@@ -19,7 +19,10 @@ struct RideRow: View {
                 Text(areas).foregroundStyle(.secondary)
             }
             HStack {
-                Text("\(ride.riderCount) of \(ride.maxRiders) riders")
+                Text(
+                    ride.status == .ended
+                        ? "\(ride.riderCount) riders" : "\(ride.riderCount) of \(ride.maxRiders) riders")
+                if let duration = ride.duration { Text("· \(duration.asRideTime)") }
                 if let distanceKm {
                     Text("· about \(max(1, distanceKm)) km away")
                 }

@@ -11,7 +11,7 @@ struct Place: Codable, Hashable {
     var point: Point { Point(lat: lat, lng: lng) }
 }
 
-struct Point: Hashable {
+struct Point: Codable, Hashable {
     var lat: Double
     var lng: Double
 }

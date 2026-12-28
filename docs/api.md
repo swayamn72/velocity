@@ -88,6 +88,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `POST /rides` | Create a ride |
 | `GET`, `PATCH /rides/{id}` | View a ride, or edit it before it starts (host) |
 | `GET /me/rides` | Rides I'm in or asked to join, latest first, 100 at most |
+| `GET /me/totals` | My finished rides: `{"rides", "hosted", "distance_m", "longest_m"}` |
 | `GET /invites/{code}` | See the ride behind an invite link |
 | `POST /invites/{code}/join` | Ask to join through an invite link |
 | `POST /rides/{id}/join` | Ask to join a public ride |
