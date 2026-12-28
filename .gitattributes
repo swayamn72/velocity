@@ -1,0 +1,7 @@
+* text=auto
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary
+# SQLx checks these files for changes, so keep them identical everywhere.
+*.sql text eol=lf
+*.der binary

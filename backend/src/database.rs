@@ -1,0 +1,39 @@
+use anyhow::Context;
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
+use std::time::Duration;
+
+/// Opens a pool of reusable connections, then runs any new files in `migrations/`.
+pub async fn open(url: &str) -> anyhow::Result<PgPool> {
+    let pool = PgPoolOptions::new()
+        .max_connections(10)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect(url)
+        .await
+        .context("could not connect to the database")?;
+
+    sqlx::migrate!()
+        .run(&pool)
+        .await
+        .context("could not run the migrations")?;
+
+    Ok(pool)
+}
+
+/// Deletes expired sessions, so we don't keep data we no longer need.
+pub async fn clean_up_hourly(database: PgPool) {
+    let mut timer = tokio::time::interval(Duration::from_secs(60 * 60));
+    loop {
+        timer.tick().await;
+        if let Err(error) = clean_up(&database).await {
+            tracing::error!(%error, "clean-up failed");
+        }
+    }
+}
+
+async fn clean_up(database: &PgPool) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM sessions WHERE expires_at < now()")
+        .execute(database)
+        .await?;
+    Ok(())
+}

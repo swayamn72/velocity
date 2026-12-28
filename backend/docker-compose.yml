@@ -1,0 +1,15 @@
+# Local database for development only. Port 5433, so it can run beside another Postgres.
+name: velocity
+services:
+  db:
+    image: postgis/postgis:18-3.6
+    environment:
+      POSTGRES_DB: velocity
+      POSTGRES_USER: velocity
+      POSTGRES_PASSWORD: velocity
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db:/var/lib/postgresql
+volumes:
+  db:

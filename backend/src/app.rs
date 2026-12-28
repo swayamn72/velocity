@@ -1,0 +1,69 @@
+use crate::auth::{self, google::Google};
+use axum::Router;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use sqlx::PgPool;
+use std::sync::Arc;
+
+/// What every route can use. Each request gets a cheap copy that points to the same things.
+#[derive(Clone)]
+pub struct AppState {
+    pub database: PgPool,
+    pub auth_secret: Arc<str>,
+    pub google: Arc<Google>,
+}
+
+/// Lists the server's routes. Tests use this same function without a real network port.
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .route("/health", get(health))
+        .route("/auth/google", post(auth::log_in_with_google))
+        .route("/auth/refresh", post(auth::refresh))
+        .route("/auth/logout", post(auth::logout))
+        .with_state(state)
+}
+
+/// Hosting services call this to check that the server and database both work.
+async fn health(State(state): State<AppState>) -> (StatusCode, &'static str) {
+    match sqlx::query("SELECT 1").execute(&state.database).await {
+        Ok(_) => (StatusCode::OK, "ok"),
+        Err(error) => {
+            tracing::error!(%error, "database check failed");
+            (StatusCode::SERVICE_UNAVAILABLE, "database unavailable")
+        }
+    }
+}
+
+/// `sqlx::test` gives each test its own temporary database with all migrations applied.
+#[cfg(test)]
+mod tests {
+    use crate::test_support::TestApp;
+    use axum::http::StatusCode;
+    use sqlx::PgPool;
+
+    #[sqlx::test]
+    async fn health_is_ok_when_the_database_works(database: PgPool) {
+        let app = TestApp::new(database);
+        assert_eq!(app.get_status("/health").await, StatusCode::OK);
+    }
+
+    #[sqlx::test]
+    async fn health_reports_a_problem_when_the_database_is_closed(database: PgPool) {
+        let app = TestApp::new(database.clone());
+        database.close().await;
+        assert_eq!(
+            app.get_status("/health").await,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+
+    #[sqlx::test]
+    async fn migrations_create_the_rides_table(database: PgPool) {
+        let rides: i64 = sqlx::query_scalar("SELECT count(*) FROM rides")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+        assert_eq!(rides, 0);
+    }
+}

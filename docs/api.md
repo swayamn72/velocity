@@ -1,15 +1,27 @@
 # API
 
-Every request except login, refresh and OTP needs `Authorization: Bearer <access token>`.
+Every request except login and refresh needs `Authorization: Bearer <access token>`.
 
 ## Login
 
 | Request | What it does |
 |---|---|
-| `POST /auth/otp/request` | Sends an OTP to the phone |
-| `POST /auth/otp/verify` | Checks the OTP and returns an access token and a refresh token |
+| `POST /auth/google` | Checks a Google login and returns an access token and a refresh token |
 | `POST /auth/refresh` | Swaps a refresh token for two new tokens |
 | `POST /auth/logout` | Ends the session on this phone |
+
+| Request | JSON to send | Reply |
+|---|---|---|
+| `/auth/google` | `{"id_token": "...", "platform": "android"}` (or `"ios"`) | `{"access_token": "...", "refresh_token": "..."}` |
+| `/auth/refresh` | `{"refresh_token": "..."}` | Same as login |
+| `/auth/logout` | Nothing | 204, empty |
+
+### Google login rules
+
+- The app gets an ID token from Google and sends it to the backend. The backend never sees the Google password.
+- The backend checks Google's signature, that the token was made for our app (`GOOGLE_CLIENT_ID`), and that it has not expired.
+- An account is found by Google's permanent ID, never by email.
+- The first login creates the account with the name and photo from Google. Later logins update only the email.
 
 ### Token rules
 
@@ -19,6 +31,19 @@ Every request except login, refresh and OTP needs `Authorization: Bearer <access
 - When the current token is used, it becomes the previous token and a new current token is issued.
 - When the previous token is used, the phone missed the last reply. A new current token is issued and the previous token stays the same.
 - Any older token for the same session means possible theft, so the session is deleted. The refresh token carries the session ID, so the session can be found.
+- After logout, an access token that was already issued still works until its 15 minutes are over.
+
+## Errors
+
+A failed request replies with a short name, such as `{"error": "not_logged_in"}`. The apps choose the message to show.
+
+| Name | Status | Meaning |
+|---|---|---|
+| `invalid_request` | 400 | The JSON is broken or incomplete |
+| `not_logged_in` | 401 | The token is missing, wrong or expired |
+| `invalid_google_token` | 401 | The Google login is not valid for our app. Ask the rider to log in again |
+| `google_unavailable` | 503 | The backend could not reach Google. Try again |
+| `internal` | 500 | Our mistake. Details are in the server log |
 
 ## Profile
 

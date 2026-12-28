@@ -7,6 +7,7 @@ GoogleService-Info.plist
 
 # Build output
 build/
+target/
 .gradle/
 .kotlin/
 local.properties

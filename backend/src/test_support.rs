@@ -1,0 +1,94 @@
+//! Helpers shared by the tests.
+
+use crate::app::{AppState, router};
+use crate::auth::google::Google;
+use axum::body::Body;
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
+use axum::http::{Request, StatusCode};
+use http_body_util::BodyExt;
+use jsonwebtoken::jwk::{Jwk, JwkSet};
+use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, get_current_timestamp};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use std::sync::Arc;
+use tower::ServiceExt;
+
+pub const SECRET: &str = "a-secret-used-only-by-the-tests!";
+
+const CLIENT_ID: &str = "velocity-tests";
+const KEY_ID: &str = "test-key";
+
+/// Plays the part of Google's private key. It was made for these tests and protects nothing.
+fn google_key() -> EncodingKey {
+    EncodingKey::from_rsa_der(include_bytes!("auth/test_google_key.der"))
+}
+
+/// What Google would put in a valid ID token for this rider.
+pub fn google_claims(google_id: &str) -> Value {
+    json!({
+        "iss": "https://accounts.google.com",
+        "aud": CLIENT_ID,
+        "sub": google_id,
+        "email": "rider@example.com",
+        "name": "Asha",
+        "picture": "https://example.com/asha.jpg",
+        "exp": get_current_timestamp() + 3600,
+    })
+}
+
+pub fn sign_like_google(claims: &Value) -> String {
+    let mut header = Header::new(Algorithm::RS256);
+    header.kid = Some(KEY_ID.to_owned());
+    encode(&header, claims, &google_key()).unwrap()
+}
+
+/// The real app, except that it trusts our test key instead of Google's.
+pub struct TestApp {
+    state: AppState,
+}
+
+impl TestApp {
+    pub fn new(database: PgPool) -> Self {
+        let mut public_key = Jwk::from_encoding_key(&google_key(), Algorithm::RS256).unwrap();
+        public_key.common.key_id = Some(KEY_ID.to_owned());
+        let keys = JwkSet {
+            keys: vec![public_key],
+        };
+        let state = AppState {
+            database,
+            auth_secret: SECRET.into(),
+            google: Arc::new(Google::with_keys(CLIENT_ID, keys)),
+        };
+        Self { state }
+    }
+
+    pub async fn get_status(&self, path: &str) -> StatusCode {
+        self.send(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .0
+    }
+
+    pub async fn post(&self, path: &str, body: Value) -> (StatusCode, Value) {
+        let request = Request::post(path)
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        self.send(request).await
+    }
+
+    pub async fn post_logged_in(&self, path: &str, access_token: &str) -> (StatusCode, Value) {
+        let request = Request::post(path)
+            .header(AUTHORIZATION, format!("Bearer {access_token}"))
+            .body(Body::empty())
+            .unwrap();
+        self.send(request).await
+    }
+
+    /// Returns the status and the JSON body, or `null` if the body is not JSON.
+    async fn send(&self, request: Request<Body>) -> (StatusCode, Value) {
+        let response = router(self.state.clone()).oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+    }
+}

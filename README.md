@@ -1,23 +1,27 @@
 # Velocity
 
-Find a safe night ride near you, and stay together on the way.
+Plan rides, ride together and find your riding community.
 
 ## Folders
 
 - `android/` – Android app (Kotlin, Jetpack Compose)
 - `ios/` – iPhone app (Swift, SwiftUI)
-- `backend/` – server and database (Kotlin, Ktor, PostgreSQL with PostGIS)
+- `backend/` – server and database (Rust, Axum, PostgreSQL with PostGIS)
 - `docs/` – product and technical decisions
 
 ## Status
 
-The database design is done. The backend and apps are not built yet.
+The database design is done and Google login works. Profiles and rides are next. The apps are not built yet.
 
-## Try the database
+## Run the backend
 
-You need PostgreSQL 15 or newer with PostGIS.
+You need Rust 1.101 or newer and Docker. From the `backend/` folder:
 
 ```
-createdb velocity
-psql -v ON_ERROR_STOP=1 -d velocity -f backend/src/main/resources/db/migration/V1__init.sql
+docker compose up -d
+cargo run
 ```
+
+On first start the server creates the tables. Then open http://localhost:8080/health, which should say `ok`.
+
+Run the tests with `cargo test`. The database must be running. Each test gets its own temporary database, so your data is not touched.

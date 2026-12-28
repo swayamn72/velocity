@@ -10,16 +10,16 @@ CREATE EXTENSION IF NOT EXISTS postgis;
 -- One row per rider.
 CREATE TABLE users (
     id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    phone            text UNIQUE,                  -- with country code, e.g. +919876543210
-    name             text,                         -- empty until profile setup is done
+    google_id        text UNIQUE,                  -- Google's permanent ID for this account
+    email            text,                         -- from Google, never shown to other riders
+    name             text,                         -- from Google at first, the rider can change it
     photo_url        text,
     age_confirmed_at timestamptz,                  -- when the rider confirmed they are 18+
     created_at       timestamptz NOT NULL DEFAULT now(),
     deleted_at       timestamptz,                  -- set when the rider deletes their account
 
-    CONSTRAINT phone_format CHECK (phone ~ '^\+[1-9][0-9]{7,14}$'),
-    -- An active account must have a phone. A deleted one has it wiped.
-    CONSTRAINT phone_required_if_active CHECK (deleted_at IS NOT NULL OR phone IS NOT NULL)
+    -- An active account must have a way to log in. A deleted one has it wiped.
+    CONSTRAINT login_required_if_active CHECK (deleted_at IS NOT NULL OR google_id IS NOT NULL)
 );
 
 -- One row per logged-in phone.
