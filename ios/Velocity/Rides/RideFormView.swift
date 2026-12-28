@@ -1,0 +1,117 @@
+import SwiftUI
+
+/// Create a ride, or edit one that hasn't started.
+struct RideFormView: View {
+    @Environment(Session.self) private var session
+    private let original: RideSummary?
+    private let oldDraft: RideDraft
+    private let onSaved: (Ride) -> Void
+
+    @State private var draft: RideDraft
+    @State private var picking: End?
+
+    private enum End: String, Identifiable {
+        case start = "Start", end = "Destination"
+        var id: Self { self }
+    }
+
+    init(onSaved: @escaping (Ride) -> Void) {
+        self.init(original: nil, draft: RideDraft(), onSaved: onSaved)
+    }
+
+    init(editing ride: RideSummary, details: Ride.Details, onSaved: @escaping (Ride) -> Void) {
+        self.init(
+            original: ride, draft: RideDraft(ride: ride, details: details), onSaved: onSaved)
+    }
+
+    private init(original: RideSummary?, draft: RideDraft, onSaved: @escaping (Ride) -> Void) {
+        self.original = original
+        self.oldDraft = draft
+        self.onSaved = onSaved
+        _draft = State(initialValue: draft)
+    }
+
+    var body: some View {
+        FormSheet(title: original == nil ? "New ride" : "Edit ride", canSave: draft.isComplete) {
+            if let original {
+                onSaved(try await session.api.edit(original.id, draft.changes(from: oldDraft)))
+            } else {
+                onSaved(try await session.api.create(draft))
+            }
+        } fields: {
+            Section {
+                TextField("Title, such as Sunday coffee run", text: $draft.title)
+            }
+            Section {
+                placeRow(.start, draft.start)
+                placeRow(.end, draft.end)
+            } footer: {
+                Text(privacyNote)
+            }
+            Section {
+                DatePicker("Starts", selection: $draft.startsAt, in: dates)
+                Stepper(
+                    "Up to \(draft.maxRiders) riders", value: $draft.maxRiders,
+                    in: max(2, original?.riderCount ?? 2)...50)
+                if original == nil {
+                    BikePicker(selection: $draft.bikeId)
+                }
+            }
+            Section {
+                Picker("Who can find it", selection: $draft.visibility) {
+                    Text("Only people I invite").tag(Visibility.inviteOnly)
+                    Text("Everyone nearby").tag(Visibility.everyone)
+                }
+            } footer: {
+                Text("You approve everyone who asks to join.")
+            }
+        }
+        .sheet(item: $picking) { end in
+            PlacePicker(
+                title: end.rawValue,
+                near: end == .start ? draft.start : draft.end ?? draft.start
+            ) { place in
+                if end == .start { draft.start = place } else { draft.end = place }
+            }
+        }
+    }
+
+    private func placeRow(_ end: End, _ place: Place?) -> some View {
+        Button { picking = end } label: {
+            LabeledContent(end.rawValue, value: place?.name ?? "Choose")
+        }
+        .foregroundStyle(.primary)
+    }
+
+    private var privacyNote: String {
+        let areas = [draft.start?.area, draft.end?.area].compactMap(\.self)
+        return areas.isEmpty
+            ? "Only riders you approve see the exact places."
+            : "Only riders you approve see the exact places. Others see: "
+                + areas.joined(separator: " to ") + "."
+    }
+
+    /// The old time stays possible, even if it has just passed.
+    private var dates: ClosedRange<Date> {
+        let now = Date.now
+        return min(now, oldDraft.startsAt)...now.addingTimeInterval(364 * 24 * 60 * 60)
+    }
+}
+
+/// Lets the rider say which of their bikes they'll ride.
+struct BikePicker: View {
+    @Environment(Session.self) private var session
+    @Binding var selection: UUID?
+
+    var body: some View {
+        let bikes = session.profile?.bikes ?? []
+        if !bikes.isEmpty {
+            Picker("Your bike", selection: $selection) {
+                Text("Not decided").tag(UUID?.none)
+                ForEach(bikes) { bike in
+                    Text("\(bike.make) \(bike.model)").tag(Optional(bike.id))
+                }
+            }
+        }
+    }
+}

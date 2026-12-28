@@ -58,8 +58,17 @@ final class APIClient {
         try decode(Reply.self, from: await request(method, path, body: body))
     }
 
+    func send<Reply: Decodable>(_ method: String, _ path: String) async throws -> Reply {
+        try decode(Reply.self, from: await request(method, path))
+    }
+
+    /// For requests that have no reply.
+    func run(_ method: String, _ path: String, body: (any Encodable)? = nil) async throws {
+        _ = try await request(method, path, body: body)
+    }
+
     func delete(_ path: String) async throws {
-        _ = try await request("DELETE", path)
+        try await run("DELETE", path)
     }
 
     private func request(

@@ -1,0 +1,121 @@
+import Foundation
+import Testing
+
+@testable import Velocity
+
+struct RideTests {
+    /// Answers every request with `reply`, and remembers what was sent.
+    private final class Recorder {
+        var last: URLRequest?
+        let reply: String
+
+        init(reply: String) {
+            self.reply = reply
+        }
+
+        var api: APIClient {
+            APIClient(
+                baseURL: URL(string: "https://test.invalid")!, tokens: MemoryTokenStore("saved")
+            ) { request in
+                let isLogin = request.url!.path == "/auth/refresh"
+                if !isLogin { self.last = request }
+                let body = isLogin
+                    ? #"{"access_token": "a", "refresh_token": "b"}"# : self.reply
+                let response = HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (Data(body.utf8), response)
+            }
+        }
+
+        func sent() throws -> NSDictionary {
+            let body = try #require(last?.httpBody)
+            return try #require(JSONSerialization.jsonObject(with: body) as? NSDictionary)
+        }
+    }
+
+    private static let summary = """
+        "id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F3", "title": "Ride", "status": "scheduled",
+        "visibility": "invite_only", "start_area": "Bandra", "end_area": null,
+        "starts_at": "2027-01-10T00:30:00.123456Z", "max_riders": 5, "rider_count": 1,
+        "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "host_name": "Asha",
+        "my_status": "approved"
+        """
+    private static let details = """
+        {"start": {"lat": 19.05, "lng": 72.82, "name": "Hill Road", "area": "Bandra"},
+         "end": {"lat": 18.75, "lng": 73.4, "name": "Cafe", "area": null},
+         "invite_code": "K7M2QX9RTP", "request_count": 2, "members": []}
+        """
+    private let id = UUID()
+
+    @Test func exactPlacesAreEmptyForPeopleOutside() async throws {
+        let outside = Recorder(reply: "{\(Self.summary), \"details\": null}")
+        #expect(try await outside.api.ride(id).details == nil)
+
+        let inside = Recorder(reply: "{\(Self.summary), \"details\": \(Self.details)}")
+        let ride = try await inside.api.ride(id)
+        #expect(ride.details?.start.name == "Hill Road")
+        #expect(ride.details?.requestCount == 2)
+        #expect(ride.summary.visibility == .inviteOnly)
+    }
+
+    @Test func theNextPageStartsExactlyWhereTheLastOneEnded() async throws {
+        let backend = Recorder(reply: """
+            {"rides": [{\(Self.summary), "distance_km": 7}],
+             "next": {"starts_at": "2027-01-10T00:30:00.123456Z", "id": "abc"}}
+            """)
+        let point = Point(lat: 19, lng: 72)
+        let page = try await backend.api.findRides(near: point, radiusKm: 50, after: nil)
+        #expect(page.rides.first?.distanceKm == 7)
+        #expect(try backend.sent()["after"] == nil)
+
+        _ = try await backend.api.findRides(near: point, radiusKm: 50, after: page.next)
+        let after = try #require(try backend.sent()["after"] as? NSDictionary)
+        #expect(after == ["starts_at": "2027-01-10T00:30:00.123456Z", "id": "abc"])
+    }
+
+    @Test func editingSendsOnlyWhatChanged() async throws {
+        let backend = Recorder(reply: "{\(Self.summary), \"details\": \(Self.details)}")
+        let api = backend.api
+        let ride = try await api.ride(id)
+        let old = RideDraft(ride: ride.summary, details: try #require(ride.details))
+        var new = old
+        new.maxRiders = 8
+        new.visibility = .everyone
+        _ = try await api.edit(id, new.changes(from: old))
+        #expect(try backend.sent() == ["max_riders": 8, "visibility": "public"])
+        #expect(backend.last?.httpMethod == "PATCH")
+    }
+
+    @Test func aNewRideSendsEverything() async throws {
+        let backend = Recorder(reply: "{\(Self.summary), \"details\": \(Self.details)}")
+        var draft = RideDraft()
+        #expect(!draft.isComplete)
+        draft.title = "Coffee run"
+        draft.start = Place(lat: 19.05, lng: 72.82, name: "Hill Road", area: "Bandra")
+        draft.end = Place(lat: 18.75, lng: 73.4, name: "Cafe", area: nil)
+        draft.startsAt = Date(timeIntervalSince1970: 1_799_541_000)
+        #expect(draft.isComplete)
+        _ = try await backend.api.create(draft)
+        #expect(try backend.sent() == [
+            "title": "Coffee run",
+            "start": ["lat": 19.05, "lng": 72.82, "name": "Hill Road", "area": "Bandra"],
+            "end": ["lat": 18.75, "lng": 73.4, "name": "Cafe"],
+            "starts_at": "2027-01-10T00:30:00Z", "max_riders": 10,
+            "visibility": "invite_only",
+        ])
+    }
+
+    @Test func hostDecisionsMatchWhatTheBackendExpects() async throws {
+        let backend = Recorder(reply: "{\(Self.summary), \"details\": null}")
+        _ = try await backend.api.setStatus(.approved, of: id, in: id)
+        #expect(try backend.sent() == ["status": "approved"])
+        _ = try await backend.api.setRole(.sweep, of: id, in: id)
+        #expect(try backend.sent() == ["role": "sweep"])
+    }
+
+    @Test func inviteCodesAreForgiving() {
+        #expect(InviteCode(" k7m2q-x9rtp ")?.text == "K7M2QX9RTP")
+        #expect(InviteCode("short") == nil)
+        #expect(InviteCode("../me/ride") == nil)
+    }
+}

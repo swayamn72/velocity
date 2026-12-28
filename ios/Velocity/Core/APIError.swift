@@ -23,6 +23,18 @@ enum APIError: Error, Equatable {
             "Something you entered can't be used. Please check it."
         case .refused("invalid_google_token"):
             "Google login didn't work. Please try again."
+        case .refused("not_found"):
+            "This isn't available any more."
+        case .refused("ride_full"):
+            "This ride is full."
+        case .refused("cannot_join"):
+            "The host said no to your request for this ride."
+        case .refused("wrong_ride_state"):
+            "The ride has changed in the meantime. Pull down to refresh."
+        case .refused("too_many_rides"):
+            "You can host up to 20 rides at a time."
+        case .refused("too_many_reports"):
+            "You've sent many reports today. Please try again tomorrow."
         case .refused("not_logged_in"):
             "Please log in again."
         case .refused, .unexpected:

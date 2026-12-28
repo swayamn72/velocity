@@ -27,6 +27,9 @@ struct ProfileView: View {
                     contacts(profile.emergencyContacts)
                 }
                 Section {
+                    NavigationLink("Blocked riders") { BlockedRidersView() }
+                }
+                Section {
                     Button("Log out") { Task { await session.logOut() } }
                     Button("Delete account", role: .destructive) { isDeleting = true }
                 }

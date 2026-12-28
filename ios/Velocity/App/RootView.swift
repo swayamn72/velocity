@@ -34,6 +34,8 @@ struct MainView: View {
         TabView {
             HomeView()
                 .tabItem { Label("Rides", systemImage: "map") }
+            FindView()
+                .tabItem { Label("Find", systemImage: "magnifyingglass") }
             ProfileView()
                 .tabItem { Label("Profile", systemImage: "person") }
         }

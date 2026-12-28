@@ -33,20 +33,6 @@ struct Contact: Codable, Equatable, Identifiable {
     var id: Int { slot }
 }
 
-/// A ride in a list, without exact places.
-struct RideSummary: Codable, Equatable, Identifiable {
-    let id: UUID
-    let title: String
-    let status: String
-    let startArea: String?
-    let endArea: String?
-    let startsAt: Date
-    let maxRiders: Int
-    let riderCount: Int
-    let hostName: String?
-    let myStatus: String?
-}
-
 struct Tokens: Codable {
     let accessToken: String
     let refreshToken: String

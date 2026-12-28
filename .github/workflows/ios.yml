@@ -18,6 +18,14 @@ jobs:
   test:
     runs-on: macos-26
     timeout-minutes: 40
+    # Each group of tests runs on its own Mac, at the same time.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: logic, tests: VelocityTests }
+          - { name: basics, tests: VelocityUITests/ScreenTests }
+          - { name: rides, tests: VelocityUITests/RideScreenTests }
     defaults:
       run:
         working-directory: ios
@@ -54,6 +62,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test-without-building \
+            -only-testing:${{ matrix.tests }} \
             -project Velocity.xcodeproj -scheme Velocity \
             -destination "id=$SIMULATOR" \
             -derivedDataPath build -resultBundlePath result.xcresult \
@@ -80,7 +89,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: screens
+          name: screens-${{ matrix.name }}
           path: |
             ios/screens
             ios/*.log

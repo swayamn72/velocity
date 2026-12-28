@@ -1,0 +1,105 @@
+import Foundation
+
+enum RideStatus: String, Codable {
+    case scheduled, live, ended, cancelled
+}
+
+enum MemberStatus: String, Codable {
+    case requested, approved, declined, removed, left
+}
+
+enum Role: String, Codable {
+    case host, lead, sweep, rider
+}
+
+enum Visibility: String, Codable {
+    case everyone = "public"
+    case inviteOnly = "invite_only"
+}
+
+/// What anyone who may see the ride can know. It has no exact places.
+struct RideSummary: Codable, Equatable, Identifiable {
+    let id: UUID
+    let title: String
+    let status: RideStatus
+    let visibility: Visibility
+    let startArea: String?
+    let endArea: String?
+    let startsAt: Date
+    let maxRiders: Int
+    let riderCount: Int
+    let hostId: UUID
+    let hostName: String?
+    let myStatus: MemberStatus?
+
+    var isOver: Bool { status == .ended || status == .cancelled }
+}
+
+/// A summary, plus the private details if this rider is in the ride.
+struct Ride: Decodable, Equatable {
+    let summary: RideSummary
+    let details: Details?
+
+    /// Only for the host and approved riders.
+    struct Details: Decodable, Equatable {
+        let start: Place
+        let end: Place
+        /// The next two are only for the host.
+        let inviteCode: String?
+        let requestCount: Int?
+        let members: [Member]
+    }
+
+    init(summary: RideSummary, details: Details?) {
+        self.summary = summary
+        self.details = details
+    }
+
+    /// The backend sends the summary and the details side by side, not inside each other.
+    init(from decoder: any Decoder) throws {
+        enum Keys: CodingKey { case details }
+        summary = try RideSummary(from: decoder)
+        details = try decoder.container(keyedBy: Keys.self)
+            .decodeIfPresent(Details.self, forKey: .details)
+    }
+}
+
+struct Member: Decodable, Equatable, Identifiable {
+    let userId: UUID
+    let name: String?
+    let role: Role
+    let bikeMake: String?
+    let bikeModel: String?
+
+    var id: UUID { userId }
+    var displayName: String { name ?? "Deleted rider" }
+    var bike: String? {
+        if let bikeMake, let bikeModel { "\(bikeMake) \(bikeModel)" } else { nil }
+    }
+}
+
+/// A ride in the search results.
+struct FoundRide: Decodable, Equatable, Identifiable {
+    let summary: RideSummary
+    let distanceKm: Int
+
+    var id: UUID { summary.id }
+
+    init(from decoder: any Decoder) throws {
+        enum Keys: CodingKey { case distanceKm }
+        summary = try RideSummary(from: decoder)
+        distanceKm = try decoder.container(keyedBy: Keys.self).decode(Int.self, forKey: .distanceKm)
+    }
+}
+
+struct SearchPage: Decodable {
+    let rides: [FoundRide]
+    let next: Position?
+
+    /// Marks where the page ended. We send it back exactly as it came. As a `Date` it would
+    /// lose the parts of a second, and the last ride would show up twice.
+    struct Position: Codable, Equatable {
+        let startsAt: String
+        let id: String
+    }
+}

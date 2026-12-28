@@ -27,6 +27,7 @@ struct SessionTests {
         let session = session(token: "saved") { request in
             let ride = """
                 [{"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F3", "title": "Ride", "status": "live",
+                  "visibility": "public", "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F4",
                   "start_area": null, "end_area": null, "starts_at": "2027-01-10T00:30:00.123456Z",
                   "max_riders": 5, "rider_count": 1, "host_name": null, "my_status": "approved",
                   "something_new": 1}]
