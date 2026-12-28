@@ -48,7 +48,7 @@ final class Session {
         state = .loading
         do {
             try await reload()
-        } catch APIError.notLoggedIn {
+        } catch let error as APIError where error == .notLoggedIn {
             state = .loggedOut
         } catch {
             state = .offline

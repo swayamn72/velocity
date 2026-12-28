@@ -11,7 +11,9 @@ Plan rides, ride together and find your riding community.
 
 ## Status
 
-The database design is done and Google login, profiles, rides, search, blocking, reporting, the live map and signals work. The apps are not built yet.
+- **Backend:** Google login, profiles, rides, search, blocking, reporting, the live map and signals work.
+- **iPhone app:** login, profile and a list of your rides are written. Google login still needs a Google Cloud project.
+- **Android app:** not started.
 
 ## Run the backend
 
@@ -25,3 +27,16 @@ cargo run
 On first start the server creates the tables. Then open http://localhost:8080/health, which should say `ok`.
 
 Run the tests with `cargo test`. The database must be running. Each test gets its own temporary database, so your data is not touched.
+
+## Build the iPhone app
+
+Every push that changes `ios/` builds and tests the app on GitHub. Open the run under **Actions** and download **screens** to see pictures of the app.
+
+On a Mac with Xcode 26:
+
+```
+brew install xcodegen
+cd ios
+xcodegen
+open Velocity.xcodeproj
+```

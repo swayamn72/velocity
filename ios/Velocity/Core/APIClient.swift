@@ -68,7 +68,7 @@ final class APIClient {
         let token = if let accessToken { accessToken } else { try await refresh() }
         do {
             return try await send(method, path, body: body, token: token)
-        } catch APIError.notLoggedIn {
+        } catch let error as APIError where error == .notLoggedIn {
             // The token has expired. Another request may already have replaced it.
             if accessToken == token { accessToken = nil }
             let newToken = if let accessToken { accessToken } else { try await refresh() }
@@ -95,7 +95,7 @@ final class APIClient {
             let new = try decode(Tokens.self, from: data)
             remember(new)
             return new.accessToken
-        } catch APIError.notLoggedIn {
+        } catch let error as APIError where error == .notLoggedIn {
             forget()
             onLoggedOut()
             throw APIError.notLoggedIn

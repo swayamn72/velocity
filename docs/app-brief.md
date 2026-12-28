@@ -102,8 +102,8 @@ They may be friends riding together, or solo riders looking for a group. Trust m
 
 ## Technology
 
-- **Android:** Kotlin, Jetpack Compose. Each feature is built here first.
-- **iPhone:** Swift, SwiftUI.
+- **Android:** Kotlin, Jetpack Compose.
+- **iPhone:** Swift, SwiftUI. Each feature is built here first.
 - **Backend:** Rust, Axum, PostgreSQL with PostGIS.
 - **Live map:** WebSocket.
 
