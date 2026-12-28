@@ -52,6 +52,7 @@ final class Session {
         state = .loading
         do {
             try await reload()
+            Task { await DistanceLog.sendAll(using: api) }
         } catch let error as APIError where error == .notLoggedIn {
             state = .loggedOut
         } catch {
@@ -67,6 +68,7 @@ final class Session {
     func logOut() async {
         live?.stop()
         await api.logOut()
+        DistanceLog.clear()
         showLogin()
     }
 
@@ -110,6 +112,7 @@ final class Session {
     func deleteAccount() async throws {
         try await api.delete("/me")
         api.forget()
+        DistanceLog.clear()
         showLogin()
     }
 

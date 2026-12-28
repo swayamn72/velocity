@@ -44,6 +44,8 @@ struct Ride: Decodable, Equatable {
     struct Details: Decodable, Equatable {
         let start: Place
         let end: Place
+        /// Where the group should meet. Only while the ride is live.
+        var regroup: Place?
         /// The next two are only for the host.
         let inviteCode: String?
         let requestCount: Int?
@@ -70,6 +72,8 @@ struct Member: Decodable, Equatable, Identifiable {
     let role: Role
     let bikeMake: String?
     let bikeModel: String?
+    /// Empty until their phone has sent it.
+    var distanceM: Int?
 
     var id: UUID { userId }
     var displayName: String { name ?? "Deleted rider" }

@@ -21,6 +21,13 @@ struct MemberList: View {
                         if let bike = member.bike {
                             Text(bike).font(.subheadline).foregroundStyle(.secondary)
                         }
+                        if let meters = member.distanceM {
+                            Text(
+                                Measurement(value: Double(meters), unit: UnitLength.meters),
+                                format: .measurement(width: .abbreviated, usage: .road)
+                            )
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     if let label = member.role.label {

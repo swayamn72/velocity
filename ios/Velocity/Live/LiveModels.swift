@@ -64,6 +64,16 @@ extension APIClient {
             body: NewSignal(id: id, type: kind, lat: point?.lat, lng: point?.lng))
     }
 
+    /// Only for the host and lead. Empty clears it.
+    func setRegroup(_ place: Place?, in ride: UUID) async throws -> Ride {
+        if let place { return try await send("PUT", "/rides/\(ride)/regroup", place) }
+        return try await send("DELETE", "/rides/\(ride)/regroup")
+    }
+
+    func saveDistance(_ meters: Int, in ride: UUID) async throws {
+        try await run("PUT", "/rides/\(ride)/my-distance", body: ["distance_m": meters])
+    }
+
     /// Only for the host, after this rider sent help.
     func emergencyContacts(of rider: UUID, in ride: UUID) async throws -> [Contact] {
         try await get("/rides/\(ride)/members/\(rider)/contacts")

@@ -265,11 +265,7 @@ private struct RidePlaces: View {
 
     private func row(_ label: String, _ place: Place) -> some View {
         Button {
-            let item = MKMapItem(placemark: MKPlacemark(coordinate: place.point.coordinate))
-            item.name = place.name
-            item.openInMaps(launchOptions: [
-                MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving
-            ])
+            place.openDirections()
         } label: {
             LabeledContent(label, value: place.name)
         }

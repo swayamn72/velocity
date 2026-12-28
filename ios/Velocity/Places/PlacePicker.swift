@@ -38,7 +38,7 @@ struct PlacePicker: View {
                         let isClose = context.region.span.latitudeDelta < 0.5
                         // Reads the spot under the tip itself, because buttons cover part of
                         // the map and move its middle.
-                        let spot = isClose ? map.convert(pinTip, from: .named("map")) : nil
+                        let spot = isClose ? map.convert(pinTip, from: .local) : nil
                         center = spot.map { Point(lat: $0.latitude, lng: $0.longitude) }
                     }
             }

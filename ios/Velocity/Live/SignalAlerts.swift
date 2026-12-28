@@ -11,14 +11,13 @@ enum SignalAlerts {
         }
     }
 
-    static func show(_ signal: Signal, from name: String) {
+    static func show(_ text: String, id: String) {
         guard UIApplication.shared.applicationState != .active else { return }
         let content = UNMutableNotificationContent()
-        content.title = signal.kind.message(from: name)
+        content.title = text
         content.sound = .default
-        let request = UNNotificationRequest(
-            identifier: signal.id.uuidString, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
+        UNUserNotificationCenter.current()
+            .add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 }
 

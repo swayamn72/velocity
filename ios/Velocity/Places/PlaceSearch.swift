@@ -41,3 +41,14 @@ extension Point {
             .distance(from: CLLocation(latitude: other.lat, longitude: other.lng))
     }
 }
+
+extension Place {
+    /// Opens Apple Maps with the way there.
+    func openDirections() {
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: point.coordinate))
+        item.name = name
+        item.openInMaps(launchOptions: [
+            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving
+        ])
+    }
+}

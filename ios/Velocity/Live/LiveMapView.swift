@@ -12,6 +12,8 @@ struct LiveMapView: View {
     @State private var isAskingHelp = false
     @State private var isStopping = false
     @State private var contactsOf: Signal?
+    @State private var isChoosingRegroup = false
+    @State private var error: (any Error)?
 
     var body: some View {
         NavigationStack {
@@ -50,6 +52,12 @@ struct LiveMapView: View {
         } message: {
             Text("You also won't get signals from the group. You stay in the ride.")
         }
+        .sheet(isPresented: $isChoosingRegroup) {
+            PlacePicker(title: "Regroup at", near: live.ride?.details?.regroup) { place in
+                setRegroup(place)
+            }
+        }
+        .errorAlert($error)
         .sheet(item: $contactsOf) {
             EmergencyContactsView(
                 riderId: $0.userId, name: live.name(of: $0.userId), rideId: live.rideId)
@@ -70,6 +78,13 @@ struct LiveMapView: View {
                             isOld: location.isOld(at: time.date))
                     }
                 }
+                if let regroup = live.ride?.details?.regroup {
+                    Marker(
+                        "Regroup", systemImage: "person.3.fill",
+                        coordinate: regroup.point.coordinate
+                    )
+                    .tint(.green)
+                }
                 if let end = live.ride?.details?.end {
                     Marker(
                         "Destination", systemImage: "flag.checkered",
@@ -78,6 +93,7 @@ struct LiveMapView: View {
             }
             .safeAreaInset(edge: .top) { notices(at: time.date) }
             .safeAreaInset(edge: .bottom) { controls }
+            .onChange(of: time.date) { live.checkGroup() }
         }
     }
 
@@ -108,6 +124,10 @@ struct LiveMapView: View {
                 .noticeStyle()
             }
             ForEach(live.visibleSignals(at: now).prefix(3)) { row(for: $0) }
+            ForEach(live.separated.sorted { $0.value > $1.value }.prefix(2), id: \.key) { rider in
+                separatedRow(rider.key, meters: rider.value)
+            }
+            if let regroup = live.ride?.details?.regroup { regroupRow(regroup) }
         }
         .padding(.horizontal)
     }
@@ -146,10 +166,45 @@ struct LiveMapView: View {
         .noticeStyle()
     }
 
+    private func separatedRow(_ rider: UUID, meters: Double) -> some View {
+        let distance = Measurement(value: meters, unit: UnitLength.meters)
+            .formatted(.measurement(width: .abbreviated, usage: .road))
+        let text = rider == session.profile?.id
+            ? "You're \(distance) from the group"
+            : "\(live.name(of: rider)) is \(distance) from the group"
+        return Notice(text, "arrow.left.and.right")
+    }
+
+    private func regroupRow(_ place: Place) -> some View {
+        HStack {
+            Label("Regroup at \(place.name)", systemImage: "person.3.fill")
+            Spacer()
+            if live.canRegroup {
+                Button("Clear") { setRegroup(nil) }
+            } else {
+                Button("Directions") { place.openDirections() }
+            }
+        }
+        .noticeStyle()
+    }
+
+    private func setRegroup(_ place: Place?) {
+        Task {
+            do { try await live.setRegroup(place) } catch { self.error = error }
+        }
+    }
+
     private var controls: some View {
         VStack(spacing: 12) {
-            Button("Show everyone", systemImage: "person.3") { camera = .automatic }
-                .buttonStyle(.bordered)
+            HStack {
+                Button("Show everyone", systemImage: "person.3") { camera = .automatic }
+                if live.canRegroup {
+                    Button("Regroup", systemImage: "mappin.and.ellipse") {
+                        isChoosingRegroup = true
+                    }
+                }
+            }
+            .buttonStyle(.bordered)
             // Large, because riders wear gloves.
             HStack(spacing: 12) {
                 signalButton(.fuel) { live.send(.fuel) }

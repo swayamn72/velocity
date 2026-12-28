@@ -29,6 +29,9 @@ final class LiveRide: Identifiable {
     private(set) var signals: [Signal] = []
     private(set) var outgoing: [Outgoing] = []
     private(set) var isLocationAllowed = true
+    /// Riders who fell behind, with their distance in metres to the nearest other rider.
+    private(set) var separated: [UUID: Double] = [:]
+    private(set) var distance: DistanceMeter
     /// Signals the rider has swiped away on this phone.
     private(set) var dismissed: Set<UUID> = []
 
@@ -39,6 +42,8 @@ final class LiveRide: Identifiable {
     private let sharer = LocationSharer()
     private var socket: LiveSocket?
     private var rule = SharingRule()
+    private var groupWatch = GroupWatch()
+    private var savedMeters = 0.0
     private var lastFix: Fix?
     private var lastAnswer = Date.now
     private var loop: Task<Void, Never>?
@@ -53,6 +58,7 @@ final class LiveRide: Identifiable {
         self.api = api
         self.retryDelay = retryDelay
         self.openSocket = openSocket
+        distance = DistanceLog.load(rideId)
     }
 
     var isOver: Bool {
@@ -75,6 +81,9 @@ final class LiveRide: Identifiable {
         guard !isOver else { return }
         state = .over(reason)
         sharer.stop()
+        separated = [:]
+        DistanceLog.save(distance, for: rideId)
+        Task { await DistanceLog.sendAll(using: api) }
         locations = [:]
         socket?.close()
         socket = nil
@@ -133,6 +142,9 @@ final class LiveRide: Identifiable {
         let known = Set(signals.map(\.id))
         self.signals = self.signals.filter { !known.contains($0.id) } + signals
         self.signals.sort { $0.createdAt > $1.createdAt }
+        if let place = details.regroup, place != self.ride?.details?.regroup, self.ride != nil {
+            SignalAlerts.show("Regroup at \(place.name)", id: "regroup-\(rideId)")
+        }
         self.ride = ride
         let members = Set(details.members.map(\.userId))
         locations = locations.filter { members.contains($0.key) }
@@ -184,12 +196,37 @@ final class LiveRide: Identifiable {
 
     private func add(_ new: [LiveLocation]?) {
         for location in new ?? [] { locations[location.userId] = location }
+        checkGroup()
+    }
+
+    /// Also runs while nothing arrives, because the wait before an alert goes on.
+    func checkGroup() {
+        let before = Set(separated.keys)
+        separated = groupWatch.update(Array(locations.values))
+        for rider in separated.keys where !before.contains(rider) && rider != myId {
+            SignalAlerts.show("\(name(of: rider)) has fallen behind", id: "behind-\(rider)")
+        }
+    }
+
+    var canRegroup: Bool {
+        let role = ride?.details?.members.first { $0.userId == myId }?.role
+        return role == .host || role == .lead
+    }
+
+    func setRegroup(_ place: Place?) async throws {
+        ride = try await api.setRegroup(place, in: rideId)
     }
 
     // MARK: - My location
 
     private func share(_ fix: Fix) {
         lastFix = fix
+        distance.add(fix)
+        // Now and then, in case the app is closed or the phone runs out of battery.
+        if distance.meters - savedMeters > 500 {
+            savedMeters = distance.meters
+            DistanceLog.save(distance, for: rideId)
+        }
         guard let socket, state == .connected, rule.shouldSend(fix) else { return }
         struct Message: Encodable {
             let type = "location"
@@ -228,7 +265,8 @@ final class LiveRide: Identifiable {
         guard !signals.contains(where: { $0.id == signal.id }) else { return }
         signals.insert(signal, at: 0)
         if signal.userId != myId {
-            SignalAlerts.show(signal, from: name(of: signal.userId))
+            SignalAlerts.show(
+                signal.kind.message(from: name(of: signal.userId)), id: signal.id.uuidString)
         }
     }
 
@@ -246,7 +284,7 @@ final class LiveRide: Identifiable {
                     try await api.sendSignal(id, kind, at: point, in: rideId)
                     outgoing.removeAll { $0.id == id }
                     isDone = true
-                } catch APIError.refused(let reason) where reason != "internal" {
+                } catch APIError.refused(let reason) where !["internal", "too_many_requests"].contains(reason) {
                     if let index = outgoing.firstIndex(where: { $0.id == id }) {
                         outgoing[index].hasFailed = true
                     }

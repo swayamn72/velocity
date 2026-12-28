@@ -82,6 +82,7 @@ enum Demo {
          "details": {
            "start": {"lat": 19.0596, "lng": 72.8295, "name": "12 Hill Road", "area": "Bandra"},
            "end": {"lat": 18.7546, "lng": 73.4062, "name": "Tiger Point Cafe", "area": "Lonavala"},
+           "regroup": {"lat": 18.9, "lng": 73.25, "name": "Khopoli fuel station", "area": null},
            "invite_code": "K7M2QX9RTP", "request_count": 2,
            "members": [
              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "name": "Asha", "role": "host",

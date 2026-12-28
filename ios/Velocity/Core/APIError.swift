@@ -33,6 +33,8 @@ enum APIError: Error, Equatable {
             "The ride has changed in the meantime. Pull down to refresh."
         case .refused("too_many_rides"):
             "You can host up to 20 rides at a time."
+        case .refused("too_many_requests"):
+            "That was a lot at once. Please wait a minute."
         case .refused("too_many_reports"):
             "You've sent many reports today. Please try again tomorrow."
         case .refused("not_logged_in"):
