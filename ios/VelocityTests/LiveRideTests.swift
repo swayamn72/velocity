@@ -226,12 +226,19 @@ struct SharingRuleTests {
     }
 
     @Test func badReadingsAreIgnored() {
+        #expect(sent([fix(after: 0, accuracy: -1)]) == 0)
+        #expect(sent([fix(after: 0, accuracy: 500)]) == 0)
         var rule = SharingRule()
-        #expect(!rule.shouldSend(fix(after: 0, accuracy: -1), now: start))
-        #expect(!rule.shouldSend(fix(after: 0, accuracy: 500), now: start))
-        #expect(!rule.shouldSend(fix(after: -60), now: start), "too old")
-        #expect(rule.shouldSend(fix(after: 0), now: start))
+        let old = rule.shouldSend(fix(after: -60), now: start)
+        #expect(!old)
+    }
+
+    @Test func theFirstReadingAfterReconnectingIsSentAtOnce() {
+        var rule = SharingRule()
+        let first = rule.shouldSend(fix(after: 0), now: start)
+        let tooSoon = rule.shouldSend(fix(after: 1), now: start)
         rule.reset()
-        #expect(rule.shouldSend(fix(after: 1), now: start.addingTimeInterval(1)))
+        let afterReset = rule.shouldSend(fix(after: 1), now: start)
+        #expect(first && !tooSoon && afterReset)
     }
 }

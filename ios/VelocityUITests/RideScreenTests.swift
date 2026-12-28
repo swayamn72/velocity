@@ -43,6 +43,17 @@ final class RideScreenTests: XCTestCase {
             use.tap()
             XCTAssert(start.waitForExistence(timeout: 10))
             XCTAssertFalse(start.label.contains("Choose"), start.label)
+
+            // Opening it again must land on the same place. Otherwise the pin is off.
+            let chosen = start.label
+            start.tap()
+            XCTAssert(use.waitForExistence(timeout: 10))
+            wait(
+                for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: use)],
+                timeout: 30)
+            use.tap()
+            XCTAssert(start.waitForExistence(timeout: 10))
+            XCTAssertEqual(start.label, chosen)
         }
     }
 }

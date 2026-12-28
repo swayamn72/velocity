@@ -12,7 +12,7 @@ Plan rides, ride together and find your riding community.
 ## Status
 
 - **Backend:** Google login, profiles, rides, search, blocking, reporting, the live map and signals work.
-- **iPhone app:** login, profile and a list of your rides are written. Google login still needs a Google Cloud project.
+- **iPhone app:** login, profile, rides, search, and the live map with signals are written. It has only run with made-up data in a simulator. Google login still needs a Google Cloud project, and the live map needs testing on a real iPhone.
 - **Android app:** not started.
 
 ## Run the backend

@@ -11,8 +11,12 @@ struct PlacePicker: View {
 
     @State private var camera = MapCameraPosition.region(Self.india)
     @State private var region: MKCoordinateRegion?
+    /// Where the pin points, on the screen and on the map.
+    @State private var pinTip = CGPoint.zero
     @State private var center: Point?
     @State private var place: Place?
+    /// A place the map was sent to. It keeps its name while the pin is on it.
+    @State private var target: Place?
     @State private var query = ""
     @State private var results: [Place] = []
     @State private var error: (any Error)?
@@ -24,15 +28,20 @@ struct PlacePicker: View {
 
     var body: some View {
         NavigationStack {
-            Map(position: $camera)
-                .overlay { pin }
-                .onMapCameraChange(frequency: .onEnd) { context in
-                    region = context.region
-                    // When zoomed far out, the middle of the map isn't a real choice.
-                    let isClose = context.region.span.latitudeDelta < 0.5
-                    let middle = context.region.center
-                    center = isClose ? Point(lat: middle.latitude, lng: middle.longitude) : nil
-                }
+            MapReader { map in
+                Map(position: $camera)
+                    .overlay { pin }
+                    .coordinateSpace(.named("map"))
+                    .onMapCameraChange(frequency: .onEnd) { context in
+                        region = context.region
+                        // When zoomed far out, the pin isn't on a real choice.
+                        let isClose = context.region.span.latitudeDelta < 0.5
+                        // Reads the spot under the tip itself, because buttons cover part of
+                        // the map and move its middle.
+                        let spot = isClose ? map.convert(pinTip, from: .named("map")) : nil
+                        center = spot.map { Point(lat: $0.latitude, lng: $0.longitude) }
+                    }
+            }
                 .safeAreaInset(edge: .bottom) { chosen }
                 .overlay { if !results.isEmpty { resultList } }
                 .searchable(text: $query, prompt: "Search for a place")
@@ -55,6 +64,10 @@ struct PlacePicker: View {
         Image(systemName: "mappin")
             .font(.largeTitle)
             .foregroundStyle(.red)
+            .onGeometryChange(for: CGPoint.self) {
+                let frame = $0.frame(in: .named("map"))
+                return CGPoint(x: frame.midX, y: frame.maxY)
+            } action: { pinTip = $0 }
             // The tip of the pin marks the spot, not its middle.
             .alignmentGuide(VerticalAlignment.center) { $0[.bottom] }
             .allowsHitTesting(false)
@@ -107,6 +120,7 @@ struct PlacePicker: View {
 
     private func open() async {
         if let near {
+            target = near
             move(to: near.point)
         } else if let here = await finder.current(), center == nil {
             move(to: here)
@@ -121,7 +135,7 @@ struct PlacePicker: View {
 
     private func show(_ result: Place) {
         results = []
-        place = result
+        target = result
         move(to: result.point)
     }
 
@@ -137,8 +151,10 @@ struct PlacePicker: View {
 
     /// Runs again each time the map stops. Moving it further cancels the earlier one.
     private func describeCenter() async {
-        // Keep the name of a search result while the map is still on it.
-        if let place, let center, place.point.meters(to: center) < 30 { return }
+        if let target, let center, target.point.meters(to: center) < 30 {
+            place = target
+            return
+        }
         place = nil
         guard let center, (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
         let found = await PlaceSearch.describe(center)
