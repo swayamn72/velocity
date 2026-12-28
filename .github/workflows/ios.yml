@@ -26,6 +26,15 @@ jobs:
         with:
           persist-credentials: false
 
+      # The first start takes minutes, so it happens while the app is being built.
+      - name: Start the simulator
+        run: |
+          ID=$(xcrun simctl list devices available --json | jq -r '
+            .devices | to_entries | map(select(.key | contains("iOS"))) | sort_by(.key)
+            | map(.value[] | select(.name == "iPhone 17")) | last | .udid')
+          echo "SIMULATOR=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID"
+
       - name: Make the Xcode project
         run: |
           brew install --quiet xcodegen
@@ -36,7 +45,7 @@ jobs:
           set -o pipefail
           xcodebuild build-for-testing \
             -project Velocity.xcodeproj -scheme Velocity \
-            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -destination "id=$SIMULATOR" \
             -derivedDataPath build \
             2>&1 | tee build.log | grep -E "error:|warning: .*ios/|BUILD|TEST BUILD" || {
               tail -60 build.log; exit 1; }
@@ -46,7 +55,7 @@ jobs:
           set -o pipefail
           xcodebuild test-without-building \
             -project Velocity.xcodeproj -scheme Velocity \
-            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -destination "id=$SIMULATOR" \
             -derivedDataPath build -resultBundlePath result.xcresult \
             2>&1 | tee test.log | grep -E "error:|Test [Cc]ase|✔|✘|Test run|EXECUTE|Executed" || {
               tail -60 test.log; exit 1; }
