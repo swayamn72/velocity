@@ -3,6 +3,7 @@ mod auth;
 mod config;
 mod database;
 mod error;
+mod profile;
 #[cfg(test)]
 mod test_support;
 

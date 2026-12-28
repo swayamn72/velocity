@@ -40,8 +40,6 @@ pub fn create(secret: &str, user_id: Uuid, session_id: Uuid) -> Result<String, A
 /// The logged-in rider. A route that takes this as an argument only runs with a valid
 /// access token; everyone else gets `not_logged_in`.
 pub struct CurrentUser {
-    // Used from the next step on, when riders can edit their profile.
-    #[allow(dead_code)]
     pub user_id: Uuid,
     pub session_id: Uuid,
 }

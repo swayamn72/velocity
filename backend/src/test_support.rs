@@ -4,7 +4,7 @@ use crate::app::{AppState, router};
 use crate::auth::google::Google;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
-use axum::http::{Request, StatusCode};
+use axum::http::{Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use jsonwebtoken::jwk::{Jwk, JwkSet};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, get_current_timestamp};
@@ -76,10 +76,20 @@ impl TestApp {
         self.send(request).await
     }
 
-    pub async fn post_logged_in(&self, path: &str, access_token: &str) -> (StatusCode, Value) {
-        let request = Request::post(path)
+    /// Sends a request as the rider who owns this access token.
+    pub async fn send_as(
+        &self,
+        access_token: &str,
+        method: Method,
+        path: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
             .header(AUTHORIZATION, format!("Bearer {access_token}"))
-            .body(Body::empty())
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
             .unwrap();
         self.send(request).await
     }

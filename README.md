@@ -11,7 +11,7 @@ Plan rides, ride together and find your riding community.
 
 ## Status
 
-The database design is done and Google login works. Profiles and rides are next. The apps are not built yet.
+The database design is done and Google login and profiles work. Rides are next. The apps are not built yet.
 
 ## Run the backend
 

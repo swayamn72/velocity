@@ -1,7 +1,8 @@
 # Cargo sets these for `cargo run` and `cargo test` on your PC. DATABASE_URL matches
 # docker-compose.yml. These are not secrets: a live server must set its own values.
 [env]
-DATABASE_URL = "postgres://velocity:velocity@localhost:5433/velocity"
+# 127.0.0.1 and not localhost, which makes every connection 2 seconds slower on Windows.
+DATABASE_URL = "postgres://velocity:velocity@127.0.0.1:5433/velocity"
 AUTH_SECRET = "local-development-only-not-a-real-secret"
 # Our app's ID in Google Cloud. It is public, not a secret. Google login is refused until
 # this is replaced with a real one.

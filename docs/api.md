@@ -40,6 +40,9 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | Name | Status | Meaning |
 |---|---|---|
 | `invalid_request` | 400 | The JSON is broken or incomplete |
+| `invalid_phone` | 400 | Not a phone number with country code |
+| `not_found` | 404 | It doesn't exist, or belongs to someone else |
+| `too_many_bikes` | 409 | A rider can have 10 bikes |
 | `not_logged_in` | 401 | The token is missing, wrong or expired |
 | `invalid_google_token` | 401 | The Google login is not valid for our app. Ask the rider to log in again |
 | `google_unavailable` | 503 | The backend could not reach Google. Try again |
@@ -52,8 +55,24 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `GET`, `PATCH`, `DELETE /me` | View, edit or delete the account |
 | `POST /me/bikes`, `DELETE /me/bikes/{id}` | Add or remove a bike |
 | `PUT`, `DELETE /me/contacts/{slot}` | Set or remove emergency contact 1, 2 or 3 |
-| `PUT /me/push-token` | Update the notification address of this phone |
-| `GET /me/rides` | Past and upcoming rides |
+| `PUT /me/push-token` | Not built yet. Update the notification address of this phone |
+| `GET /me/rides` | Not built yet. Past and upcoming rides |
+
+| Request | JSON to send | Reply |
+|---|---|---|
+| `GET /me` | Nothing | The profile, with `bikes` and `emergency_contacts` |
+| `PATCH /me` | `{"name": "Asha", "age_confirmed": true}`, both optional | The profile |
+| `DELETE /me` | Nothing | 204, empty |
+| `POST /me/bikes` | `{"make": "Royal Enfield", "model": "Himalayan", "engine_cc": 452}` | 201 and the bike with its `id` |
+| `PUT /me/contacts/{slot}` | `{"name": "Mother", "phone": "+919876543210"}` | The contact |
+
+### Profile rules
+
+- Names, makes and models have 1 to 50 characters.
+- `engine_cc` is left out for electric bikes.
+- `age_confirmed` can only be set to `true`. Its first time is kept.
+- Deleting an account wipes personal details, bikes, contacts and sessions at once. The empty row stays, because past rides and reports point to it.
+- **When rides are built:** deleting an account must also cancel the rides this rider hosts, take them out of upcoming rides, and remove the locations of their help signals.
 
 ## Rides
 

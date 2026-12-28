@@ -1,8 +1,9 @@
 use crate::auth::{self, google::Google};
+use crate::profile::{self, bikes, contacts};
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post, put};
 use sqlx::PgPool;
 use std::sync::Arc;
 
@@ -21,6 +22,18 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/google", post(auth::log_in_with_google))
         .route("/auth/refresh", post(auth::refresh))
         .route("/auth/logout", post(auth::logout))
+        .route(
+            "/me",
+            get(profile::view)
+                .patch(profile::edit)
+                .delete(profile::delete),
+        )
+        .route("/me/bikes", post(bikes::add))
+        .route("/me/bikes/{id}", delete(bikes::remove))
+        .route(
+            "/me/contacts/{slot}",
+            put(contacts::set).delete(contacts::remove),
+        )
         .with_state(state)
 }
 

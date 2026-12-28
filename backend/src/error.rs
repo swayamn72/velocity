@@ -1,6 +1,6 @@
 use axum::Json;
-use axum::extract::FromRequest;
-use axum::extract::rejection::JsonRejection;
+use axum::extract::rejection::{JsonRejection, PathRejection};
+use axum::extract::{FromRequest, FromRequestParts};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
@@ -10,6 +10,9 @@ use serde_json::json;
 #[derive(Debug)]
 pub enum ApiError {
     InvalidRequest,
+    InvalidPhone,
+    NotFound,
+    TooManyBikes,
     NotLoggedIn,
     InvalidGoogleToken,
     GoogleUnavailable,
@@ -20,6 +23,9 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, name) = match self {
             Self::InvalidRequest => (StatusCode::BAD_REQUEST, "invalid_request"),
+            Self::InvalidPhone => (StatusCode::BAD_REQUEST, "invalid_phone"),
+            Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
+            Self::TooManyBikes => (StatusCode::CONFLICT, "too_many_bikes"),
             Self::NotLoggedIn => (StatusCode::UNAUTHORIZED, "not_logged_in"),
             Self::InvalidGoogleToken => (StatusCode::UNAUTHORIZED, "invalid_google_token"),
             Self::GoogleUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "google_unavailable"),
@@ -43,7 +49,19 @@ impl From<JsonRejection> for ApiError {
     }
 }
 
+/// For example, an ID in the address that isn't a real ID.
+impl From<PathRejection> for ApiError {
+    fn from(_: PathRejection) -> Self {
+        Self::NotFound
+    }
+}
+
 /// Reads JSON from a request. Broken JSON gets our error format instead of Axum's.
 #[derive(FromRequest)]
 #[from_request(via(axum::Json), rejection(ApiError))]
 pub struct JsonBody<T>(pub T);
+
+/// Reads the changing part of an address, such as the ID in `/me/bikes/{id}`.
+#[derive(FromRequestParts)]
+#[from_request(via(axum::extract::Path), rejection(ApiError))]
+pub struct PathPart<T>(pub T);

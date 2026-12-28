@@ -1,5 +1,5 @@
 use crate::test_support::{SECRET, TestApp, google_claims, sign_like_google};
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -11,6 +11,11 @@ async fn log_in_with(app: &TestApp, id_token: &str) -> (StatusCode, Value) {
 
 async fn refresh(app: &TestApp, token: &str) -> (StatusCode, Value) {
     app.post("/auth/refresh", json!({ "refresh_token": token }))
+        .await
+}
+
+async fn log_out(app: &TestApp, access_token: &str) -> (StatusCode, Value) {
+    app.send_as(access_token, Method::POST, "/auth/logout", Value::Null)
         .await
 }
 
@@ -183,10 +188,7 @@ async fn logout_ends_only_this_session(database: PgPool) {
     let (access, first) = log_in(&app).await;
     let (_, second) = log_in(&app).await;
 
-    assert_eq!(
-        app.post_logged_in("/auth/logout", &access).await.0,
-        StatusCode::NO_CONTENT
-    );
+    assert_eq!(log_out(&app, &access).await.0, StatusCode::NO_CONTENT);
     assert_eq!(refresh(&app, &first).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(refresh(&app, &second).await.0, StatusCode::OK);
 }
@@ -203,7 +205,7 @@ async fn fake_access_tokens_are_refused(database: PgPool) {
     };
     for token in ["", "nonsense", &forged, &expired] {
         assert_eq!(
-            app.post_logged_in("/auth/logout", token).await,
+            log_out(&app, token).await,
             error(StatusCode::UNAUTHORIZED, "not_logged_in")
         );
     }
