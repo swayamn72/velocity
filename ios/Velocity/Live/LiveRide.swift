@@ -77,7 +77,7 @@ final class LiveRide: Identifiable {
         sharer.start()
         crashDetector.onCrash = { [weak self] in self?.askIfOK() }
         crashDetector.start()
-        SignalAlerts.askPermission()
+        Task { await Notifications.ask() }
     }
 
     /// The rider no longer wants to share. They stay in the ride.
@@ -275,7 +275,7 @@ final class LiveRide: Identifiable {
         signals.insert(signal, at: 0)
         if signal.userId != myId {
             SignalAlerts.show(
-                signal.kind.message(from: name(of: signal.userId)), id: signal.id.uuidString)
+                signal.kind.message(from: name(of: signal.userId)), id: signal.id.uuidString.lowercased())
         }
     }
 

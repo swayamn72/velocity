@@ -7,6 +7,7 @@ mod error;
 mod limits;
 mod live;
 mod profile;
+mod push;
 mod rides;
 mod safety;
 #[cfg(test)]
@@ -19,7 +20,9 @@ use auth::google::Google;
 use config::Config;
 use limits::RequestLimits;
 use live::Live;
+use push::Push;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::net::TcpListener;
 
 /// The program starts here: read settings, open the database, start the web server.
@@ -36,6 +39,7 @@ async fn main() -> anyhow::Result<()> {
         google: Arc::new(Google::new(config.google_client_id)?),
         live: Live::default(),
         limits: RequestLimits::default(),
+        push: Push::new(config.apple),
     };
     tokio::spawn(database::clean_up_every_minute(state.clone()));
 
@@ -44,6 +48,38 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("could not listen on {}", config.bind_address))?;
     tracing::info!("listening on http://{}", config.bind_address);
 
-    axum::serve(listener, app::router(state)).await?;
+    let server = axum::serve(listener, app::router(state)).with_graceful_shutdown(stop_signal());
+    tokio::select! {
+        result = server => result?,
+        // Live maps stay open for hours. They connect again by themselves after a restart.
+        () = async { stop_signal().await; tokio::time::sleep(Duration::from_secs(10)).await } => {}
+    }
+    tracing::info!("stopped");
     Ok(())
+}
+
+/// Hosting services ask the server to stop before they replace it. It then finishes the
+/// requests it is working on.
+async fn stop_signal() {
+    let ctrl_c = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut stream) => {
+                stream.recv().await;
+            }
+            Err(_) => std::future::pending().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        () = ctrl_c => {}
+        () = terminate => {}
+    }
 }

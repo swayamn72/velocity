@@ -15,6 +15,8 @@ final class Session {
     private(set) var state = State.loading
     /// The live ride this phone is connected to, if any.
     private(set) var live: LiveRide?
+    /// Set when the rider taps a notification. The rides screen opens it.
+    var rideToOpen: UUID?
     let api: APIClient
     private let openSocket: (URLRequest) -> LiveSocket
 
@@ -75,6 +77,7 @@ final class Session {
     private func showLogin() {
         live?.stop()
         live = nil
+        rideToOpen = nil
         state = .loggedOut
     }
 

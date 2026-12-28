@@ -4,6 +4,7 @@ use crate::app::{AppState, router};
 use crate::auth::google::Google;
 use crate::limits::RequestLimits;
 use crate::live::Live;
+use crate::push::Push;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Method, Request, StatusCode};
@@ -51,6 +52,10 @@ pub struct TestApp {
 
 impl TestApp {
     pub fn new(database: PgPool) -> Self {
+        Self::with_push(database, Push::default())
+    }
+
+    pub fn with_push(database: PgPool, push: Push) -> Self {
         let mut public_key = Jwk::from_encoding_key(&google_key(), Algorithm::RS256).unwrap();
         public_key.common.key_id = Some(KEY_ID.to_owned());
         let keys = JwkSet {
@@ -62,6 +67,7 @@ impl TestApp {
             google: Arc::new(Google::with_keys(CLIENT_ID, keys)),
             live: Live::default(),
             limits: RequestLimits::default(),
+            push,
         };
         Self { state }
     }

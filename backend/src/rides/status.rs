@@ -6,6 +6,7 @@ use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, PathPart};
 use crate::live::Live;
+use crate::push::{Notification, To};
 use axum::Json;
 use axum::extract::State;
 use sqlx::PgConnection;
@@ -68,7 +69,24 @@ async fn change(
     if to == "ended" {
         state.live.end(ride_id);
     }
-    Ok(Json(view::load(&state.database, ride_id, user_id).await?))
+    let ride = view::load(&state.database, ride_id, user_id).await?;
+    let news = match to {
+        "live" => Some("The ride has started"),
+        "cancelled" => Some("The ride is cancelled"),
+        _ => None,
+    };
+    if let Some(news) = news.filter(|_| status != to) {
+        let notification = Notification {
+            ride_id,
+            title: news.to_owned(),
+            body: ride.title().to_owned(),
+            id: Uuid::new_v4(),
+            urgent: false,
+        };
+        let to = To::Group { except: user_id };
+        state.push.send(&state.database, to, notification);
+    }
+    Ok(Json(ride))
 }
 
 /// Returns the ride's status and its limit of riders, and makes other changes to the ride wait until the

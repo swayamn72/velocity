@@ -3,6 +3,7 @@ use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, JsonBody, PathPart};
 use crate::profile::contacts::{self, Contact};
+use crate::push::{Notification, To};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -92,6 +93,7 @@ pub async fn send(
     .await?;
     if let Some(signal) = new {
         state.live.signal(ride_id, &signal);
+        notify_group(&state, ride_id, &signal).await;
         return Ok((StatusCode::CREATED, Json(signal)));
     }
 
@@ -108,6 +110,36 @@ pub async fn send(
     .await?
     .ok_or(ApiError::InvalidRequest)?;
     Ok((StatusCode::OK, Json(old)))
+}
+
+/// For phones that don't have the live map open.
+async fn notify_group(state: &AppState, ride_id: Uuid, signal: &Signal) {
+    let found: sqlx::Result<(Option<String>, String)> = sqlx::query_as(
+        "SELECT u.name, r.title FROM users u, rides r WHERE u.id = $1 AND r.id = $2",
+    )
+    .bind(signal.user_id)
+    .bind(ride_id)
+    .fetch_one(&state.database)
+    .await;
+    // The signal itself is already sent, so a problem here must not look like a failure.
+    let Ok((name, ride)) = found else { return };
+    let name = name.unwrap_or_else(|| "A rider".to_owned());
+    let title = match signal.kind.as_str() {
+        "fuel" => format!("{name} needs fuel"),
+        "stop" => format!("{name} wants to stop"),
+        _ => format!("{name} needs help"),
+    };
+    let to = To::Group {
+        except: signal.user_id,
+    };
+    let notification = Notification {
+        ride_id,
+        title,
+        body: ride,
+        id: signal.id,
+        urgent: signal.kind == "help",
+    };
+    state.push.send(&state.database, to, notification);
 }
 
 /// `GET /rides/{id}/signals`: the last 100, newest first. The app loads them after it

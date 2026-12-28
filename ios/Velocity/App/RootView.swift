@@ -31,18 +31,29 @@ struct RootView: View {
 
 struct MainView: View {
     @Environment(Session.self) private var session
+    @State private var tab = Tab.rides
+
+    private enum Tab { case rides, find, community, profile }
 
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             HomeView()
                 .tabItem { Label("Rides", systemImage: "map") }
+                .tag(Tab.rides)
             FindView()
                 .tabItem { Label("Find", systemImage: "magnifyingglass") }
+                .tag(Tab.find)
             CommunityView()
                 .tabItem { Label("Community", systemImage: "person.3") }
+                .tag(Tab.community)
             ProfileView()
                 .tabItem { Label("Profile", systemImage: "person") }
+                .tag(Tab.profile)
         }
         .crashCheck(session.live)
+        .task { await Notifications.registerIfAllowed() }
+        .onChange(of: session.rideToOpen, initial: true) {
+            if session.rideToOpen != nil { tab = .rides }
+        }
     }
 }

@@ -66,7 +66,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `GET`, `PATCH`, `DELETE /me` | View, edit or delete the account |
 | `POST /me/bikes`, `DELETE /me/bikes/{id}` | Add or remove a bike |
 | `PUT`, `DELETE /me/contacts/{slot}` | Set or remove emergency contact 1, 2 or 3 |
-| `PUT /me/push-token` | Not built yet. Update the notification address of this phone |
+| `PUT /me/push-token` | Save where this phone gets notifications. Send `{"push_token": "..."}`, or `null` to turn them off |
 
 | Request | JSON to send | Reply |
 |---|---|---|
@@ -159,6 +159,26 @@ The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first
 - The phone measures the distance itself, because the backend keeps no locations. It can be sent while the ride is live and for 7 days after, and sending it again replaces it. Riders in the ride see each other's distance in `members`.
 - Deleting an account cancels or ends the rides it hosts and leaves the others.
 
+## Notifications
+
+Only iPhones get them for now. They contain `ride_id`, so the app can open the ride.
+
+| When | Who |
+|---|---|
+| Someone sends fuel, stop or help | Everyone else in the ride |
+| Someone asks to join | Host |
+| The host approves someone | That rider |
+| The ride starts or is cancelled | Everyone else in the ride |
+
+The server needs these settings to send them. Without `APNS_KEY` it sends nothing.
+
+| Setting | Value |
+|---|---|
+| `APNS_KEY` | The text of the key file from Apple. **Secret** |
+| `APNS_KEY_ID`, `APNS_TEAM_ID` | From the Apple Developer account |
+| `APNS_APP_ID` | `com.swayamn72.velocity` |
+| `APNS_SANDBOX` | `true` for apps installed from Xcode |
+
 ## Community
 
 | Request | What it does |
@@ -233,7 +253,7 @@ Send `{"id": "...", "type": "help", "lat": 19.05, "lng": 72.82}`. The type is `f
 - The app makes a new UUID for `id`. If no reply comes, send the same signal with the same `id` until one does. The group is told only once.
 - The location is saved only for help, and it is optional. It is hidden once the ride is over.
 - The host can see the emergency contacts of a rider who sent help, during the ride and for 24 hours after it.
-- **Not built yet:** push notifications. Until then, a signal reaches only phones that have the live map connected.
+- Everyone else in the ride also gets a notification, so it reaches phones without the live map open.
 
 ### Limits
 

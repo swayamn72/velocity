@@ -12,3 +12,5 @@
 10. **Apple Maps on iPhone.** It is built in and free, and needs no account.
 11. **Invites are codes, not links,** for now. Links that open the app need a website and a paid Apple Developer account.
 12. **Locations are sent every 3 seconds when moving and every 30 when stopped.** It saves battery and data. Speed is never sent.
+13. **Crash detection is off by default** until it is tested on real roads. It asks the group for help, never emergency services.
+14. **The owner approves everyone in a club,** like the host of a ride. Club rides are visible to all members.

@@ -11,8 +11,6 @@ struct PlacePicker: View {
 
     @State private var camera = MapCameraPosition.region(Self.india)
     @State private var region: MKCoordinateRegion?
-    /// Where the pin points, on the screen and on the map.
-    @State private var pinTip = CGPoint.zero
     @State private var center: Point?
     @State private var place: Place?
     /// A place the map was sent to. It keeps its name while the pin is on it.
@@ -28,33 +26,41 @@ struct PlacePicker: View {
 
     var body: some View {
         NavigationStack {
-            MapReader { map in
-                Map(position: $camera)
-                    .overlay { pin }
-                    .coordinateSpace(.named("map"))
-                    .onMapCameraChange(frequency: .onEnd) { context in
-                        region = context.region
-                        // When zoomed far out, the pin isn't on a real choice.
-                        let isClose = context.region.span.latitudeDelta < 0.5
-                        // Reads the spot under the tip itself, because buttons cover part of
-                        // the map and move its middle.
-                        let spot = isClose ? map.convert(pinTip, from: .local) : nil
-                        center = spot.map { Point(lat: $0.latitude, lng: $0.longitude) }
-                    }
-            }
-                .safeAreaInset(edge: .bottom) { chosen }
-                .overlay { if !results.isEmpty { resultList } }
-                .searchable(text: $query, prompt: "Search for a place")
-                .onSubmit(of: .search) { Task { await search() } }
-                .onChange(of: query) { if query.isEmpty { results = [] } }
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }
+            // The map and the button are next to each other and don't overlap, so the pin in
+            // the middle of the map is also on the middle of the region.
+            VStack(spacing: 0) {
+                Map(position: $camera) {
+                    // Shows the exact spot that is saved.
+                    if let center {
+                        Annotation("", coordinate: center.coordinate, anchor: .center) {
+                            Circle().fill(.red).frame(width: 8, height: 8)
+                                .accessibilityElement()
+                                .accessibilityIdentifier("spot")
+                        }
                     }
                 }
-                .errorAlert($error)
+                .overlay { pin }
+                .onMapCameraChange(frequency: .onEnd) { context in
+                    region = context.region
+                    // When zoomed far out, the pin isn't on a real choice.
+                    let isClose = context.region.span.latitudeDelta < 0.5
+                    let middle = context.region.center
+                    center = isClose ? Point(lat: middle.latitude, lng: middle.longitude) : nil
+                }
+                chosen
+            }
+            .overlay { if !results.isEmpty { resultList } }
+            .searchable(text: $query, prompt: "Search for a place")
+            .onSubmit(of: .search) { Task { await search() } }
+            .onChange(of: query) { if query.isEmpty { results = [] } }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .errorAlert($error)
         }
         .task { await open() }
         .task(id: center) { await describeCenter() }
@@ -64,14 +70,11 @@ struct PlacePicker: View {
         Image(systemName: "mappin")
             .font(.largeTitle)
             .foregroundStyle(.red)
-            .onGeometryChange(for: CGPoint.self) {
-                let frame = $0.frame(in: .named("map"))
-                return CGPoint(x: frame.midX, y: frame.maxY)
-            } action: { pinTip = $0 }
             // The tip of the pin marks the spot, not its middle.
             .alignmentGuide(VerticalAlignment.center) { $0[.bottom] }
             .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            .accessibilityElement()
+            .accessibilityIdentifier("pin")
     }
 
     private var chosen: some View {

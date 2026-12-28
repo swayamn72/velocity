@@ -3,6 +3,7 @@ use crate::community::{self, clubs};
 use crate::limits::RequestLimits;
 use crate::live::{Live, signals, socket};
 use crate::profile::{self, bikes, contacts};
+use crate::push::{self, Push};
 use crate::rides::{self, members, on_the_road, search, status, totals};
 use crate::safety;
 use axum::Router;
@@ -20,6 +21,7 @@ pub struct AppState {
     pub google: Arc<Google>,
     pub live: Live,
     pub limits: RequestLimits,
+    pub push: Push,
 }
 
 /// Lists the server's routes. Tests use this same function without a real network port.
@@ -35,6 +37,7 @@ pub fn router(state: AppState) -> Router {
                 .patch(profile::edit)
                 .delete(profile::delete),
         )
+        .route("/me/push-token", put(push::save_token))
         .route("/me/bikes", post(bikes::add))
         .route("/me/bikes/{id}", delete(bikes::remove))
         .route(

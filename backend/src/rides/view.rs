@@ -38,6 +38,12 @@ pub struct Ride {
     details: Option<Details>,
 }
 
+impl Ride {
+    pub fn title(&self) -> &str {
+        &self.summary.title
+    }
+}
+
 /// Only for the host and approved riders.
 #[derive(Serialize)]
 struct Details {

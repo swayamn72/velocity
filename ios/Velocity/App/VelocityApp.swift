@@ -3,6 +3,7 @@ import SwiftUI
 /// The app starts here.
 @main
 struct VelocityApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var session = Session.forApp()
 
     var body: some Scene {
@@ -12,7 +13,10 @@ struct VelocityApp: App {
                 #if DEBUG
                 .preferredColorScheme(Demo.colorScheme)
                 #endif
-                .task { await session.start() }
+                .task {
+                    delegate.session = session
+                    await session.start()
+                }
                 .onOpenURL { GoogleLogin.handle($0) }
         }
     }

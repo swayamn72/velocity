@@ -8,6 +8,7 @@ use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, JsonBody, PathPart};
 use crate::profile;
+use crate::push::{Notification, To};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -70,7 +71,7 @@ pub async fn join_by_invite(
 ) -> Result<Json<Ride>, ApiError> {
     let mut transaction = state.database.begin().await?;
     // FOR SHARE: many people can ask at once, but the ride can't be cancelled meanwhile.
-    let ride = sqlx::query_as(concat!(
+    let ride: RideToJoin = sqlx::query_as(concat!(
         "SELECT r.id, r.status, r.max_riders FROM rides r WHERE r.invite_code = $2 AND ",
         not_blocked_by_host!(),
         " FOR SHARE"
@@ -80,10 +81,13 @@ pub async fn join_by_invite(
     .fetch_optional(&mut *transaction)
     .await?
     .ok_or(ApiError::NotFound)?;
-    let ride_id = ask_to_join(&mut transaction, &ride, user.user_id, join.bike_id).await?;
+    let is_new = ask_to_join(&mut transaction, &ride, user.user_id, join.bike_id).await?;
     transaction.commit().await?;
+    if is_new {
+        tell_host(&state, ride.id, user.user_id).await?;
+    }
 
-    let ride = view::load(&state.database, ride_id, user.user_id).await?;
+    let ride = view::load(&state.database, ride.id, user.user_id).await?;
     Ok(Json(ride))
 }
 
@@ -95,7 +99,7 @@ pub async fn join(
     JsonBody(join): JsonBody<Join>,
 ) -> Result<Json<Ride>, ApiError> {
     let mut transaction = state.database.begin().await?;
-    let ride = sqlx::query_as(concat!(
+    let ride: RideToJoin = sqlx::query_as(concat!(
         "SELECT r.id, r.status, r.max_riders FROM rides r
          WHERE r.id = $2 AND ",
         open_to_viewer!(),
@@ -108,20 +112,24 @@ pub async fn join(
     .fetch_optional(&mut *transaction)
     .await?
     .ok_or(ApiError::NotFound)?;
-    ask_to_join(&mut transaction, &ride, user.user_id, join.bike_id).await?;
+    let is_new = ask_to_join(&mut transaction, &ride, user.user_id, join.bike_id).await?;
     transaction.commit().await?;
+    if is_new {
+        tell_host(&state, ride.id, user.user_id).await?;
+    }
 
     let ride = view::load(&state.database, ride_id, user.user_id).await?;
     Ok(Json(ride))
 }
 
-/// Asking again changes nothing, so a phone with bad signal can safely repeat it.
+/// Returns whether this is a new request. Asking again changes nothing, so a phone with bad
+/// signal can safely repeat it.
 async fn ask_to_join(
     connection: &mut PgConnection,
     ride: &RideToJoin,
     user_id: Uuid,
     bike_id: Option<Uuid>,
-) -> Result<Uuid, ApiError> {
+) -> Result<bool, ApiError> {
     let my_status: Option<String> =
         sqlx::query_scalar("SELECT status FROM ride_members WHERE ride_id = $1 AND user_id = $2")
             .bind(ride.id)
@@ -129,7 +137,7 @@ async fn ask_to_join(
             .fetch_optional(&mut *connection)
             .await?;
     match my_status.as_deref() {
-        Some("requested" | "approved") => return Ok(ride.id),
+        Some("requested" | "approved") => return Ok(false),
         // The host already said no. Only the host can change that.
         Some("declined" | "removed") => return Err(ApiError::CannotJoin),
         _ => {}
@@ -143,7 +151,7 @@ async fn ask_to_join(
     }
 
     // The last line matters if the same person asks twice at the same moment.
-    sqlx::query(
+    let added = sqlx::query(
         "INSERT INTO ride_members (ride_id, user_id, bike_id) VALUES ($1, $2, $3)
          ON CONFLICT (ride_id, user_id) DO UPDATE SET
              bike_id = excluded.bike_id, status = 'requested',
@@ -155,7 +163,29 @@ async fn ask_to_join(
     .bind(bike_id)
     .execute(connection)
     .await?;
-    Ok(ride.id)
+    Ok(added.rows_affected() > 0)
+}
+
+async fn tell_host(state: &AppState, ride_id: Uuid, rider_id: Uuid) -> Result<(), ApiError> {
+    let (host_id, ride, name): (Uuid, String, Option<String>) = sqlx::query_as(
+        "SELECT r.host_id, r.title, u.name FROM rides r, users u WHERE r.id = $1 AND u.id = $2",
+    )
+    .bind(ride_id)
+    .bind(rider_id)
+    .fetch_one(&state.database)
+    .await?;
+    let name = name.unwrap_or_else(|| "A rider".to_owned());
+    let notification = Notification {
+        ride_id,
+        title: format!("{name} wants to join"),
+        body: ride,
+        id: Uuid::new_v4(),
+        urgent: false,
+    };
+    state
+        .push
+        .send(&state.database, To::Rider(host_id), notification);
+    Ok(())
 }
 
 /// `GET /rides/{id}/requests`: who is waiting for the host, longest wait first.
@@ -184,9 +214,11 @@ pub async fn change(
     let (ride_status, max_riders) = lock_as_host(&mut transaction, ride_id, user.user_id).await?;
     check_open(&ride_status)?;
     let is_removal = matches!(change, MemberChange::Status(NewStatus::Removed));
+    let mut is_newly_in = false;
     match change {
         MemberChange::Status(status) => {
-            set_status(&mut transaction, ride_id, member_id, status, max_riders).await?;
+            let new = set_status(&mut transaction, ride_id, member_id, status, max_riders).await?;
+            is_newly_in = new == Some("approved");
         }
         MemberChange::Role(role) => {
             set_role(&mut transaction, ride_id, member_id, role).await?;
@@ -200,16 +232,29 @@ pub async fn change(
     }
 
     let ride = view::load(&state.database, ride_id, user.user_id).await?;
+    if is_newly_in {
+        let notification = Notification {
+            ride_id,
+            title: "You're in".to_owned(),
+            body: ride.title().to_owned(),
+            id: Uuid::new_v4(),
+            urgent: false,
+        };
+        state
+            .push
+            .send(&state.database, To::Rider(member_id), notification);
+    }
     Ok(Json(ride))
 }
 
+/// Returns the new status, or nothing if it was already like that.
 async fn set_status(
     connection: &mut PgConnection,
     ride_id: Uuid,
     member_id: Uuid,
     status: NewStatus,
     max_riders: i32,
-) -> Result<(), ApiError> {
+) -> Result<Option<&'static str>, ApiError> {
     let current: String = sqlx::query_scalar(
         "SELECT status FROM ride_members WHERE ride_id = $1 AND user_id = $2 FOR UPDATE",
     )
@@ -223,7 +268,7 @@ async fn set_status(
     let new = match (status, current.as_str()) {
         (NewStatus::Approved, "approved")
         | (NewStatus::Declined, "declined")
-        | (NewStatus::Removed, "removed") => return Ok(()),
+        | (NewStatus::Removed, "removed") => return Ok(None),
         (NewStatus::Approved, "requested" | "declined" | "removed") => {
             if count(connection, ride_id).await? >= i64::from(max_riders) {
                 return Err(ApiError::RideFull);
@@ -245,7 +290,7 @@ async fn set_status(
     .bind(new)
     .execute(connection)
     .await?;
-    Ok(())
+    Ok(Some(new))
 }
 
 /// A ride has one lead and one sweep, so a new one replaces the old one.

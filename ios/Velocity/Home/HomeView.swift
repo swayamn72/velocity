@@ -39,7 +39,11 @@ struct HomeView: View {
                 }
             }
             .sheet(isPresented: $isCreating) {
-                RideFormView { path.append(.ride($0.summary.id)) }
+                RideFormView {
+                    path.append(.ride($0.summary.id))
+                    // So the host hears it when someone asks to join.
+                    Task { await Notifications.ask() }
+                }
             }
             .alert("Join with a code", isPresented: $isEnteringCode) {
                 TextField("Invite code", text: $typedCode)
@@ -49,6 +53,11 @@ struct HomeView: View {
                 Button("Find ride") { openInvite() }
             }
             .refreshable { await load() }
+            .onChange(of: session.rideToOpen, initial: true) {
+                guard let ride = session.rideToOpen else { return }
+                session.rideToOpen = nil
+                path = [.ride(ride)]
+            }
             // Also runs after coming back from a ride.
             .task { await load() }
             .errorAlert($error)

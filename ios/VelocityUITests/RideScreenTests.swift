@@ -50,6 +50,11 @@ final class RideScreenTests: XCTestCase {
                 for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: use)],
                 timeout: 30)
             capture("10-place-\(mode)")
+            // The tip of the pin must touch the spot that is saved.
+            let pin = app.descendants(matching: .any)["pin"].frame
+            let spot = app.descendants(matching: .any)["spot"].frame
+            XCTAssertEqual(pin.midX, spot.midX, accuracy: 4)
+            XCTAssertEqual(pin.maxY, spot.midY, accuracy: 6)
             use.tap()
             XCTAssert(start.waitForExistence(timeout: 10))
             XCTAssertFalse(start.label.contains("Choose"), start.label)

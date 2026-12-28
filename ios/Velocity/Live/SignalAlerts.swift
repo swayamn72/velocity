@@ -1,16 +1,10 @@
 import UIKit
 import UserNotifications
 
-/// Tells the rider about a signal when Velocity is not on the screen. The phone makes these
-/// alerts itself, so they only work while it is connected to the live ride.
+/// Tells the rider what happens in the live ride when Velocity is not on the screen. The phone
+/// makes these alerts itself. For a signal the backend also sends one, with the same ID, and
+/// iOS shows only one of the two.
 enum SignalAlerts {
-    static func askPermission() {
-        Task {
-            _ = try? await UNUserNotificationCenter.current()
-                .requestAuthorization(options: [.alert, .sound])
-        }
-    }
-
     static func show(_ text: String, id: String) {
         guard UIApplication.shared.applicationState != .active else { return }
         let content = UNMutableNotificationContent()

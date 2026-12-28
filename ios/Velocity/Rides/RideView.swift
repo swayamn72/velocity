@@ -156,6 +156,8 @@ struct RideView: View {
                         AsyncButton {
                             self.ride = try await session.api.askToJoin(
                                 ride.id, code: code, bikeId: bikeId)
+                            // So the rider hears it when the host answers.
+                            Task { await Notifications.ask() }
                         } label: {
                             Text("Ask to join")
                         }
