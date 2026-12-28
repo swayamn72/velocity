@@ -24,13 +24,14 @@ CREATE TABLE users (
 
 -- One row per logged-in phone.
 CREATE TABLE sessions (
-    id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id            uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    refresh_token_hash text NOT NULL UNIQUE,       -- never the real token
-    platform           text NOT NULL CHECK (platform IN ('android', 'ios')),
-    push_token         text,                       -- empty if notifications are off
-    created_at         timestamptz NOT NULL DEFAULT now(),
-    expires_at         timestamptz NOT NULL
+    id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id             uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    refresh_token_hash  text NOT NULL UNIQUE,      -- never the real token
+    previous_token_hash text,                      -- lets a phone retry if it missed the new token
+    platform            text NOT NULL CHECK (platform IN ('android', 'ios')),
+    push_token          text,                      -- empty if notifications are off
+    created_at          timestamptz NOT NULL DEFAULT now(),
+    expires_at          timestamptz NOT NULL       -- moves 60 days ahead on every refresh
 );
 CREATE INDEX sessions_user_idx ON sessions (user_id);
 
