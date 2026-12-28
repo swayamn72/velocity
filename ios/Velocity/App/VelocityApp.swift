@@ -9,6 +9,9 @@ struct VelocityApp: App {
         WindowGroup {
             RootView()
                 .environment(session)
+                #if DEBUG
+                .preferredColorScheme(Demo.colorScheme)
+                #endif
                 .task { await session.start() }
                 .onOpenURL { GoogleLogin.handle($0) }
         }

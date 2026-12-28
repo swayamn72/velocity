@@ -1,9 +1,14 @@
 #if DEBUG
-import Foundation
+import SwiftUI
 
 /// Made-up data for screenshots and UI tests. It is not part of the released app.
-/// Start the app with `-demo` and `new`, `setup` or `rider`.
+/// Start the app with `-demo` and `new`, `setup` or `rider`. Add `-dark` for dark mode.
 enum Demo {
+    /// Empty means that the app follows the phone's setting, as it normally does.
+    static var colorScheme: ColorScheme? {
+        ProcessInfo.processInfo.arguments.contains("-dark") ? .dark : nil
+    }
+
     static func session() -> Session? {
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-demo"), index + 1 < arguments.count else {

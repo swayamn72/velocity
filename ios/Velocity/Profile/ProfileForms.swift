@@ -83,7 +83,6 @@ private struct FormSheet<Fields: View>: View {
                     }
                 }
         }
-        .presentationDetents([.medium, .large])
     }
 }
 

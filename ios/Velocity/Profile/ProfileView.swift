@@ -20,9 +20,9 @@ struct ProfileView: View {
                         Button { sheet = .name } label: {
                             LabeledContent("Name", value: profile.name ?? "")
                         }
+                        .foregroundStyle(.primary)
                         LabeledContent("Email", value: profile.email ?? "")
                     }
-                    .foregroundStyle(.primary)
                     bikes(profile.bikes)
                     contacts(profile.emergencyContacts)
                 }

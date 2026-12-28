@@ -5,7 +5,7 @@ import XCTest
 final class ScreenTests: XCTestCase {
     @MainActor func testLogin() {
         inBothModes { mode in
-            let app = launch("new")
+            let app = launch("new", mode)
             XCTAssert(app.buttons["Continue with Google"].waitForExistence(timeout: 20))
             capture("1-login-\(mode)")
         }
@@ -13,7 +13,7 @@ final class ScreenTests: XCTestCase {
 
     @MainActor func testSetup() {
         inBothModes { mode in
-            let app = launch("setup")
+            let app = launch("setup", mode)
             let next = app.buttons["Continue"]
             XCTAssert(next.waitForExistence(timeout: 20))
             XCTAssertFalse(next.isEnabled, "needs the age confirmation")
@@ -25,7 +25,7 @@ final class ScreenTests: XCTestCase {
 
     @MainActor func testRidesAndProfile() {
         inBothModes { mode in
-            let app = launch("rider")
+            let app = launch("rider", mode)
             XCTAssert(app.navigationBars["My rides"].waitForExistence(timeout: 20))
             XCTAssert(app.staticTexts.containing(
                 NSPredicate(format: "label CONTAINS 'Sunday coffee run'")
@@ -42,16 +42,14 @@ final class ScreenTests: XCTestCase {
 
     @MainActor private func inBothModes(_ body: @MainActor (String) -> Void) {
         continueAfterFailure = false
-        defer { XCUIDevice.shared.appearance = .light }
-        for (mode, name) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
-            XCUIDevice.shared.appearance = mode
-            body(name)
+        for mode in ["light", "dark"] {
+            body(mode)
         }
     }
 
-    @MainActor private func launch(_ demo: String) -> XCUIApplication {
+    @MainActor private func launch(_ demo: String, _ mode: String) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", demo]
+        app.launchArguments = ["-demo", demo] + (mode == "dark" ? ["-dark"] : [])
         app.launch()
         return app
     }
