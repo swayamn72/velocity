@@ -4,8 +4,10 @@ mod config;
 mod database;
 mod error;
 mod profile;
+mod rides;
 #[cfg(test)]
 mod test_support;
+mod text;
 
 use anyhow::Context;
 use app::AppState;
@@ -21,7 +23,7 @@ async fn main() -> anyhow::Result<()> {
 
     let config = Config::from_environment()?;
     let database = database::open(&config.database_url).await?;
-    tokio::spawn(database::clean_up_hourly(database.clone()));
+    tokio::spawn(database::clean_up_every_minute(database.clone()));
 
     let state = AppState {
         database,

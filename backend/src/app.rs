@@ -1,5 +1,6 @@
 use crate::auth::{self, google::Google};
 use crate::profile::{self, bikes, contacts};
+use crate::rides::{self, members, status};
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -34,6 +35,15 @@ pub fn router(state: AppState) -> Router {
             "/me/contacts/{slot}",
             put(contacts::set).delete(contacts::remove),
         )
+        .route("/me/rides", get(rides::mine))
+        .route("/rides", post(rides::create))
+        .route("/rides/{id}", get(rides::show).patch(rides::edit))
+        .route("/rides/{id}/leave", post(members::leave))
+        .route("/rides/{id}/start", post(status::start))
+        .route("/rides/{id}/end", post(status::end))
+        .route("/rides/{id}/cancel", post(status::cancel))
+        .route("/invites/{code}", get(members::show_invite))
+        .route("/invites/{code}/join", post(members::join_by_invite))
         .with_state(state)
 }
 

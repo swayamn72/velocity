@@ -10,6 +10,7 @@ mod tests;
 use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, JsonBody};
+use crate::{rides, text};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -87,6 +88,7 @@ pub async fn delete(
 ) -> Result<StatusCode, ApiError> {
     let mut transaction = state.database.begin().await?;
     lock_user(&mut transaction, user.user_id).await?;
+    rides::status::leave_everything(&mut transaction, user.user_id).await?;
 
     sqlx::query(
         "UPDATE users SET deleted_at = now(), google_id = NULL, email = NULL, name = NULL,
@@ -138,14 +140,24 @@ async fn lock_user(connection: &mut PgConnection, user_id: Uuid) -> Result<(), A
     found.map(|_| ()).ok_or(ApiError::NotLoggedIn)
 }
 
-/// Checks a short text such as a name: 1 to 50 characters, on one line.
-/// Spaces at the start and end are removed.
-fn clean_text(text: &str) -> Result<String, ApiError> {
-    let text = text.trim();
-    let length = text.chars().count();
-    if (1..=50).contains(&length) && !text.chars().any(char::is_control) {
-        Ok(text.to_owned())
-    } else {
-        Err(ApiError::InvalidRequest)
+/// Rides are only for riders who confirmed they are 18 or older. Until the transaction
+/// ends, the account can't be deleted.
+pub async fn require_adult(connection: &mut PgConnection, user_id: Uuid) -> Result<(), ApiError> {
+    let confirmed: Option<bool> = sqlx::query_scalar(
+        "SELECT age_confirmed_at IS NOT NULL FROM users
+         WHERE id = $1 AND deleted_at IS NULL FOR KEY SHARE",
+    )
+    .bind(user_id)
+    .fetch_optional(connection)
+    .await?;
+    match confirmed {
+        Some(true) => Ok(()),
+        Some(false) => Err(ApiError::AgeNotConfirmed),
+        None => Err(ApiError::NotLoggedIn),
     }
+}
+
+/// Used for names, and for bike makes and models.
+fn clean_text(text: &str) -> Result<String, ApiError> {
+    text::clean(text, 50)
 }

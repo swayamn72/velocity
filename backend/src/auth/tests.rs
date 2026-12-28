@@ -1,4 +1,4 @@
-use crate::test_support::{SECRET, TestApp, google_claims, sign_like_google};
+use crate::test_support::{SECRET, TestApp, error, google_claims, sign_like_google};
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -28,10 +28,6 @@ async fn log_in(app: &TestApp) -> (String, String) {
 
 fn text(body: &Value, field: &str) -> String {
     body[field].as_str().unwrap().to_owned()
-}
-
-fn error(status: StatusCode, name: &str) -> (StatusCode, Value) {
-    (status, json!({ "error": name }))
 }
 
 async fn count(database: &PgPool, sql: &'static str) -> i64 {

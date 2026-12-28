@@ -1,0 +1,259 @@
+//! Rides. This file creates, shows and edits them. The rest live in:
+//! - `view`: what a ride looks like to each person, and who may see the exact details
+//! - `members`: joining through an invite link, and leaving
+//! - `status`: starting, ending and cancelling
+
+pub mod members;
+pub mod status;
+#[cfg(test)]
+mod tests;
+mod view;
+
+use crate::app::AppState;
+use crate::auth::access::CurrentUser;
+use crate::error::{ApiError, JsonBody, PathPart};
+use crate::{profile, text};
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use chrono::{DateTime, TimeDelta, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use uuid::Uuid;
+use view::{Ride, Summary};
+
+/// A spot on the map. `area` is a rough description, such as "Bandra", that is
+/// safe to show to people who haven't joined.
+#[derive(Serialize, Deserialize)]
+pub struct Place {
+    lat: f64,
+    lng: f64,
+    name: String,
+    area: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum Visibility {
+    Public,
+    InviteOnly,
+}
+
+#[derive(Deserialize)]
+pub struct NewRide {
+    title: String,
+    start: Place,
+    end: Place,
+    starts_at: DateTime<Utc>,
+    max_riders: i32,
+    visibility: Visibility,
+    /// The bike the host will ride.
+    bike_id: Option<Uuid>,
+}
+
+/// Only the fields the app sends are changed.
+#[derive(Deserialize)]
+pub struct RideChanges {
+    title: Option<String>,
+    start: Option<Place>,
+    end: Option<Place>,
+    starts_at: Option<DateTime<Utc>>,
+    max_riders: Option<i32>,
+    visibility: Option<Visibility>,
+}
+
+/// `POST /rides`
+pub async fn create(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    JsonBody(ride): JsonBody<NewRide>,
+) -> Result<(StatusCode, Json<Ride>), ApiError> {
+    let title = clean_title(&ride.title)?;
+    let start = ride.start.check()?;
+    let end = ride.end.check()?;
+    check_start_time(ride.starts_at)?;
+    check_max_riders(ride.max_riders)?;
+
+    let mut transaction = state.database.begin().await?;
+    profile::require_adult(&mut transaction, user.user_id).await?;
+    check_bike(&mut transaction, user.user_id, ride.bike_id).await?;
+
+    let ride_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO rides (host_id, title, start_point, start_name, start_area,
+             end_point, end_name, end_area, starts_at, max_riders, visibility, invite_code)
+         VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, $5, $6,
+             ST_SetSRID(ST_MakePoint($7, $8), 4326)::geography, $9, $10, $11, $12, $13, $14)
+         RETURNING id",
+    )
+    .bind(user.user_id)
+    .bind(title)
+    // Longitude comes first in PostGIS.
+    .bind(start.lng)
+    .bind(start.lat)
+    .bind(start.name)
+    .bind(start.area)
+    .bind(end.lng)
+    .bind(end.lat)
+    .bind(end.name)
+    .bind(end.area)
+    .bind(ride.starts_at)
+    .bind(ride.max_riders)
+    .bind(ride.visibility.as_str())
+    .bind(members::new_invite_code())
+    .fetch_one(&mut *transaction)
+    .await?;
+
+    // The host is also a member, so counting riders and showing the group stay simple.
+    sqlx::query(
+        "INSERT INTO ride_members (ride_id, user_id, bike_id, role, status, joined_at)
+         VALUES ($1, $2, $3, 'host', 'approved', now())",
+    )
+    .bind(ride_id)
+    .bind(user.user_id)
+    .bind(ride.bike_id)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+
+    let ride = view::load(&state.database, ride_id, user.user_id).await?;
+    Ok((StatusCode::CREATED, Json(ride)))
+}
+
+/// `GET /rides/{id}`
+pub async fn show(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    PathPart(ride_id): PathPart<Uuid>,
+) -> Result<Json<Ride>, ApiError> {
+    let ride = view::load(&state.database, ride_id, user.user_id).await?;
+    Ok(Json(ride))
+}
+
+/// `GET /me/rides`: the rides this rider is in or has asked to join, latest first.
+pub async fn mine(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<Vec<Summary>>, ApiError> {
+    Ok(Json(view::list_mine(&state.database, user.user_id).await?))
+}
+
+/// `PATCH /rides/{id}`: the host can change a ride until it starts.
+pub async fn edit(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    PathPart(ride_id): PathPart<Uuid>,
+    JsonBody(changes): JsonBody<RideChanges>,
+) -> Result<Json<Ride>, ApiError> {
+    let title = changes.title.as_deref().map(clean_title).transpose()?;
+    let start = changes.start.map(Place::check).transpose()?;
+    let end = changes.end.map(Place::check).transpose()?;
+    changes.starts_at.map(check_start_time).transpose()?;
+    changes.max_riders.map(check_max_riders).transpose()?;
+
+    let mut transaction = state.database.begin().await?;
+    let status = status::lock_as_host(&mut transaction, ride_id, user.user_id).await?;
+    if status != "scheduled" {
+        return Err(ApiError::WrongRideState);
+    }
+    if let Some(max_riders) = changes.max_riders
+        && members::count(&mut transaction, ride_id).await? > i64::from(max_riders)
+    {
+        return Err(ApiError::RideFull);
+    }
+
+    // COALESCE keeps the old value when nothing new was sent. An area may be left out of
+    // a new place, so it follows the place's name instead.
+    sqlx::query(
+        "UPDATE rides SET
+             title = COALESCE($2, title),
+             start_point = COALESCE(ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, start_point),
+             start_area = CASE WHEN $5::text IS NULL THEN start_area ELSE $6 END,
+             start_name = COALESCE($5, start_name),
+             end_point = COALESCE(ST_SetSRID(ST_MakePoint($7, $8), 4326)::geography, end_point),
+             end_area = CASE WHEN $9::text IS NULL THEN end_area ELSE $10 END,
+             end_name = COALESCE($9, end_name),
+             starts_at = COALESCE($11, starts_at),
+             max_riders = COALESCE($12, max_riders),
+             visibility = COALESCE($13, visibility)
+         WHERE id = $1",
+    )
+    .bind(ride_id)
+    .bind(title)
+    .bind(start.as_ref().map(|place| place.lng))
+    .bind(start.as_ref().map(|place| place.lat))
+    .bind(start.as_ref().map(|place| &place.name))
+    .bind(start.as_ref().and_then(|place| place.area.as_ref()))
+    .bind(end.as_ref().map(|place| place.lng))
+    .bind(end.as_ref().map(|place| place.lat))
+    .bind(end.as_ref().map(|place| &place.name))
+    .bind(end.as_ref().and_then(|place| place.area.as_ref()))
+    .bind(changes.starts_at)
+    .bind(changes.max_riders)
+    .bind(changes.visibility.map(Visibility::as_str))
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+
+    let ride = view::load(&state.database, ride_id, user.user_id).await?;
+    Ok(Json(ride))
+}
+
+impl Place {
+    fn check(self) -> Result<Self, ApiError> {
+        if !(-90.0..=90.0).contains(&self.lat) || !(-180.0..=180.0).contains(&self.lng) {
+            return Err(ApiError::InvalidRequest);
+        }
+        Ok(Self {
+            name: text::clean(&self.name, 200)?,
+            area: self.area.map(|area| text::clean(&area, 200)).transpose()?,
+            ..self
+        })
+    }
+}
+
+impl Visibility {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::InviteOnly => "invite_only",
+        }
+    }
+}
+
+fn clean_title(title: &str) -> Result<String, ApiError> {
+    text::clean(title, 80)
+}
+
+/// A few minutes in the past is fine, so "leaving now" works on a slow connection.
+fn check_start_time(time: DateTime<Utc>) -> Result<(), ApiError> {
+    let now = Utc::now();
+    if time < now - TimeDelta::minutes(10) || time > now + TimeDelta::days(365) {
+        return Err(ApiError::InvalidRequest);
+    }
+    Ok(())
+}
+
+fn check_max_riders(max_riders: i32) -> Result<(), ApiError> {
+    if !(2..=50).contains(&max_riders) {
+        return Err(ApiError::InvalidRequest);
+    }
+    Ok(())
+}
+
+/// The bike is optional, but it must be the rider's own.
+async fn check_bike(
+    connection: &mut PgConnection,
+    user_id: Uuid,
+    bike_id: Option<Uuid>,
+) -> Result<(), ApiError> {
+    let Some(bike_id) = bike_id else {
+        return Ok(());
+    };
+    let found: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM bikes WHERE id = $1 AND user_id = $2 FOR KEY SHARE")
+            .bind(bike_id)
+            .bind(user_id)
+            .fetch_optional(connection)
+            .await?;
+    found.map(|_| ()).ok_or(ApiError::NotFound)
+}

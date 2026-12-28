@@ -1,38 +1,7 @@
-use crate::test_support::{TestApp, google_claims, sign_like_google};
+use crate::test_support::{Rider, TestApp, error};
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-
-/// A logged-in rider who can send requests.
-struct Rider<'a> {
-    app: &'a TestApp,
-    token: String,
-}
-
-impl<'a> Rider<'a> {
-    async fn log_in(app: &'a TestApp, google_id: &str) -> Self {
-        let id_token = sign_like_google(&google_claims(google_id));
-        let body = json!({ "id_token": id_token, "platform": "android" });
-        let (status, reply) = app.post("/auth/google", body).await;
-        assert_eq!(status, StatusCode::OK);
-        let token = reply["access_token"].as_str().unwrap().to_owned();
-        Self { app, token }
-    }
-
-    async fn send(&self, method: Method, path: &str, body: Value) -> (StatusCode, Value) {
-        self.app.send_as(&self.token, method, path, body).await
-    }
-
-    async fn profile(&self) -> Value {
-        let (status, body) = self.send(Method::GET, "/me", Value::Null).await;
-        assert_eq!(status, StatusCode::OK);
-        body
-    }
-}
-
-fn error(status: StatusCode, name: &str) -> (StatusCode, Value) {
-    (status, json!({ "error": name }))
-}
 
 #[sqlx::test]
 async fn a_new_profile_starts_with_googles_details(database: PgPool) {

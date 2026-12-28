@@ -43,6 +43,11 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `invalid_phone` | 400 | Not a phone number with country code |
 | `not_found` | 404 | It doesn't exist, or belongs to someone else |
 | `too_many_bikes` | 409 | A rider can have 10 bikes |
+| `age_not_confirmed` | 403 | Confirm being 18 or older first |
+| `cannot_join` | 403 | The host declined or removed this rider |
+| `host_cannot_leave` | 409 | End or cancel the ride instead |
+| `ride_full` | 409 | No places left, or the new limit is below the number of riders |
+| `wrong_ride_state` | 409 | Not possible now, such as editing a ride that has started |
 | `not_logged_in` | 401 | The token is missing, wrong or expired |
 | `invalid_google_token` | 401 | The Google login is not valid for our app. Ask the rider to log in again |
 | `google_unavailable` | 503 | The backend could not reach Google. Try again |
@@ -56,7 +61,6 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `POST /me/bikes`, `DELETE /me/bikes/{id}` | Add or remove a bike |
 | `PUT`, `DELETE /me/contacts/{slot}` | Set or remove emergency contact 1, 2 or 3 |
 | `PUT /me/push-token` | Not built yet. Update the notification address of this phone |
-| `GET /me/rides` | Not built yet. Past and upcoming rides |
 
 | Request | JSON to send | Reply |
 |---|---|---|
@@ -72,24 +76,57 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 - `engine_cc` is left out for electric bikes.
 - `age_confirmed` can only be set to `true`. Its first time is kept.
 - Deleting an account wipes personal details, bikes, contacts and sessions at once. The empty row stays, because past rides and reports point to it.
-- **When rides are built:** deleting an account must also cancel the rides this rider hosts, take them out of upcoming rides, and remove the locations of their help signals.
 
 ## Rides
 
 | Request | What it does |
 |---|---|
-| `POST /rides/search` | Find rides near a point. The location is in the body, not the URL |
 | `POST /rides` | Create a ride |
-| `GET`, `PATCH /rides/{id}` | View or edit a ride |
-| `POST /rides/{id}/join` | Ask to join |
+| `GET`, `PATCH /rides/{id}` | View a ride, or edit it before it starts (host) |
+| `GET /me/rides` | Rides I'm in or asked to join, latest first, 100 at most |
+| `GET /invites/{code}` | See the ride behind an invite link |
 | `POST /invites/{code}/join` | Join through an invite link |
-| `PATCH /rides/{id}/members/{userId}` | Host approves, declines, removes or sets a role |
 | `POST /rides/{id}/leave` | Leave the ride |
 | `POST /rides/{id}/start`, `/end`, `/cancel` | Host controls the ride |
-| `POST /rides/{id}/signals` | Send fuel, stop or help |
-| `PUT /rides/{id}/my-distance` | Save the rider's distance for the summary |
+| `POST /rides/search` | Not built yet. Find rides near a point. The location is in the body, not the URL |
+| `POST /rides/{id}/join` | Not built yet. Ask to join |
+| `PATCH /rides/{id}/members/{userId}` | Not built yet. Host approves, declines, removes or sets a role |
+| `POST /rides/{id}/signals` | Not built yet. Send fuel, stop or help |
+| `PUT /rides/{id}/my-distance` | Not built yet. Save the rider's distance for the summary |
 
-A ride ends by itself after 12 hours.
+To create a ride, send:
+
+```json
+{
+  "title": "Coffee run",
+  "start": { "lat": 19.0596, "lng": 72.8295, "name": "12 Hill Road", "area": "Bandra" },
+  "end": { "lat": 18.7546, "lng": 73.4062, "name": "Tiger Point Cafe", "area": "Lonavala" },
+  "starts_at": "2027-01-10T01:00:00Z",
+  "max_riders": 8,
+  "visibility": "invite_only",
+  "bike_id": null
+}
+```
+
+`visibility` is `public` or `invite_only`. `area` and `bike_id` are optional. To edit, send only what changes. To join, send `{"bike_id": null}` or the ID of one of your bikes.
+
+### Who sees what
+
+- Everyone who may see a ride gets the title, times, general areas, host and number of riders.
+- Only the host and approved riders also get `details`: exact places and the list of riders. For everyone else `details` is `null`.
+- Only the host gets `invite_code`, because it skips approval.
+- An invite-only ride is `not_found` for people who are not in it, unless they have the link.
+
+### Ride rules
+
+- Creating or joining a ride needs `age_confirmed`.
+- A ride goes from `scheduled` to `live` to `ended`. Only a scheduled ride can be cancelled.
+- Asking twice to start, end, cancel or join by link is safe. The second time changes nothing.
+- People can still join by link while the ride is live.
+- Someone the host declined or removed can't use the link.
+- The host can't leave. They end or cancel the ride instead.
+- A live ride ends by itself after 12 hours. A ride that never started is cancelled 12 hours after its planned start.
+- Deleting an account cancels or ends the rides it hosts and leaves the others.
 
 ## Safety
 

@@ -1,0 +1,181 @@
+use super::Place;
+use crate::error::ApiError;
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+/// What anyone who may see the ride can know. It has no exact places.
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Summary {
+    id: Uuid,
+    title: String,
+    status: String,
+    visibility: String,
+    start_area: Option<String>,
+    end_area: Option<String>,
+    starts_at: DateTime<Utc>,
+    started_at: Option<DateTime<Utc>>,
+    ended_at: Option<DateTime<Utc>>,
+    max_riders: i32,
+    rider_count: i64,
+    host_id: Uuid,
+    /// Empty if the host deleted their account.
+    host_name: Option<String>,
+    host_photo_url: Option<String>,
+    /// Empty if this person never asked to join.
+    my_status: Option<String>,
+    my_role: Option<String>,
+}
+
+/// A summary, plus the private details if this person is in the ride.
+#[derive(Serialize)]
+pub struct Ride {
+    #[serde(flatten)]
+    summary: Summary,
+    details: Option<Details>,
+}
+
+/// Only for the host and approved riders.
+#[derive(Serialize)]
+struct Details {
+    start: Place,
+    end: Place,
+    /// Only for the host, because the code lets people skip approval.
+    invite_code: Option<String>,
+    members: Vec<Member>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Member {
+    user_id: Uuid,
+    name: Option<String>,
+    photo_url: Option<String>,
+    role: String,
+    bike_make: Option<String>,
+    bike_model: Option<String>,
+}
+
+/// The start of every summary query. `$1` is always the person looking.
+macro_rules! select_summary {
+    ($rest:literal) => {
+        concat!(
+            "SELECT r.id, r.title, r.status, r.visibility, r.start_area, r.end_area,
+                 r.starts_at, r.started_at, r.ended_at, r.max_riders,
+                 (SELECT count(*) FROM ride_members m
+                  WHERE m.ride_id = r.id AND m.status = 'approved') AS rider_count,
+                 host.id AS host_id, host.name AS host_name, host.photo_url AS host_photo_url,
+                 me.status AS my_status,
+                 CASE WHEN me.status = 'approved' THEN me.role END AS my_role
+             FROM rides r
+             JOIN users host ON host.id = r.host_id
+             LEFT JOIN ride_members me ON me.ride_id = r.id AND me.user_id = $1 ",
+            $rest
+        )
+    };
+}
+
+/// Shows a ride to one person. This is the one place that decides who sees what.
+pub async fn load(database: &PgPool, ride_id: Uuid, viewer: Uuid) -> Result<Ride, ApiError> {
+    let summary: Summary = sqlx::query_as(select_summary!("WHERE r.id = $2"))
+        .bind(viewer)
+        .bind(ride_id)
+        .fetch_optional(database)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+
+    match summary.my_status.as_deref() {
+        Some("approved") => {
+            let details = load_details(database, &summary, viewer).await?;
+            Ok(Ride {
+                summary,
+                details: Some(details),
+            })
+        }
+        status if status == Some("requested") || summary.visibility == "public" => Ok(Ride {
+            summary,
+            details: None,
+        }),
+        // Don't even reveal that a private ride exists.
+        _ => Err(ApiError::NotFound),
+    }
+}
+
+pub async fn load_by_invite(
+    database: &PgPool,
+    invite_code: &str,
+    viewer: Uuid,
+) -> Result<Summary, ApiError> {
+    sqlx::query_as(select_summary!("WHERE r.invite_code = $2"))
+        .bind(viewer)
+        .bind(invite_code)
+        .fetch_optional(database)
+        .await?
+        .ok_or(ApiError::NotFound)
+}
+
+pub async fn list_mine(database: &PgPool, viewer: Uuid) -> sqlx::Result<Vec<Summary>> {
+    sqlx::query_as(select_summary!(
+        "WHERE me.status IN ('approved', 'requested') ORDER BY r.starts_at DESC, r.id LIMIT 100"
+    ))
+    .bind(viewer)
+    .fetch_all(database)
+    .await
+}
+
+async fn load_details(
+    database: &PgPool,
+    summary: &Summary,
+    viewer: Uuid,
+) -> Result<Details, ApiError> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        start_lat: f64,
+        start_lng: f64,
+        start_name: String,
+        end_lat: f64,
+        end_lng: f64,
+        end_name: String,
+        invite_code: String,
+    }
+    let row: Row = sqlx::query_as(
+        "SELECT ST_Y(start_point::geometry) AS start_lat, ST_X(start_point::geometry) AS start_lng,
+             start_name,
+             ST_Y(end_point::geometry) AS end_lat, ST_X(end_point::geometry) AS end_lng,
+             end_name, invite_code
+         FROM rides WHERE id = $1",
+    )
+    .bind(summary.id)
+    .fetch_one(database)
+    .await?;
+
+    let members = sqlx::query_as(
+        "SELECT m.user_id, u.name, u.photo_url, m.role,
+             b.make AS bike_make, b.model AS bike_model
+         FROM ride_members m
+         JOIN users u ON u.id = m.user_id
+         LEFT JOIN bikes b ON b.id = m.bike_id
+         WHERE m.ride_id = $1 AND m.status = 'approved'
+         ORDER BY m.role <> 'host', m.joined_at, m.user_id",
+    )
+    .bind(summary.id)
+    .fetch_all(database)
+    .await?;
+
+    Ok(Details {
+        start: Place {
+            lat: row.start_lat,
+            lng: row.start_lng,
+            name: row.start_name,
+            area: summary.start_area.clone(),
+        },
+        end: Place {
+            lat: row.end_lat,
+            lng: row.end_lng,
+            name: row.end_name,
+            area: summary.end_area.clone(),
+        },
+        invite_code: (summary.host_id == viewer).then_some(row.invite_code),
+        members,
+    })
+}

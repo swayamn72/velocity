@@ -102,3 +102,34 @@ impl TestApp {
         (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
     }
 }
+
+/// A logged-in rider who can send requests.
+pub struct Rider<'a> {
+    app: &'a TestApp,
+    token: String,
+}
+
+impl<'a> Rider<'a> {
+    pub async fn log_in(app: &'a TestApp, google_id: &str) -> Self {
+        let id_token = sign_like_google(&google_claims(google_id));
+        let body = json!({ "id_token": id_token, "platform": "android" });
+        let (status, reply) = app.post("/auth/google", body).await;
+        assert_eq!(status, StatusCode::OK);
+        let token = reply["access_token"].as_str().unwrap().to_owned();
+        Self { app, token }
+    }
+
+    pub async fn send(&self, method: Method, path: &str, body: Value) -> (StatusCode, Value) {
+        self.app.send_as(&self.token, method, path, body).await
+    }
+
+    pub async fn profile(&self) -> Value {
+        let (status, body) = self.send(Method::GET, "/me", Value::Null).await;
+        assert_eq!(status, StatusCode::OK);
+        body
+    }
+}
+
+pub fn error(status: StatusCode, name: &str) -> (StatusCode, Value) {
+    (status, json!({ "error": name }))
+}
