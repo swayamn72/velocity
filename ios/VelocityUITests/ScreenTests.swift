@@ -3,15 +3,7 @@ import XCTest
 /// Opens the main screens with made-up data and takes a picture of each, in light and
 /// dark mode. GitHub saves the pictures with every build.
 final class ScreenTests: XCTestCase {
-    override func setUp() {
-        continueAfterFailure = false
-    }
-
-    override func tearDown() {
-        XCUIDevice.shared.appearance = .light
-    }
-
-    func testLogin() {
+    @MainActor func testLogin() {
         inBothModes { mode in
             let app = launch("new")
             XCTAssert(app.buttons["Continue with Google"].waitForExistence(timeout: 20))
@@ -19,7 +11,7 @@ final class ScreenTests: XCTestCase {
         }
     }
 
-    func testSetup() {
+    @MainActor func testSetup() {
         inBothModes { mode in
             let app = launch("setup")
             let next = app.buttons["Continue"]
@@ -31,7 +23,7 @@ final class ScreenTests: XCTestCase {
         }
     }
 
-    func testRidesAndProfile() {
+    @MainActor func testRidesAndProfile() {
         inBothModes { mode in
             let app = launch("rider")
             XCTAssert(app.navigationBars["My rides"].waitForExistence(timeout: 20))
@@ -48,21 +40,23 @@ final class ScreenTests: XCTestCase {
         }
     }
 
-    private func inBothModes(_ body: (String) -> Void) {
+    @MainActor private func inBothModes(_ body: @MainActor (String) -> Void) {
+        continueAfterFailure = false
+        defer { XCUIDevice.shared.appearance = .light }
         for (mode, name) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
             XCUIDevice.shared.appearance = mode
             body(name)
         }
     }
 
-    private func launch(_ demo: String) -> XCUIApplication {
+    @MainActor private func launch(_ demo: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", demo]
         app.launch()
         return app
     }
 
-    private func capture(_ name: String) {
+    @MainActor private func capture(_ name: String) {
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         picture.name = name
         picture.lifetime = .keepAlways
