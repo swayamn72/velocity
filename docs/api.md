@@ -44,6 +44,8 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `not_found` | 404 | It doesn't exist, or belongs to someone else |
 | `too_many_bikes` | 409 | A rider can have 10 bikes |
 | `too_many_rides` | 409 | A host can have 20 rides that are not over yet |
+| `too_many_clubs` | 409 | A rider can own 5 clubs |
+| `club_full` | 409 | A club can have 500 members |
 | `too_many_reports` | 429 | 20 reports a day |
 | `too_many_signals` | 429 | 20 signals a minute |
 | `too_many_requests` | 429 | 300 requests a minute. Wait a moment and try again |
@@ -156,6 +158,30 @@ The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first
 - The regroup point is `{"lat", "lng", "name"}`. It can be set only while the ride is live, and disappears from `details` when it ends.
 - The phone measures the distance itself, because the backend keeps no locations. It can be sent while the ride is live and for 7 days after, and sending it again replaces it. Riders in the ride see each other's distance in `members`.
 - Deleting an account cancels or ends the rides it hosts and leaves the others.
+
+## Community
+
+| Request | What it does |
+|---|---|
+| `GET /riders/{id}` | Another rider's name, photo, bikes, number of rides and followers |
+| `PUT`, `DELETE /riders/{id}/follow` | Follow or unfollow a rider |
+| `GET /me/following`, `/me/followers` | Riders I follow, or who follow me, latest first |
+| `GET /me/following/rides` | Upcoming public rides of riders I follow |
+| `POST /clubs` | Create a club. Send `{"name", "about", "area"}`; the last two are optional |
+| `GET`, `PUT`, `DELETE /clubs/{id}` | View a club, or edit or delete it (owner) |
+| `GET /me/clubs` | Clubs I'm in or asked to join |
+| `POST /clubs/search` | Find clubs by a part of the name. Send `{"name": "..."}` |
+| `POST /clubs/{id}/join`, `/leave` | Ask to join, leave, or take back a request |
+| `GET /clubs/{id}/members` | Members. The owner also sees who is waiting |
+| `PATCH /clubs/{id}/members/{userId}` | Owner sends `{"status": "approved"}` or `"removed"` |
+| `GET /clubs/{id}/rides` | Rides of the club that aren't over |
+
+- Anyone can find a club, but only members see its members and rides.
+- The owner approves everyone. Someone the owner removed or declined can't ask again.
+- To make a club ride, send `club_id` with `POST /rides`. Members of the club can then see it and ask to join, even if it is invite-only. The host still approves everyone.
+- A rider can own 5 clubs, and a club can have 500 members.
+- If the owner deletes their account, the longest member becomes the owner. A club with nobody else in it is deleted.
+- Blocking ends following in both directions, and takes the two riders out of each other's clubs.
 
 ## Safety
 

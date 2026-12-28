@@ -33,6 +33,18 @@ enum Demo {
             mode == "setup" ? newRider : rider
         case "/me/rides":
             "[\(joinedRide), \(hostedRide), \(finishedRide)]"
+        case "/me/clubs", "/clubs/search":
+            "[\(club)]"
+        case "/me/following/rides":
+            "[\(joinedRide)]"
+        case let path where path.hasPrefix("/clubs/") && path.hasSuffix("/rides"):
+            "[\(hostedRide)]"
+        case let path where path.hasPrefix("/clubs/") && path.hasSuffix("/members"):
+            clubMembers
+        case let path where path.hasPrefix("/clubs/"):
+            club
+        case let path where path.hasPrefix("/riders/"):
+            otherRider
         case "/me/totals":
             #"{"rides": 14, "hosted": 5, "distance_m": 1284000, "longest_m": 212000}"#
         case "/rides/search":
@@ -123,6 +135,27 @@ enum Demo {
               "bike_make": "KTM", "bike_model": "390 Adventure", "distance_m": 131400},
              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "name": "Asha", "role": "rider",
               "bike_make": "Royal Enfield", "bike_model": "Himalayan", "distance_m": 128700}]}}
+        """
+
+    private static let club = """
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964C1", "name": "Mumbai Coast Riders",
+         "about": "Easy rides along the coast, every Sunday.", "area": "Mumbai",
+         "owner_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "owner_name": "Asha",
+         "member_count": 3, "my_status": "approved", "request_count": 1}
+        """
+
+    private static let clubMembers = """
+        [{"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E3", "name": "Rohan", "status": "requested"},
+         {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "name": "Asha", "status": "approved"},
+         {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "name": "Kabir", "status": "approved"},
+         {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "name": "Meera", "status": "approved"}]
+        """
+
+    private static let otherRider = """
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "name": "Kabir", "rides": 31, "hosted": 12,
+         "followers": 48, "following": 20, "i_follow": false,
+         "bikes": [{"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964B1", "make": "KTM",
+                    "model": "390 Adventure", "engine_cc": 373}]}
         """
 
     private static let requests = """

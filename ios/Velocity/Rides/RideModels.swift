@@ -33,6 +33,7 @@ struct RideSummary: Codable, Equatable, Identifiable {
     let riderCount: Int
     let hostId: UUID
     let hostName: String?
+    var clubName: String?
     let myStatus: MemberStatus?
 
     var isOver: Bool { status == .ended || status == .cancelled }

@@ -243,6 +243,7 @@ private struct RideHeader: View {
                 LabeledContent("Route", value: areas)
             }
             LabeledContent("Host", value: ride.hostName ?? "Deleted rider")
+            if let club = ride.clubName { LabeledContent("Club", value: club) }
             LabeledContent("Riders", value: "\(ride.riderCount) of \(ride.maxRiders)")
         }
     }

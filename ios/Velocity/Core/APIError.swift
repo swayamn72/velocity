@@ -28,11 +28,15 @@ enum APIError: Error, Equatable {
         case .refused("ride_full"):
             "This ride is full."
         case .refused("cannot_join"):
-            "The host said no to your request for this ride."
+            "Your request was declined, so you can't ask again."
         case .refused("wrong_ride_state"):
             "The ride has changed in the meantime. Pull down to refresh."
         case .refused("too_many_rides"):
             "You can host up to 20 rides at a time."
+        case .refused("too_many_clubs"):
+            "You can own up to 5 clubs."
+        case .refused("club_full"):
+            "This club is full."
         case .refused("too_many_requests"):
             "That was a lot at once. Please wait a minute."
         case .refused("too_many_reports"):

@@ -3,7 +3,7 @@
 
 use super::check_bike;
 use super::status::lock_as_host;
-use super::view::{self, Member, Ride, Summary, not_blocked_by_host};
+use super::view::{self, Member, Ride, Summary, not_blocked_by_host, open_to_viewer};
 use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, JsonBody, PathPart};
@@ -87,7 +87,7 @@ pub async fn join_by_invite(
     Ok(Json(ride))
 }
 
-/// `POST /rides/{id}/join`: only for public rides.
+/// `POST /rides/{id}/join`: for public rides, and rides of a club I'm in.
 pub async fn join(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -97,7 +97,9 @@ pub async fn join(
     let mut transaction = state.database.begin().await?;
     let ride = sqlx::query_as(concat!(
         "SELECT r.id, r.status, r.max_riders FROM rides r
-         WHERE r.id = $2 AND r.visibility = 'public' AND ",
+         WHERE r.id = $2 AND ",
+        open_to_viewer!(),
+        " AND ",
         not_blocked_by_host!(),
         " FOR SHARE"
     ))

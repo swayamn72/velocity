@@ -10,7 +10,7 @@ mod tests;
 use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, JsonBody};
-use crate::{rides, text};
+use crate::{community, rides, text};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -89,6 +89,8 @@ pub async fn delete(
     let mut transaction = state.database.begin().await?;
     lock_user(&mut transaction, user.user_id).await?;
     let left_rides = rides::status::leave_everything(&mut transaction, user.user_id).await?;
+
+    community::leave_everything(&mut transaction, user.user_id).await?;
 
     sqlx::query(
         "UPDATE users SET deleted_at = now(), google_id = NULL, email = NULL, name = NULL,

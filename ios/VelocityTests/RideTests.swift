@@ -124,6 +124,14 @@ struct RideTests {
         #expect(try await planned.api.ride(id).summary.duration == nil)
     }
 
+    @Test func aClubRideNamesItsClub() async throws {
+        let backend = Recorder(reply: "{\(Self.summary), \"details\": null}")
+        var draft = RideDraft()
+        draft.clubId = id
+        _ = try await backend.api.create(draft)
+        #expect(try backend.sent()["club_id"] as? String == id.uuidString)
+    }
+
     @Test func inviteCodesAreForgiving() {
         #expect(InviteCode(" k7m2q-x9rtp ")?.text == "K7M2QX9RTP")
         #expect(InviteCode("short") == nil)

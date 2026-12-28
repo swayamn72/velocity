@@ -1,0 +1,104 @@
+import SwiftUI
+
+/// Another rider's public profile, shown as a sheet.
+struct RiderView: View {
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    let id: UUID
+
+    @State private var rider: Rider?
+    @State private var error: (any Error)?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let rider {
+                    Section {
+                        LabeledContent("Rides", value: "\(rider.rides)")
+                        LabeledContent("Hosted", value: "\(rider.hosted)")
+                        LabeledContent("Followers", value: "\(rider.followers)")
+                        LabeledContent("Following", value: "\(rider.following)")
+                    }
+                    if !rider.bikes.isEmpty {
+                        Section("Bikes") {
+                            ForEach(rider.bikes) { Text("\($0.make) \($0.model)") }
+                        }
+                    }
+                    if rider.id != session.profile?.id {
+                        Section {
+                            AsyncButton {
+                                try await session.api.setFollowing(!rider.iFollow, rider.id)
+                                self.rider = try await session.api.rider(id)
+                            } label: {
+                                Text(rider.iFollow ? "Unfollow" : "Follow")
+                            }
+                        } footer: {
+                            Text("Following shows you their upcoming public rides. "
+                                + "They can see that you follow them.")
+                        }
+                    }
+                }
+            }
+            .overlay {
+                if rider == nil {
+                    if error == nil {
+                        ProgressView()
+                    } else {
+                        ContentUnavailableView(
+                            "Can't show this rider", systemImage: "person.slash")
+                    }
+                }
+            }
+            .navigationTitle(rider?.name ?? "Rider")
+            .toolbar { Button("Done") { dismiss() } }
+            .task { await load() }
+            .errorAlert($error)
+        }
+    }
+
+    private func load() async {
+        do {
+            rider = try await session.api.rider(id)
+        } catch {
+            self.error = error
+        }
+    }
+}
+
+/// Riders I follow, or who follow me.
+struct RiderListView: View {
+    enum Kind: String {
+        case following = "Following", followers = "Followers"
+    }
+
+    @Environment(Session.self) private var session
+    let kind: Kind
+
+    @State private var riders: [RiderName]?
+    @State private var showing: RiderName?
+    @State private var error: (any Error)?
+
+    var body: some View {
+        List(riders ?? []) { rider in
+            Button(rider.displayName) { showing = rider }.foregroundStyle(.primary)
+        }
+        .overlay {
+            if let riders, riders.isEmpty {
+                ContentUnavailableView("Nobody yet", systemImage: "person.2")
+            }
+        }
+        .navigationTitle(kind.rawValue)
+        .sheet(item: $showing, onDismiss: { Task { await load() } }) { RiderView(id: $0.userId) }
+        .task { await load() }
+        .errorAlert($error)
+    }
+
+    private func load() async {
+        do {
+            riders = kind == .following
+                ? try await session.api.following() : try await session.api.followers()
+        } catch {
+            self.error = error
+        }
+    }
+}

@@ -8,6 +8,7 @@ struct MemberList: View {
     let members: [Member]
     let onChange: (Ride) -> Void
 
+    @State private var showing: Member?
     @State private var reporting: Member?
     @State private var blocking: Member?
     @State private var error: (any Error)?
@@ -36,6 +37,7 @@ struct MemberList: View {
                 }
             }
         }
+        .sheet(item: $showing) { RiderView(id: $0.userId) }
         .sheet(item: $reporting) { ReportForm(member: $0, rideId: ride.id) }
         .confirmationDialog(
             "Block \(blocking?.displayName ?? "")?",
@@ -82,6 +84,7 @@ struct MemberList: View {
                     }
                 }
             }
+            Button("View profile") { showing = member }
             Button("Report") { reporting = member }
             Button("Block", role: .destructive) { blocking = member }
         } label: {

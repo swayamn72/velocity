@@ -1,5 +1,6 @@
 mod app;
 mod auth;
+mod community;
 mod config;
 mod database;
 mod error;

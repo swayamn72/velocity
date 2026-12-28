@@ -10,6 +10,7 @@ struct RideDraft: Equatable {
     var maxRiders = 10
     var visibility = Visibility.inviteOnly
     var bikeId: UUID?
+    var clubId: UUID?
 
     /// The backend changes only the fields it gets. Empty fields are left out.
     struct Request: Encodable, Equatable {
@@ -21,6 +22,7 @@ struct RideDraft: Equatable {
         var maxRiders: Int?
         var visibility: Visibility?
         var bikeId: UUID?
+        var clubId: UUID?
     }
 
     init() {}
@@ -43,7 +45,7 @@ struct RideDraft: Equatable {
     var asNewRide: Request {
         Request(
             title: title, start: start, end: end, stops: stops, startsAt: startsAt,
-            maxRiders: maxRiders, visibility: visibility, bikeId: bikeId)
+            maxRiders: maxRiders, visibility: visibility, bikeId: bikeId, clubId: clubId)
     }
 
     /// Only what is different, for an existing ride.

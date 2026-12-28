@@ -15,10 +15,11 @@ mod stops;
 #[cfg(test)]
 pub mod tests;
 pub mod totals;
-mod view;
+pub mod view;
 
 use crate::app::AppState;
 use crate::auth::access::CurrentUser;
+use crate::community::clubs;
 use crate::error::{ApiError, JsonBody, PathPart};
 use crate::{profile, text};
 use axum::Json;
@@ -63,6 +64,8 @@ pub struct NewRide {
     visibility: Visibility,
     /// The bike the host will ride.
     bike_id: Option<Uuid>,
+    /// Members of this club can see the ride. The host must be one of them.
+    club_id: Option<Uuid>,
 }
 
 /// Only the fields the app sends are changed.
@@ -94,6 +97,9 @@ pub async fn create(
     let mut transaction = state.database.begin().await?;
     profile::require_adult(&mut transaction, user.user_id).await?;
     check_bike(&mut transaction, user.user_id, ride.bike_id).await?;
+    if let Some(club_id) = ride.club_id {
+        clubs::check_member(&mut *transaction, club_id, user.user_id).await?;
+    }
     let open_rides: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM rides WHERE host_id = $1 AND status IN ('scheduled', 'live')",
     )
@@ -106,9 +112,10 @@ pub async fn create(
 
     let ride_id: Uuid = sqlx::query_scalar(
         "INSERT INTO rides (host_id, title, start_point, start_name, start_area,
-             end_point, end_name, end_area, starts_at, max_riders, visibility, invite_code)
+             end_point, end_name, end_area, starts_at, max_riders, visibility, invite_code,
+             club_id)
          VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, $5, $6,
-             ST_SetSRID(ST_MakePoint($7, $8), 4326)::geography, $9, $10, $11, $12, $13, $14)
+             ST_SetSRID(ST_MakePoint($7, $8), 4326)::geography, $9, $10, $11, $12, $13, $14, $15)
          RETURNING id",
     )
     .bind(user.user_id)
@@ -126,6 +133,7 @@ pub async fn create(
     .bind(ride.max_riders)
     .bind(ride.visibility.as_str())
     .bind(members::new_invite_code())
+    .bind(ride.club_id)
     .fetch_one(&mut *transaction)
     .await?;
 

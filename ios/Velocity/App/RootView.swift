@@ -38,6 +38,8 @@ struct MainView: View {
                 .tabItem { Label("Rides", systemImage: "map") }
             FindView()
                 .tabItem { Label("Find", systemImage: "magnifyingglass") }
+            CommunityView()
+                .tabItem { Label("Community", systemImage: "person.3") }
             ProfileView()
                 .tabItem { Label("Profile", systemImage: "person") }
         }

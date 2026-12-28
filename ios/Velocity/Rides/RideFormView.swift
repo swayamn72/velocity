@@ -17,8 +17,11 @@ struct RideFormView: View {
 
     private static let maxStops = 10
 
-    init(onSaved: @escaping (Ride) -> Void) {
-        self.init(original: nil, draft: RideDraft(), onSaved: onSaved)
+    /// With a club, its members can see the ride.
+    init(club: Club? = nil, onSaved: @escaping (Ride) -> Void) {
+        var draft = RideDraft()
+        draft.clubId = club?.id
+        self.init(original: nil, draft: draft, onSaved: onSaved)
     }
 
     init(editing ride: RideSummary, details: Ride.Details, onSaved: @escaping (Ride) -> Void) {
@@ -73,7 +76,10 @@ struct RideFormView: View {
                     Text("Everyone nearby").tag(Visibility.everyone)
                 }
             } footer: {
-                Text("You approve everyone who asks to join.")
+                Text(
+                    draft.clubId == nil
+                        ? "You approve everyone who asks to join."
+                        : "Members of the club can always see it. You approve everyone who asks.")
             }
         }
         .sheet(item: $picking) { end in

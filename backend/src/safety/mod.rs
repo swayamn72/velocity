@@ -6,7 +6,7 @@ mod tests;
 use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, JsonBody, PathPart};
-use crate::text;
+use crate::{community, text};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -55,6 +55,7 @@ pub async fn block(
     .bind(block.user_id)
     .execute(&mut *transaction)
     .await?;
+    community::separate(&mut transaction, user.user_id, block.user_id).await?;
     // In my rides they are removed. In their rides I leave.
     let removed: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "UPDATE ride_members m SET role = 'rider',

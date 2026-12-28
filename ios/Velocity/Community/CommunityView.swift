@@ -1,0 +1,137 @@
+import SwiftUI
+
+/// Rides of the people I follow, my clubs, and finding new clubs.
+struct CommunityView: View {
+    @Environment(Session.self) private var session
+    @State private var path = NavigationPath()
+    @State private var rides: [RideSummary] = []
+    @State private var clubs: [Club]?
+    @State private var query = ""
+    @State private var found: [Club]?
+    @State private var isCreating = false
+    @State private var error: (any Error)?
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                if let found {
+                    Section("Search results") {
+                        if found.isEmpty {
+                            Text("No clubs with this name.").foregroundStyle(.secondary)
+                        }
+                        rows(found)
+                    }
+                } else {
+                    Section("My clubs") {
+                        if let clubs, clubs.isEmpty {
+                            Text("Search for a club, or create your own.")
+                                .foregroundStyle(.secondary)
+                        }
+                        rows(clubs ?? [])
+                    }
+                    Section("Rides from riders you follow") {
+                        if rides.isEmpty {
+                            Text("Follow riders to see their public rides here.")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(rides) { ride in
+                            NavigationLink(value: RideView.Source.ride(ride.id)) {
+                                RideRow(ride: ride)
+                            }
+                        }
+                    }
+                    Section {
+                        NavigationLink("Following") { RiderListView(kind: .following) }
+                        NavigationLink("Followers") { RiderListView(kind: .followers) }
+                    }
+                }
+            }
+            .navigationTitle("Community")
+            .navigationDestination(for: RideView.Source.self) { RideView(source: $0) }
+            .navigationDestination(for: Club.ID.self) { ClubView(id: $0) }
+            .toolbar {
+                Button("New club", systemImage: "plus") { isCreating = true }
+            }
+            .searchable(text: $query, prompt: "Find a club")
+            .onSubmit(of: .search) { Task { await search() } }
+            .onChange(of: query) { if query.isEmpty { found = nil } }
+            .sheet(isPresented: $isCreating) { ClubForm { path.append($0.id) } }
+            .task { await load() }
+            .refreshable { await load() }
+            .errorAlert($error)
+        }
+    }
+
+    private func rows(_ clubs: [Club]) -> some View {
+        ForEach(clubs) { club in
+            NavigationLink(value: club.id) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(club.name).font(.headline)
+                    Text(club.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func load() async {
+        do {
+            async let clubs = session.api.myClubs()
+            async let rides = session.api.followedRides()
+            (self.clubs, self.rides) = try await (clubs, rides)
+        } catch {
+            self.error = error
+        }
+    }
+
+    private func search() async {
+        guard !query.isBlank else { return }
+        do {
+            found = try await session.api.findClubs(query)
+        } catch {
+            self.error = error
+        }
+    }
+}
+
+extension Club {
+    var subtitle: String {
+        var parts = [memberCount == 1 ? "1 member" : "\(memberCount) members"]
+        if let area { parts.insert(area, at: 0) }
+        if myStatus == .requested { parts.append("waiting for the owner") }
+        if let requestCount, requestCount > 0 { parts.append("\(requestCount) waiting") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+struct ClubForm: View {
+    @Environment(Session.self) private var session
+    var club: Club?
+    let onSaved: (Club) -> Void
+    @State private var info = ClubInfo()
+
+    init(editing club: Club? = nil, onSaved: @escaping (Club) -> Void) {
+        self.club = club
+        self.onSaved = onSaved
+        _info = State(
+            initialValue: ClubInfo(
+                name: club?.name ?? "", about: club?.about ?? "", area: club?.area ?? ""))
+    }
+
+    var body: some View {
+        FormSheet(
+            title: club == nil ? "New club" : "Edit club",
+            canSave: !info.name.isBlank && info.name.count <= 50 && info.about.count <= 1000
+                && info.area.count <= 100
+        ) {
+            onSaved(try await session.api.save(info, club: club?.id))
+        } fields: {
+            TextField("Name", text: $info.name)
+            TextField("Area, such as Mumbai", text: $info.area)
+            Section {
+                TextField("About the club", text: $info.about, axis: .vertical).lineLimit(3...8)
+            } footer: {
+                Text("Anyone can find the club. You approve everyone who wants to join.")
+            }
+        }
+    }
+}

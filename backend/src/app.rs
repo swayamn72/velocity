@@ -1,4 +1,5 @@
 use crate::auth::{self, google::Google};
+use crate::community::{self, clubs};
 use crate::limits::RequestLimits;
 use crate::live::{Live, signals, socket};
 use crate::profile::{self, bikes, contacts};
@@ -68,6 +69,26 @@ pub fn router(state: AppState) -> Router {
         .route("/rides/{id}/cancel", post(status::cancel))
         .route("/invites/{code}", get(members::show_invite))
         .route("/invites/{code}/join", post(members::join_by_invite))
+        .route("/riders/{id}", get(community::show_rider))
+        .route(
+            "/riders/{id}/follow",
+            put(community::follow).delete(community::unfollow),
+        )
+        .route("/me/following", get(community::following))
+        .route("/me/following/rides", get(community::followed_rides))
+        .route("/me/followers", get(community::followers))
+        .route("/me/clubs", get(clubs::mine))
+        .route("/clubs", post(clubs::create))
+        .route("/clubs/search", post(clubs::search))
+        .route(
+            "/clubs/{id}",
+            get(clubs::show).put(clubs::edit).delete(clubs::delete),
+        )
+        .route("/clubs/{id}/join", post(clubs::join))
+        .route("/clubs/{id}/leave", post(clubs::leave))
+        .route("/clubs/{id}/rides", get(clubs::rides))
+        .route("/clubs/{id}/members", get(clubs::members))
+        .route("/clubs/{id}/members/{user_id}", patch(clubs::change_member))
         .route("/blocks", get(safety::list_blocks).post(safety::block))
         .route("/blocks/{user_id}", delete(safety::unblock))
         .route("/reports", post(safety::report))

@@ -23,6 +23,8 @@ pub struct Summary {
     /// Empty if the host deleted their account.
     host_name: Option<String>,
     host_photo_url: Option<String>,
+    club_id: Option<Uuid>,
+    club_name: Option<String>,
     /// Empty if this person never asked to join.
     my_status: Option<String>,
     my_role: Option<String>,
@@ -72,11 +74,13 @@ macro_rules! select_summary {
                  (SELECT count(*) FROM ride_members m
                   WHERE m.ride_id = r.id AND m.status = 'approved') AS rider_count,
                  host.id AS host_id, host.name AS host_name, host.photo_url AS host_photo_url,
+                 r.club_id, club.name AS club_name,
                  me.status AS my_status,
                  CASE WHEN me.status = 'approved' THEN me.role END AS my_role",
             $more_columns,
             " FROM rides r
              JOIN users host ON host.id = r.host_id
+             LEFT JOIN clubs club ON club.id = r.club_id
              LEFT JOIN ride_members me ON me.ride_id = r.id AND me.user_id = $1 ",
             $($rest),+
         )
@@ -96,15 +100,28 @@ macro_rules! not_blocked_by_host {
 }
 pub(super) use not_blocked_by_host;
 
+/// True for a public ride, and for a ride of a club that the person looking (`$1`) is in.
+macro_rules! open_to_viewer {
+    () => {
+        "(r.visibility = 'public' OR EXISTS (
+             SELECT FROM club_members cm
+             WHERE cm.club_id = r.club_id AND cm.user_id = $1 AND cm.status = 'approved'))"
+    };
+}
+pub(super) use open_to_viewer;
+
 /// Shows a ride to one person. This is the one place that decides who sees what:
 /// - riders in the ride see everything
-/// - people who asked to join, and anyone for a public ride, see the summary
+/// - people who asked to join, members of the ride's club, and anyone for a public ride, see
+///   the summary
 /// - for everyone else the ride is "not found", so they can't even tell that it exists
 pub async fn load(database: &PgPool, ride_id: Uuid, viewer: Uuid) -> Result<Ride, ApiError> {
     let summary: Summary = sqlx::query_as(select_summary!(
         "",
         "WHERE r.id = $2 AND (me.status IN ('approved', 'requested')
-             OR (r.visibility = 'public' AND ",
+             OR (",
+        open_to_viewer!(),
+        " AND ",
         not_blocked_by_host!(),
         "))"
     ))
@@ -145,6 +162,39 @@ pub async fn list_mine(database: &PgPool, viewer: Uuid) -> sqlx::Result<Vec<Summ
         "WHERE me.status IN ('approved', 'requested') ORDER BY r.starts_at DESC, r.id LIMIT 100"
     ))
     .bind(viewer)
+    .fetch_all(database)
+    .await
+}
+
+/// Upcoming public rides of the riders this person follows, soonest first.
+pub async fn list_followed(database: &PgPool, viewer: Uuid) -> sqlx::Result<Vec<Summary>> {
+    // A block also ends following, so there is no need to check for it here.
+    sqlx::query_as(select_summary!(
+        "",
+        "WHERE r.host_id IN (SELECT followed_id FROM follows WHERE follower_id = $1)
+           AND r.visibility = 'public' AND r.status = 'scheduled'
+           AND (me.status IS NULL OR me.status NOT IN ('declined', 'removed'))
+         ORDER BY r.starts_at, r.id LIMIT 50"
+    ))
+    .bind(viewer)
+    .fetch_all(database)
+    .await
+}
+
+/// Rides of a club that aren't over. The caller checks that this person is a member.
+pub async fn list_club(
+    database: &PgPool,
+    club_id: Uuid,
+    viewer: Uuid,
+) -> sqlx::Result<Vec<Summary>> {
+    sqlx::query_as(select_summary!(
+        "",
+        "WHERE r.club_id = $2 AND r.status IN ('scheduled', 'live') AND ",
+        not_blocked_by_host!(),
+        " ORDER BY r.starts_at, r.id LIMIT 100"
+    ))
+    .bind(viewer)
+    .bind(club_id)
     .fetch_all(database)
     .await
 }
