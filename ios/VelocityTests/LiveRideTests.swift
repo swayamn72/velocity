@@ -197,6 +197,22 @@ struct LiveRideTests {
         #expect(live.visibleSignals().map(\.kind) == [.fuel])
         live.stop()
     }
+
+    @Test func helpIsAskedWhenARiderDoesNotAnswerAfterACrash() async {
+        let live = backend.liveRide()
+        live.askIfOK(wait: 0.05)
+        #expect(live.crashDeadline != nil)
+        await eventually { backend.signalIds.count == 1 }
+        #expect(live.crashDeadline == nil)
+    }
+
+    @Test func nobodyIsToldWhenTheRiderIsOK() async {
+        let live = backend.liveRide()
+        live.askIfOK(wait: 0.05)
+        live.imOK()
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(backend.signalIds.isEmpty)
+    }
 }
 
 struct SharingRuleTests {

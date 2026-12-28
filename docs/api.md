@@ -109,6 +109,7 @@ To create a ride, send:
   "title": "Coffee run",
   "start": { "lat": 19.0596, "lng": 72.8295, "name": "12 Hill Road", "area": "Bandra" },
   "end": { "lat": 18.7546, "lng": 73.4062, "name": "Tiger Point Cafe", "area": "Lonavala" },
+  "stops": [{ "lat": 18.7866, "lng": 73.3458, "name": "Fuel station" }],
   "starts_at": "2027-01-10T01:00:00Z",
   "max_riders": 8,
   "visibility": "invite_only",
@@ -116,7 +117,7 @@ To create a ride, send:
 }
 ```
 
-`visibility` is `public` or `invite_only`. `area` and `bike_id` are optional. To edit, send only what changes. To ask to join, send `{"bike_id": null}` or the ID of one of your bikes.
+`visibility` is `public` or `invite_only`. `area`, `stops` and `bike_id` are optional. A ride can have 10 stops, in order. Sending `stops` in an edit replaces all of them. To edit, send only what changes. To ask to join, send `{"bike_id": null}` or the ID of one of your bikes.
 
 To decide about someone, the host sends one of:
 
@@ -135,7 +136,7 @@ The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first
 ### Who sees what
 
 - Everyone who may see a ride gets the title, times, general areas, host and number of riders.
-- Only the host and approved riders also get `details`: exact places and the list of riders. For everyone else `details` is `null`.
+- Only the host and approved riders also get `details`: exact places, stops and the list of riders. For everyone else `details` is `null`.
 - Only the host gets `invite_code` and `request_count`, the number of people waiting.
 - An invite-only ride is `not_found` for people who are not in it, unless they have the link.
 

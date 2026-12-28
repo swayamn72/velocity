@@ -248,25 +248,38 @@ private struct RideHeader: View {
     }
 }
 
-/// The exact start and destination. Tapping one opens directions in Apple Maps.
+/// The exact places and the road between them. Tapping a place opens directions.
 private struct RidePlaces: View {
     let details: Ride.Details
+    @State private var route: Route?
 
     var body: some View {
         Section {
             Map(interactionModes: []) {
+                if let route {
+                    MapPolyline(coordinates: route.line).stroke(.blue, lineWidth: 4)
+                }
                 Marker("Start", systemImage: "flag", coordinate: details.start.point.coordinate)
+                StopMarkers(stops: details.stops ?? [])
                 Marker(
                     "Destination", systemImage: "flag.checkered",
                     coordinate: details.end.point.coordinate)
             }
             .frame(height: 180)
             .listRowInsets(EdgeInsets())
+            if let route {
+                LabeledContent(
+                    "By road", value: "\(route.meters.asDistance), \(route.seconds.asRideTime)")
+            }
             row("Start", details.start)
+            ForEach(Array((details.stops ?? []).enumerated()), id: \.offset) { index, stop in
+                row("Stop \(index + 1)", stop)
+            }
             row("Destination", details.end)
         } footer: {
             Text("Tap a place for directions.")
         }
+        .task(id: details.route) { route = await RouteFinder.route(through: details.route) }
     }
 
     private func row(_ label: String, _ place: Place) -> some View {
@@ -276,5 +289,16 @@ private struct RidePlaces: View {
             LabeledContent(label, value: place.name)
         }
         .foregroundStyle(.primary)
+    }
+}
+
+struct StopMarkers: MapContent {
+    let stops: [Place]
+
+    var body: some MapContent {
+        ForEach(Array(stops.enumerated()), id: \.offset) { index, stop in
+            Marker(stop.name, monogram: Text("\(index + 1)"), coordinate: stop.point.coordinate)
+                .tint(.orange)
+        }
     }
 }

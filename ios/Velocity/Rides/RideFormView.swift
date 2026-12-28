@@ -11,9 +11,11 @@ struct RideFormView: View {
     @State private var picking: End?
 
     private enum End: String, Identifiable {
-        case start = "Start", end = "Destination"
+        case start = "Start", stop = "Stop", end = "Destination"
         var id: Self { self }
     }
+
+    private static let maxStops = 10
 
     init(onSaved: @escaping (Ride) -> Void) {
         self.init(original: nil, draft: RideDraft(), onSaved: onSaved)
@@ -44,7 +46,15 @@ struct RideFormView: View {
             }
             Section {
                 placeRow(.start, draft.start)
+                ForEach(Array(draft.stops.enumerated()), id: \.offset) { index, stop in
+                    LabeledContent("Stop \(index + 1)", value: stop.name)
+                }
+                .onDelete { draft.stops.remove(atOffsets: $0) }
+                .onMove { draft.stops.move(fromOffsets: $0, toOffset: $1) }
                 placeRow(.end, draft.end)
+                if draft.stops.count < Self.maxStops {
+                    Button("Add a stop") { picking = .stop }
+                }
             } footer: {
                 Text(privacyNote)
             }
@@ -69,9 +79,13 @@ struct RideFormView: View {
         .sheet(item: $picking) { end in
             PlacePicker(
                 title: end.rawValue,
-                near: end == .start ? draft.start : draft.end ?? draft.start
+                near: nearby(end)
             ) { place in
-                if end == .start { draft.start = place } else { draft.end = place }
+                switch end {
+                case .start: draft.start = place
+                case .stop: draft.stops.append(place)
+                case .end: draft.end = place
+                }
             }
         }
     }
@@ -81,6 +95,15 @@ struct RideFormView: View {
             LabeledContent(end.rawValue, value: place?.name ?? "Choose")
         }
         .foregroundStyle(.primary)
+    }
+
+    /// Where the map opens: at the old place, or else at the one before it.
+    private func nearby(_ end: End) -> Place? {
+        switch end {
+        case .start: draft.start
+        case .stop: draft.stops.last ?? draft.start
+        case .end: draft.end ?? draft.stops.last ?? draft.start
+        }
     }
 
     private var privacyNote: String {

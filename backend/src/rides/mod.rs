@@ -4,12 +4,14 @@
 //! - `search`: finding public rides nearby
 //! - `status`: starting, ending and cancelling
 //! - `on_the_road`: the regroup point and the distance of each rider
+//! - `stops`: planned stops on the way
 //! - `totals`: how much someone has ridden
 
 pub mod members;
 pub mod on_the_road;
 pub mod search;
 pub mod status;
+mod stops;
 #[cfg(test)]
 pub mod tests;
 pub mod totals;
@@ -53,6 +55,9 @@ pub struct NewRide {
     title: String,
     start: Place,
     end: Place,
+    /// Up to 10, in order.
+    #[serde(default)]
+    stops: Vec<Place>,
     starts_at: DateTime<Utc>,
     max_riders: i32,
     visibility: Visibility,
@@ -66,6 +71,8 @@ pub struct RideChanges {
     title: Option<String>,
     start: Option<Place>,
     end: Option<Place>,
+    /// Replaces all stops.
+    stops: Option<Vec<Place>>,
     starts_at: Option<DateTime<Utc>>,
     max_riders: Option<i32>,
     visibility: Option<Visibility>,
@@ -80,6 +87,7 @@ pub async fn create(
     let title = clean_title(&ride.title)?;
     let start = ride.start.check()?;
     let end = ride.end.check()?;
+    let stops = stops::check(ride.stops)?;
     check_start_time(ride.starts_at)?;
     check_max_riders(ride.max_riders)?;
 
@@ -120,6 +128,8 @@ pub async fn create(
     .bind(members::new_invite_code())
     .fetch_one(&mut *transaction)
     .await?;
+
+    stops::save(&mut transaction, ride_id, &stops).await?;
 
     // The host is also a member, so counting riders and showing the group stay simple.
     sqlx::query(
@@ -165,6 +175,7 @@ pub async fn edit(
     let title = changes.title.as_deref().map(clean_title).transpose()?;
     let start = changes.start.map(Place::check).transpose()?;
     let end = changes.end.map(Place::check).transpose()?;
+    let stops = changes.stops.map(stops::check).transpose()?;
     changes.starts_at.map(check_start_time).transpose()?;
     changes.max_riders.map(check_max_riders).transpose()?;
 
@@ -210,6 +221,9 @@ pub async fn edit(
     .bind(changes.visibility.map(Visibility::as_str))
     .execute(&mut *transaction)
     .await?;
+    if let Some(stops) = stops {
+        stops::save(&mut transaction, ride_id, &stops).await?;
+    }
     transaction.commit().await?;
 
     let ride = view::load(&state.database, ride_id, user.user_id).await?;

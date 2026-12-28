@@ -5,6 +5,7 @@ struct RideDraft: Equatable {
     var title = ""
     var start: Place?
     var end: Place?
+    var stops: [Place] = []
     var startsAt = RideDraft.tomorrowMorning()
     var maxRiders = 10
     var visibility = Visibility.inviteOnly
@@ -15,6 +16,7 @@ struct RideDraft: Equatable {
         var title: String?
         var start: Place?
         var end: Place?
+        var stops: [Place]?
         var startsAt: Date?
         var maxRiders: Int?
         var visibility: Visibility?
@@ -27,6 +29,7 @@ struct RideDraft: Equatable {
         title = ride.title
         start = details.start
         end = details.end
+        stops = details.stops ?? []
         startsAt = ride.startsAt
         maxRiders = ride.maxRiders
         visibility = ride.visibility
@@ -39,7 +42,7 @@ struct RideDraft: Equatable {
     /// Everything, for a new ride.
     var asNewRide: Request {
         Request(
-            title: title, start: start, end: end, startsAt: startsAt,
+            title: title, start: start, end: end, stops: stops, startsAt: startsAt,
             maxRiders: maxRiders, visibility: visibility, bikeId: bikeId)
     }
 
@@ -49,6 +52,7 @@ struct RideDraft: Equatable {
             title: title == old.title ? nil : title,
             start: start == old.start ? nil : start,
             end: end == old.end ? nil : end,
+            stops: stops == old.stops ? nil : stops,
             startsAt: startsAt == old.startsAt ? nil : startsAt,
             maxRiders: maxRiders == old.maxRiders ? nil : maxRiders,
             visibility: visibility == old.visibility ? nil : visibility)

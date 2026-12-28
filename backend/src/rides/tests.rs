@@ -664,3 +664,42 @@ async fn deleting_an_account_closes_and_leaves_rides(database: PgPool) {
         error(StatusCode::UNAUTHORIZED, "not_logged_in")
     );
 }
+
+#[sqlx::test]
+async fn a_ride_can_have_stops_on_the_way(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    let stop = |name: &str| json!({ "lat": 18.9, "lng": 73.2, "name": name });
+    let mut ride = new_ride();
+    ride["visibility"] = json!("public");
+    ride["stops"] = json!([stop("Fuel"), stop("Breakfast")]);
+    let (path, _) = create(&host, ride).await;
+
+    let names = |ride: &Value| -> Vec<String> {
+        let stops = ride["details"]["stops"].as_array().unwrap().iter();
+        stops
+            .map(|stop| stop["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (_, seen) = host.send(GET, &path, Value::Null).await;
+    assert_eq!(names(&seen), ["Fuel", "Breakfast"]);
+    assert_eq!(seen["details"]["stops"][0]["lng"], 73.2);
+
+    // Editing something else keeps them.
+    let (_, seen) = host.send(PATCH, &path, json!({ "title": "New" })).await;
+    assert_eq!(names(&seen), ["Fuel", "Breakfast"]);
+    let changes = json!({ "stops": [stop("Breakfast"), stop("Viewpoint"), stop("Fuel")] });
+    let (_, seen) = host.send(PATCH, &path, changes).await;
+    assert_eq!(names(&seen), ["Breakfast", "Viewpoint", "Fuel"]);
+    let (_, seen) = host.send(PATCH, &path, json!({ "stops": [] })).await;
+    assert!(names(&seen).is_empty());
+
+    let too_many = json!({ "stops": vec![stop("Tea"); 11] });
+    assert_eq!(
+        host.send(PATCH, &path, too_many).await,
+        error(StatusCode::BAD_REQUEST, "invalid_request")
+    );
+    let outsider = adult(&app, "outsider").await;
+    let (_, seen) = outsider.send(GET, &path, Value::Null).await;
+    assert_eq!(seen["details"], Value::Null, "stops are private too");
+}

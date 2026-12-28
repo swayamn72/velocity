@@ -30,6 +30,8 @@ struct RootView: View {
 }
 
 struct MainView: View {
+    @Environment(Session.self) private var session
+
     var body: some View {
         TabView {
             HomeView()
@@ -39,5 +41,6 @@ struct MainView: View {
             ProfileView()
                 .tabItem { Label("Profile", systemImage: "person") }
         }
+        .crashCheck(session.live)
     }
 }

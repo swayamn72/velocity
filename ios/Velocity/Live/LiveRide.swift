@@ -32,6 +32,8 @@ final class LiveRide: Identifiable {
     /// Riders who fell behind, with their distance in metres to the nearest other rider.
     private(set) var separated: [UUID: Double] = [:]
     private(set) var distance: DistanceMeter
+    /// Set after a possible crash. Help is sent at this time, unless the rider says they're OK.
+    private(set) var crashDeadline: Date?
     /// Signals the rider has swiped away on this phone.
     private(set) var dismissed: Set<UUID> = []
 
@@ -44,6 +46,8 @@ final class LiveRide: Identifiable {
     private var rule = SharingRule()
     private var groupWatch = GroupWatch()
     private var savedMeters = 0.0
+    private let crashDetector = CrashDetector()
+    private var crashTimer: Task<Void, Never>?
     private var lastFix: Fix?
     private var lastAnswer = Date.now
     private var loop: Task<Void, Never>?
@@ -71,6 +75,8 @@ final class LiveRide: Identifiable {
         sharer.onFix = { [weak self] in self?.share($0) }
         sharer.onPermission = { [weak self] in self?.isLocationAllowed = $0 }
         sharer.start()
+        crashDetector.onCrash = { [weak self] in self?.askIfOK() }
+        crashDetector.start()
         SignalAlerts.askPermission()
     }
 
@@ -81,6 +87,8 @@ final class LiveRide: Identifiable {
         guard !isOver else { return }
         state = .over(reason)
         sharer.stop()
+        crashDetector.stop()
+        imOK()
         separated = [:]
         DistanceLog.save(distance, for: rideId)
         Task { await DistanceLog.sendAll(using: api) }
@@ -222,6 +230,7 @@ final class LiveRide: Identifiable {
     private func share(_ fix: Fix) {
         lastFix = fix
         distance.add(fix)
+        crashDetector.moved(fix)
         // Now and then, in case the app is closed or the phone runs out of battery.
         if distance.meters - savedMeters > 500 {
             savedMeters = distance.meters
@@ -295,6 +304,33 @@ final class LiveRide: Identifiable {
             }
             sending[id] = nil
         }
+    }
+
+    // MARK: - After a possible crash
+
+    /// Gives the rider half a minute to say they're OK. After that the group is told.
+    func askIfOK(wait: TimeInterval = 30) {
+        guard crashDeadline == nil, !isOver else { return }
+        crashDeadline = .now.addingTimeInterval(wait)
+        SignalAlerts.show(
+            "Are you OK? Open Velocity, or help is asked in \(Int(wait)) seconds.", id: "crash")
+        crashTimer = Task {
+            guard (try? await Task.sleep(for: .seconds(wait))) != nil else { return }
+            crashDeadline = nil
+            send(.help)
+        }
+    }
+
+    func imOK() {
+        crashTimer?.cancel()
+        crashTimer = nil
+        crashDeadline = nil
+    }
+
+    /// Doesn't wait for the countdown.
+    func helpNow() {
+        imOK()
+        send(.help)
     }
 
     func cancel(_ signal: Outgoing) {

@@ -100,7 +100,7 @@ struct RideTests {
             "title": "Coffee run",
             "start": ["lat": 19.05, "lng": 72.82, "name": "Hill Road", "area": "Bandra"],
             "end": ["lat": 18.75, "lng": 73.4, "name": "Cafe"],
-            "starts_at": "2027-01-10T00:30:00Z", "max_riders": 10,
+            "stops": [], "starts_at": "2027-01-10T00:30:00Z", "max_riders": 10,
             "visibility": "invite_only",
         ])
     }

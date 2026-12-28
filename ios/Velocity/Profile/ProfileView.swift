@@ -4,6 +4,7 @@ struct ProfileView: View {
     @Environment(Session.self) private var session
     @State private var sheet: Sheet?
     @State private var isDeleting = false
+    @AppStorage(CrashDetector.settingKey) private var crashDetection = false
     @State private var error: (any Error)?
 
     private enum Sheet: Identifiable {
@@ -26,6 +27,13 @@ struct ProfileView: View {
                     TotalsSection()
                     bikes(profile.bikes)
                     contacts(profile.emergencyContacts)
+                }
+                Section {
+                    Toggle("Crash detection", isOn: $crashDetection)
+                } footer: {
+                    Text("During a live ride, asks if you're OK after a hard hit and a sudden stop. "
+                        + "If you don't answer in 30 seconds, the group is asked for help. "
+                        + "It's experimental and can miss a crash. It doesn't call emergency services.")
                 }
                 Section {
                     NavigationLink("Blocked riders") { BlockedRidersView() }

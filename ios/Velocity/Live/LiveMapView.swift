@@ -13,6 +13,7 @@ struct LiveMapView: View {
     @State private var isStopping = false
     @State private var contactsOf: Signal?
     @State private var isChoosingRegroup = false
+    @State private var route: Route?
     @State private var error: (any Error)?
 
     var body: some View {
@@ -33,6 +34,12 @@ struct LiveMapView: View {
                 }
             }
         }
+        .task(id: live.ride?.details?.route) {
+            if let points = live.ride?.details?.route {
+                route = await RouteFinder.route(through: points)
+            }
+        }
+        .crashCheck(live)
         .sensoryFeedback(.warning, trigger: live.signals.first?.id)
         .confirmationDialog(
             "Ask the group for help?", isPresented: $isAskingHelp, titleVisibility: .visible
@@ -68,6 +75,10 @@ struct LiveMapView: View {
         // Redraws now and then, so that old locations fade.
         TimelineView(.periodic(from: .now, by: 15)) { time in
             Map(position: $camera) {
+                if let route {
+                    MapPolyline(coordinates: route.line).stroke(.blue.opacity(0.7), lineWidth: 5)
+                }
+                StopMarkers(stops: live.ride?.details?.stops ?? [])
                 UserAnnotation()
                 ForEach(others) { location in
                     Annotation(

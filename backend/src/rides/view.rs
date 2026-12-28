@@ -1,4 +1,4 @@
-use super::Place;
+use super::{Place, stops};
 use crate::error::ApiError;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -41,6 +41,7 @@ pub struct Ride {
 struct Details {
     start: Place,
     end: Place,
+    stops: Vec<Place>,
     /// Where the group should meet. Only while the ride is live.
     regroup: Option<Place>,
     /// Only for the host, who decides who gets the link.
@@ -218,6 +219,7 @@ async fn load_details(
             name: row.end_name,
             area: summary.end_area.clone(),
         },
+        stops: stops::load(database, summary.id).await?,
         regroup,
         invite_code: is_host.then_some(row.invite_code),
         request_count: is_host.then_some(row.request_count),

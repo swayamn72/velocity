@@ -47,12 +47,17 @@ struct Ride: Decodable, Equatable {
     struct Details: Decodable, Equatable {
         let start: Place
         let end: Place
+        /// On the way, in order.
+        var stops: [Place]?
         /// Where the group should meet. Only while the ride is live.
         var regroup: Place?
         /// The next two are only for the host.
         let inviteCode: String?
         let requestCount: Int?
         let members: [Member]
+
+        /// Start, stops and destination.
+        var route: [Point] { ([start] + (stops ?? []) + [end]).map(\.point) }
     }
 
     init(summary: RideSummary, details: Details?) {
