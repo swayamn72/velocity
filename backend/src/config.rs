@@ -12,8 +12,10 @@ pub struct Config {
     pub auth_secret: String,
     /// Google logins must be made for this app ID.
     pub google_client_id: String,
+    /// The bundle ID of the iPhone app, for Apple logins and notifications.
+    pub apple_app_id: String,
     /// Sends notifications to iPhones. Without it, nothing is sent.
-    pub apple: Option<Apple>,
+    pub push: Option<Apple>,
 }
 
 impl Config {
@@ -24,19 +26,21 @@ impl Config {
             "AUTH_SECRET must be at least 32 characters"
         );
 
+        let apple_app_id = required("APPLE_APP_ID")?;
         Ok(Self {
             database_url: required("DATABASE_URL")?,
             // 127.0.0.1 means only this computer can connect.
             bind_address: env::var("BIND_ADDRESS").unwrap_or_else(|_| "127.0.0.1:8080".to_owned()),
             auth_secret,
             google_client_id: required("GOOGLE_CLIENT_ID")?,
-            apple: apple()?,
+            push: push(&apple_app_id)?,
+            apple_app_id,
         })
     }
 }
 
 /// `APNS_KEY` is the text of the key file from Apple. It is a real secret.
-fn apple() -> anyhow::Result<Option<Apple>> {
+fn push(app_id: &str) -> anyhow::Result<Option<Apple>> {
     let Ok(key) = env::var("APNS_KEY") else {
         tracing::warn!("APNS_KEY is not set, so no notifications are sent");
         return Ok(None);
@@ -51,7 +55,7 @@ fn apple() -> anyhow::Result<Option<Apple>> {
         key,
         required("APNS_KEY_ID")?,
         required("APNS_TEAM_ID")?,
-        required("APNS_APP_ID")?,
+        app_id.to_owned(),
     )?;
     Ok(Some(apple))
 }

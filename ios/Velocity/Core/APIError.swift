@@ -23,6 +23,8 @@ enum APIError: Error, Equatable {
             "Something you entered can't be used. Please check it."
         case .refused("invalid_google_token"):
             "Google login didn't work. Please try again."
+        case .refused("invalid_apple_token"):
+            "Apple login didn't work. Please try again."
         case .refused("not_found"):
             "This isn't available any more."
         case .refused("ride_full"):

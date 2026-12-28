@@ -20,6 +20,7 @@ struct LoginView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            if AppleLogin.isSetUp { AppleLoginButton() }
         }
         .padding(24)
     }

@@ -67,6 +67,11 @@ final class Session {
         try await reload()
     }
 
+    func logIn(_ login: AppleLogin) async throws {
+        try await api.logIn(login)
+        try await reload()
+    }
+
     func logOut() async {
         live?.stop()
         await api.logOut()

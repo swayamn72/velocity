@@ -7,12 +7,14 @@ Every request except login and refresh needs `Authorization: Bearer <access toke
 | Request | What it does |
 |---|---|
 | `POST /auth/google` | Checks a Google login and returns an access token and a refresh token |
+| `POST /auth/apple` | The same for an Apple login |
 | `POST /auth/refresh` | Swaps a refresh token for two new tokens |
 | `POST /auth/logout` | Ends the session on this phone |
 
 | Request | JSON to send | Reply |
 |---|---|---|
 | `/auth/google` | `{"id_token": "...", "platform": "android"}` (or `"ios"`) | `{"access_token": "...", "refresh_token": "..."}` |
+| `/auth/apple` | `{"id_token": "...", "platform": "ios", "nonce": "...", "name": "Asha"}`, `name` is optional | Same as login |
 | `/auth/refresh` | `{"refresh_token": "..."}` | Same as login |
 | `/auth/logout` | Nothing | 204, empty |
 
@@ -22,6 +24,13 @@ Every request except login and refresh needs `Authorization: Bearer <access toke
 - The backend checks Google's signature, that the token was made for our app (`GOOGLE_CLIENT_ID`), and that it has not expired.
 - An account is found by Google's permanent ID, never by email.
 - The first login creates the account with the name and photo from Google. Later logins update only the email.
+
+### Apple login rules
+
+- The same checks as for Google, with the app's bundle ID (`APPLE_APP_ID`).
+- For each login the app makes a random `nonce`. It gives Apple the SHA-256 hash, and the backend the nonce itself. The backend refuses a token with another hash.
+- Apple tells the app the name only at the very first login, so the app sends it along.
+- Logging in with Google and with Apple gives two separate accounts, even with the same email.
 
 ### Token rules
 
@@ -57,6 +66,8 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `not_logged_in` | 401 | The token is missing, wrong or expired |
 | `invalid_google_token` | 401 | The Google login is not valid for our app. Ask the rider to log in again |
 | `google_unavailable` | 503 | The backend could not reach Google. Try again |
+| `invalid_apple_token` | 401 | The same for an Apple login |
+| `apple_unavailable` | 503 | The backend could not reach Apple. Try again |
 | `internal` | 500 | Our mistake. Details are in the server log |
 
 ## Profile
@@ -176,7 +187,6 @@ The server needs these settings to send them. Without `APNS_KEY` it sends nothin
 |---|---|
 | `APNS_KEY` | The text of the key file from Apple. **Secret** |
 | `APNS_KEY_ID`, `APNS_TEAM_ID` | From the Apple Developer account |
-| `APNS_APP_ID` | `com.swayamn72.velocity` |
 | `APNS_SANDBOX` | `true` for apps installed from Xcode |
 
 ## Community

@@ -81,7 +81,7 @@ pub async fn edit(
 /// `DELETE /me`
 ///
 /// The row in `users` stays, emptied of personal details, because past rides and reports
-/// still point to it. Logging in with the same Google account later starts a new account.
+/// still point to it. Logging in the same way later starts a new account.
 pub async fn delete(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -93,8 +93,8 @@ pub async fn delete(
     community::leave_everything(&mut transaction, user.user_id).await?;
 
     sqlx::query(
-        "UPDATE users SET deleted_at = now(), google_id = NULL, email = NULL, name = NULL,
-             photo_url = NULL, age_confirmed_at = NULL
+        "UPDATE users SET deleted_at = now(), google_id = NULL, apple_id = NULL, email = NULL,
+             name = NULL, photo_url = NULL, age_confirmed_at = NULL
          WHERE id = $1",
     )
     .bind(user.user_id)
@@ -161,6 +161,6 @@ pub async fn require_adult(connection: &mut PgConnection, user_id: Uuid) -> Resu
 }
 
 /// Used for names, and for bike makes and models.
-fn clean_text(text: &str) -> Result<String, ApiError> {
+pub fn clean_text(text: &str) -> Result<String, ApiError> {
     text::clean(text, 50)
 }

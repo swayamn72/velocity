@@ -26,6 +26,10 @@ settings:
     GOOGLE_IOS_URL_SCHEME: not-set-up-yet
     # The same value as GOOGLE_CLIENT_ID on the backend.
     GOOGLE_SERVER_CLIENT_ID: not-set-up-yet
+    # Apple login and notifications need a paid Apple Developer account. A real iPhone refuses
+    # the app if they are on without one. When there is one, change this to "YES" and add:
+    # CODE_SIGN_ENTITLEMENTS: Velocity.entitlements
+    APPLE_LOGIN: "NO"
   configs:
     Debug:
       # In the simulator, localhost is the Mac itself.
@@ -56,6 +60,7 @@ targets:
         # Keeps the live ride going with the screen off.
         UIBackgroundModes: [location]
         APIBaseURL: $(API_BASE_URL)
+        AppleLogin: $(APPLE_LOGIN)
         GIDClientID: $(GOOGLE_IOS_CLIENT_ID)
         GIDServerClientID: $(GOOGLE_SERVER_CLIENT_ID)
         # Google sends the rider back to the app through this address.

@@ -1,5 +1,7 @@
 # Builds the server for hosting: docker build -t velocity-backend .
-FROM rust:1.101-slim AS build
+FROM rust:slim-trixie AS build
+# Exactly the version we develop with.
+RUN rustup toolchain install 1.101 --profile minimal && rustup default 1.101
 WORKDIR /app
 COPY Cargo.toml Cargo.lock build.rs ./
 # Compile the libraries first. Docker keeps this step until Cargo.toml changes.

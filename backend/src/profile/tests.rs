@@ -209,7 +209,7 @@ async fn deleting_an_account_removes_personal_details(database: PgPool) {
     assert_eq!(status, StatusCode::NO_CONTENT);
 
     let left: String = sqlx::query_scalar(
-        "SELECT concat(google_id, email, name, photo_url, age_confirmed_at)
+        "SELECT concat(google_id, apple_id, email, name, photo_url, age_confirmed_at)
          FROM users WHERE deleted_at IS NOT NULL",
     )
     .fetch_one(&database)

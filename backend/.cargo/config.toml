@@ -7,3 +7,5 @@ AUTH_SECRET = "local-development-only-not-a-real-secret"
 # Our app's ID in Google Cloud. It is public, not a secret. Google login is refused until
 # this is replaced with a real one.
 GOOGLE_CLIENT_ID = "not-set-up-yet.apps.googleusercontent.com"
+# The bundle ID of the iPhone app. Also public.
+APPLE_APP_ID = "com.swayamn72.velocity"

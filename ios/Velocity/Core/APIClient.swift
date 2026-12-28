@@ -31,7 +31,15 @@ final class APIClient {
             let idToken: String
             let platform = "ios"
         }
-        let data = try await send("POST", "/auth/google", body: Body(idToken: googleIdToken))
+        try await logIn("/auth/google", Body(idToken: googleIdToken))
+    }
+
+    func logIn(_ login: AppleLogin) async throws {
+        try await logIn("/auth/apple", login)
+    }
+
+    private func logIn(_ path: String, _ body: some Encodable) async throws {
+        let data = try await send("POST", path, body: body)
         remember(try decode(Tokens.self, from: data))
     }
 

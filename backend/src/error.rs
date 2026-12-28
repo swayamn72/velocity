@@ -27,6 +27,8 @@ pub enum ApiError {
     NotLoggedIn,
     InvalidGoogleToken,
     GoogleUnavailable,
+    InvalidAppleToken,
+    AppleUnavailable,
     Internal,
 }
 
@@ -51,6 +53,8 @@ impl IntoResponse for ApiError {
             Self::NotLoggedIn => (StatusCode::UNAUTHORIZED, "not_logged_in"),
             Self::InvalidGoogleToken => (StatusCode::UNAUTHORIZED, "invalid_google_token"),
             Self::GoogleUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "google_unavailable"),
+            Self::InvalidAppleToken => (StatusCode::UNAUTHORIZED, "invalid_apple_token"),
+            Self::AppleUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "apple_unavailable"),
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
         };
         (status, Json(json!({ "error": name }))).into_response()

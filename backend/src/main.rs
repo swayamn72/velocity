@@ -16,7 +16,7 @@ mod text;
 
 use anyhow::Context;
 use app::AppState;
-use auth::google::Google;
+use auth::provider::{Company, Provider};
 use config::Config;
 use limits::RequestLimits;
 use live::Live;
@@ -36,10 +36,11 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState {
         database,
         auth_secret: config.auth_secret.into(),
-        google: Arc::new(Google::new(config.google_client_id)?),
+        google: Arc::new(Provider::new(Company::Google, config.google_client_id)?),
+        apple: Arc::new(Provider::new(Company::Apple, config.apple_app_id)?),
         live: Live::default(),
         limits: RequestLimits::default(),
-        push: Push::new(config.apple),
+        push: Push::new(config.push),
     };
     tokio::spawn(database::clean_up_every_minute(state.clone()));
 

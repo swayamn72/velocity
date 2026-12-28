@@ -1,4 +1,4 @@
-use crate::auth::{self, google::Google};
+use crate::auth::{self, provider::Provider};
 use crate::community::{self, clubs};
 use crate::limits::RequestLimits;
 use crate::live::{Live, signals, socket};
@@ -18,7 +18,8 @@ use std::sync::Arc;
 pub struct AppState {
     pub database: PgPool,
     pub auth_secret: Arc<str>,
-    pub google: Arc<Google>,
+    pub google: Arc<Provider>,
+    pub apple: Arc<Provider>,
     pub live: Live,
     pub limits: RequestLimits,
     pub push: Push,
@@ -29,6 +30,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/auth/google", post(auth::log_in_with_google))
+        .route("/auth/apple", post(auth::log_in_with_apple))
         .route("/auth/refresh", post(auth::refresh))
         .route("/auth/logout", post(auth::logout))
         .route(

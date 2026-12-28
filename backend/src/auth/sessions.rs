@@ -1,4 +1,4 @@
-use super::google::GoogleUser;
+use super::provider::{Company, VerifiedUser};
 use super::{Platform, Tokens, access};
 use crate::app::AppState;
 use crate::error::ApiError;
@@ -25,21 +25,31 @@ impl Session {
 /// Logging in for the first time creates the account.
 pub async fn find_or_create_user(
     connection: &mut PgConnection,
-    google_user: &GoogleUser,
+    company: Company,
+    user: &VerifiedUser,
 ) -> Result<Uuid, ApiError> {
     // For an existing account only the email is updated. The name and photo may have been
     // changed by the rider, so they are left alone.
-    let id = sqlx::query_scalar(
-        "INSERT INTO users (google_id, email, name, photo_url) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (google_id) DO UPDATE SET email = excluded.email
-         RETURNING id",
-    )
-    .bind(&google_user.id)
-    .bind(&google_user.email)
-    .bind(&google_user.name)
-    .bind(&google_user.photo_url)
-    .fetch_one(connection)
-    .await?;
+    let sql = match company {
+        Company::Google => {
+            "INSERT INTO users (google_id, email, name, photo_url) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (google_id) DO UPDATE SET email = excluded.email
+             RETURNING id"
+        }
+        // Apple can leave the email out of a later login.
+        Company::Apple => {
+            "INSERT INTO users (apple_id, email, name, photo_url) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (apple_id) DO UPDATE SET email = coalesce(excluded.email, users.email)
+             RETURNING id"
+        }
+    };
+    let id = sqlx::query_scalar(sql)
+        .bind(&user.id)
+        .bind(&user.email)
+        .bind(&user.name)
+        .bind(&user.photo_url)
+        .fetch_one(connection)
+        .await?;
     Ok(id)
 }
 

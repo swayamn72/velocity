@@ -1,6 +1,7 @@
 use crate::test_support::{SECRET, TestApp, error, google_claims, sign_like_google};
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
+use sha2::Digest;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -205,4 +206,88 @@ async fn fake_access_tokens_are_refused(database: PgPool) {
             error(StatusCode::UNAUTHORIZED, "not_logged_in")
         );
     }
+}
+
+/// What Apple would put in a valid ID token, for a login with the nonce "once".
+fn apple_claims(id: &str) -> Value {
+    let mut claims = google_claims(id);
+    claims["iss"] = json!("https://appleid.apple.com");
+    // Apple sends this as text or as true.
+    claims["email_verified"] = json!("true");
+    claims["nonce"] = json!(hex::encode(sha2::Sha256::digest("once")));
+    let claims_map = claims.as_object_mut().unwrap();
+    claims_map.remove("name");
+    claims_map.remove("picture");
+    claims
+}
+
+async fn log_in_with_apple(app: &TestApp, claims: &Value, name: Value) -> (StatusCode, Value) {
+    let token = sign_like_google(claims);
+    let body = json!({ "id_token": token, "platform": "ios", "nonce": "once", "name": name });
+    app.post("/auth/apple", body).await
+}
+
+#[sqlx::test]
+async fn apple_logins_keep_the_first_name_and_email(database: PgPool) {
+    let app = TestApp::new(database.clone());
+    // The same ID at Google is someone else.
+    log_in(&app).await;
+    let mut claims = apple_claims("rider-1");
+    let (status, _) = log_in_with_apple(&app, &claims, json!(" Kabir ")).await;
+    assert_eq!(status, StatusCode::OK);
+    // Later logins come without a name, and sometimes without an email.
+    claims.as_object_mut().unwrap().remove("email");
+    let (status, body) = log_in_with_apple(&app, &claims, Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let token = text(&body, "access_token");
+    let (_, profile) = app.send_as(&token, Method::GET, "/me", Value::Null).await;
+    assert_eq!(profile["name"], "Kabir");
+    assert_eq!(profile["email"], "rider@example.com");
+    assert_eq!(count(&database, "SELECT count(*) FROM users").await, 2);
+}
+
+#[sqlx::test]
+async fn an_unusable_name_does_not_stop_an_apple_login(database: PgPool) {
+    let app = TestApp::new(database.clone());
+    let name = json!("x".repeat(1000));
+    let (status, _) = log_in_with_apple(&app, &apple_claims("rider-1"), name).await;
+    assert_eq!(status, StatusCode::OK);
+    let sql = "SELECT count(*) FROM users WHERE name IS NULL";
+    assert_eq!(count(&database, sql).await, 1);
+}
+
+#[sqlx::test]
+async fn bad_apple_tokens_are_refused(database: PgPool) {
+    let app = TestApp::new(database.clone());
+    let changed = |field: &str, value: Value| {
+        let mut claims = apple_claims("rider-1");
+        claims[field] = value;
+        claims
+    };
+    for (reason, claims) in [
+        ("from Google", google_claims("rider-1")),
+        (
+            "Google's name",
+            changed("iss", json!("https://accounts.google.com")),
+        ),
+        ("made for another app", changed("aud", json!("other-app"))),
+        ("another login", changed("nonce", json!("other"))),
+        ("the nonce itself", changed("nonce", json!("once"))),
+        ("no nonce", changed("nonce", Value::Null)),
+        ("expired", changed("exp", json!(1_000_000_000))),
+    ] {
+        assert_eq!(
+            log_in_with_apple(&app, &claims, Value::Null).await,
+            error(StatusCode::UNAUTHORIZED, "invalid_apple_token"),
+            "{reason}"
+        );
+    }
+    // An Apple login is not a Google login either.
+    let token = sign_like_google(&apple_claims("rider-1"));
+    assert_eq!(
+        log_in_with(&app, &token).await,
+        error(StatusCode::UNAUTHORIZED, "invalid_google_token")
+    );
+    assert_eq!(count(&database, "SELECT count(*) FROM users").await, 0);
 }

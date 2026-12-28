@@ -27,7 +27,7 @@ enum Demo {
 
     private static func reply(to request: URLRequest, mode: String) -> (Data, URLResponse) {
         let json = switch request.url!.path {
-        case "/auth/refresh", "/auth/google":
+        case "/auth/refresh", "/auth/google", "/auth/apple":
             #"{"access_token": "demo", "refresh_token": "demo"}"#
         case "/me":
             mode == "setup" ? newRider : rider

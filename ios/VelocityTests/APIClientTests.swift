@@ -27,7 +27,7 @@ private final class FakeBackend {
         await Task.yield()
         if isOffline { throw URLError(.notConnectedToInternet) }
         switch request.url!.path {
-        case "/auth/google", "/auth/refresh":
+        case "/auth/google", "/auth/apple", "/auth/refresh":
             guard refreshWorks else { return answer(401, #"{"error": "not_logged_in"}"#) }
             refreshes += 1
             validTokens = ["access-\(refreshes)"]
@@ -71,6 +71,22 @@ struct APIClientTests {
         #expect(sent == ["id_token": "from-google", "platform": "ios"])
         let _: [String] = try await api.get("/me")
         #expect(backend.count("/auth/refresh") == 0)
+    }
+
+    @Test func anAppleLoginSendsTheNonceThatAppleHashed() async throws {
+        store.delete()
+        let api = backend.client(store)
+        try await api.logIn(AppleLogin(idToken: "from-apple", nonce: "once", name: nil))
+        #expect(store.load() == "refresh-1")
+        let body = try #require(backend.requests.first?.httpBody)
+        let sent = try JSONDecoder().decode([String: String].self, from: body)
+        #expect(sent == ["id_token": "from-apple", "nonce": "once", "platform": "ios"])
+        // Known answer for SHA-256.
+        #expect(
+            AppleLogin.hash("abc")
+                == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        #expect(AppleLogin.newNonce().count == 64)
+        #expect(AppleLogin.newNonce() != AppleLogin.newNonce())
     }
 
     @Test func anExpiredTokenIsReplacedWithoutTheRiderNoticing() async throws {

@@ -1,7 +1,7 @@
 //! Helpers shared by the tests.
 
 use crate::app::{AppState, router};
-use crate::auth::google::Google;
+use crate::auth::provider::{Company, Provider};
 use crate::limits::RequestLimits;
 use crate::live::Live;
 use crate::push::Push;
@@ -21,7 +21,7 @@ pub const SECRET: &str = "a-secret-used-only-by-the-tests!";
 const CLIENT_ID: &str = "velocity-tests";
 const KEY_ID: &str = "test-key";
 
-/// Plays the part of Google's private key. It was made for these tests and protects nothing.
+/// Plays the part of Google's and Apple's private key. It was made for these tests and protects nothing.
 fn google_key() -> EncodingKey {
     EncodingKey::from_rsa_der(include_bytes!("auth/test_google_key.der"))
 }
@@ -45,7 +45,7 @@ pub fn sign_like_google(claims: &Value) -> String {
     encode(&header, claims, &google_key()).unwrap()
 }
 
-/// The real app, except that it trusts our test key instead of Google's.
+/// The real app, except that it trusts our test key instead of Google's and Apple's.
 pub struct TestApp {
     state: AppState,
 }
@@ -64,7 +64,12 @@ impl TestApp {
         let state = AppState {
             database,
             auth_secret: SECRET.into(),
-            google: Arc::new(Google::with_keys(CLIENT_ID, keys)),
+            google: Arc::new(Provider::with_keys(
+                Company::Google,
+                CLIENT_ID,
+                keys.clone(),
+            )),
+            apple: Arc::new(Provider::with_keys(Company::Apple, CLIENT_ID, keys)),
             live: Live::default(),
             limits: RequestLimits::default(),
             push,

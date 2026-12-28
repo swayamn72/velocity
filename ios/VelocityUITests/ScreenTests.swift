@@ -7,6 +7,7 @@ final class ScreenTests: XCTestCase {
         inBothModes { mode in
             let app = launch("new", mode)
             XCTAssert(app.buttons["Continue with Google"].waitForExistence(timeout: 20))
+            XCTAssert(app.buttons["Continue with Apple"].exists)
             capture("1-login-\(mode)")
         }
     }
