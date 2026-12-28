@@ -54,7 +54,7 @@ async fn change(
     to: &str,
 ) -> Result<Json<Ride>, ApiError> {
     let mut transaction = database.begin().await?;
-    let status = lock_as_host(&mut transaction, ride_id, user_id).await?;
+    let (status, _) = lock_as_host(&mut transaction, ride_id, user_id).await?;
     if status != to {
         if status != from {
             return Err(ApiError::WrongRideState);
@@ -74,14 +74,14 @@ async fn change(
     Ok(Json(view::load(database, ride_id, user_id).await?))
 }
 
-/// Returns the ride's status, and makes other changes to the ride wait until the
+/// Returns the ride's status and its limit of riders, and makes other changes to the ride wait until the
 /// transaction ends. For anyone but the host, the ride is "not found".
 pub async fn lock_as_host(
     connection: &mut PgConnection,
     ride_id: Uuid,
     user_id: Uuid,
-) -> Result<String, ApiError> {
-    sqlx::query_scalar("SELECT status FROM rides WHERE id = $1 AND host_id = $2 FOR UPDATE")
+) -> Result<(String, i32), ApiError> {
+    sqlx::query_as("SELECT status, max_riders FROM rides WHERE id = $1 AND host_id = $2 FOR UPDATE")
         .bind(ride_id)
         .bind(user_id)
         .fetch_optional(connection)

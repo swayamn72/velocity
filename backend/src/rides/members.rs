@@ -1,5 +1,9 @@
+//! Every way into a ride goes through the host. Invite links and public rides both
+//! create a request, and the host approves or declines it.
+
 use super::check_bike;
-use super::view::{self, Ride, Summary};
+use super::status::lock_as_host;
+use super::view::{self, Member, Ride, Summary, not_blocked_by_host};
 use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, JsonBody, PathPart};
@@ -16,7 +20,38 @@ pub struct Join {
     bike_id: Option<Uuid>,
 }
 
-/// `GET /invites/{code}`: what someone sees after opening a link, before they join.
+/// The host sends one of these: `{"status": "approved"}` or `{"role": "sweep"}`.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MemberChange {
+    Status(NewStatus),
+    Role(NewRole),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NewStatus {
+    Approved,
+    Declined,
+    Removed,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NewRole {
+    Lead,
+    Sweep,
+    Rider,
+}
+
+#[derive(sqlx::FromRow)]
+struct RideToJoin {
+    id: Uuid,
+    status: String,
+    max_riders: i32,
+}
+
+/// `GET /invites/{code}`: what someone sees after opening a link, before they ask to join.
 pub async fn show_invite(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -26,8 +61,7 @@ pub async fn show_invite(
     Ok(Json(summary))
 }
 
-/// `POST /invites/{code}/join`: joins at once, without the host's approval.
-/// Joining a second time changes nothing.
+/// `POST /invites/{code}/join`: works for private and public rides.
 pub async fn join_by_invite(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -35,54 +69,214 @@ pub async fn join_by_invite(
     JsonBody(join): JsonBody<Join>,
 ) -> Result<Json<Ride>, ApiError> {
     let mut transaction = state.database.begin().await?;
-    profile::require_adult(&mut transaction, user.user_id).await?;
-    check_bike(&mut transaction, user.user_id, join.bike_id).await?;
-
-    // The lock makes people who join at the same moment take turns, so the last
-    // place can't be given away twice.
-    let ride: Option<(Uuid, String, i32)> = sqlx::query_as(
-        "SELECT id, status, max_riders FROM rides WHERE invite_code = $1 FOR UPDATE",
-    )
+    // FOR SHARE: many people can ask at once, but the ride can't be cancelled meanwhile.
+    let ride = sqlx::query_as(concat!(
+        "SELECT r.id, r.status, r.max_riders FROM rides r WHERE r.invite_code = $2 AND ",
+        not_blocked_by_host!(),
+        " FOR SHARE"
+    ))
+    .bind(user.user_id)
     .bind(code)
     .fetch_optional(&mut *transaction)
-    .await?;
-    let (ride_id, ride_status, max_riders) = ride.ok_or(ApiError::NotFound)?;
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    let ride_id = ask_to_join(&mut transaction, &ride, user.user_id, join.bike_id).await?;
+    transaction.commit().await?;
 
+    let ride = view::load(&state.database, ride_id, user.user_id).await?;
+    Ok(Json(ride))
+}
+
+/// `POST /rides/{id}/join`: only for public rides.
+pub async fn join(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    PathPart(ride_id): PathPart<Uuid>,
+    JsonBody(join): JsonBody<Join>,
+) -> Result<Json<Ride>, ApiError> {
+    let mut transaction = state.database.begin().await?;
+    let ride = sqlx::query_as(concat!(
+        "SELECT r.id, r.status, r.max_riders FROM rides r
+         WHERE r.id = $2 AND r.visibility = 'public' AND ",
+        not_blocked_by_host!(),
+        " FOR SHARE"
+    ))
+    .bind(user.user_id)
+    .bind(ride_id)
+    .fetch_optional(&mut *transaction)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    ask_to_join(&mut transaction, &ride, user.user_id, join.bike_id).await?;
+    transaction.commit().await?;
+
+    let ride = view::load(&state.database, ride_id, user.user_id).await?;
+    Ok(Json(ride))
+}
+
+/// Asking again changes nothing, so a phone with bad signal can safely repeat it.
+async fn ask_to_join(
+    connection: &mut PgConnection,
+    ride: &RideToJoin,
+    user_id: Uuid,
+    bike_id: Option<Uuid>,
+) -> Result<Uuid, ApiError> {
     let my_status: Option<String> =
         sqlx::query_scalar("SELECT status FROM ride_members WHERE ride_id = $1 AND user_id = $2")
-            .bind(ride_id)
-            .bind(user.user_id)
-            .fetch_optional(&mut *transaction)
+            .bind(ride.id)
+            .bind(user_id)
+            .fetch_optional(&mut *connection)
             .await?;
-
     match my_status.as_deref() {
-        Some("approved") => {}
-        // The host said no to this person, and a link must not get around that.
+        Some("requested" | "approved") => return Ok(ride.id),
+        // The host already said no. Only the host can change that.
         Some("declined" | "removed") => return Err(ApiError::CannotJoin),
-        _ => {
-            if ride_status != "scheduled" && ride_status != "live" {
-                return Err(ApiError::WrongRideState);
-            }
-            if count(&mut transaction, ride_id).await? >= i64::from(max_riders) {
-                return Err(ApiError::RideFull);
-            }
-            sqlx::query(
-                "INSERT INTO ride_members (ride_id, user_id, bike_id, status, joined_at)
-                 VALUES ($1, $2, $3, 'approved', now())
-                 ON CONFLICT (ride_id, user_id) DO UPDATE SET
-                     bike_id = excluded.bike_id, status = 'approved', joined_at = now()",
-            )
-            .bind(ride_id)
-            .bind(user.user_id)
-            .bind(join.bike_id)
-            .execute(&mut *transaction)
-            .await?;
+        _ => {}
+    }
+
+    check_open(&ride.status)?;
+    profile::require_adult(connection, user_id).await?;
+    check_bike(connection, user_id, bike_id).await?;
+    if count(connection, ride.id).await? >= i64::from(ride.max_riders) {
+        return Err(ApiError::RideFull);
+    }
+
+    // The last line matters if the same person asks twice at the same moment.
+    sqlx::query(
+        "INSERT INTO ride_members (ride_id, user_id, bike_id) VALUES ($1, $2, $3)
+         ON CONFLICT (ride_id, user_id) DO UPDATE SET
+             bike_id = excluded.bike_id, status = 'requested',
+             created_at = now(), joined_at = NULL
+         WHERE ride_members.status = 'left'",
+    )
+    .bind(ride.id)
+    .bind(user_id)
+    .bind(bike_id)
+    .execute(connection)
+    .await?;
+    Ok(ride.id)
+}
+
+/// `GET /rides/{id}/requests`: who is waiting for the host, longest wait first.
+pub async fn requests(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    PathPart(ride_id): PathPart<Uuid>,
+) -> Result<Json<Vec<Member>>, ApiError> {
+    let requests = view::list_requests(&state.database, ride_id, user.user_id).await?;
+    Ok(Json(requests))
+}
+
+/// `PATCH /rides/{id}/members/{userId}`: the host decides about one person.
+pub async fn change(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    PathPart((ride_id, member_id)): PathPart<(Uuid, Uuid)>,
+    JsonBody(change): JsonBody<MemberChange>,
+) -> Result<Json<Ride>, ApiError> {
+    if member_id == user.user_id {
+        return Err(ApiError::HostCannotLeave);
+    }
+
+    // The lock makes approvals take turns, so the last place can't be given away twice.
+    let mut transaction = state.database.begin().await?;
+    let (ride_status, max_riders) = lock_as_host(&mut transaction, ride_id, user.user_id).await?;
+    check_open(&ride_status)?;
+    match change {
+        MemberChange::Status(status) => {
+            set_status(&mut transaction, ride_id, member_id, status, max_riders).await?;
+        }
+        MemberChange::Role(role) => {
+            set_role(&mut transaction, ride_id, member_id, role).await?;
         }
     }
     transaction.commit().await?;
 
     let ride = view::load(&state.database, ride_id, user.user_id).await?;
     Ok(Json(ride))
+}
+
+async fn set_status(
+    connection: &mut PgConnection,
+    ride_id: Uuid,
+    member_id: Uuid,
+    status: NewStatus,
+    max_riders: i32,
+) -> Result<(), ApiError> {
+    let current: String = sqlx::query_scalar(
+        "SELECT status FROM ride_members WHERE ride_id = $1 AND user_id = $2 FOR UPDATE",
+    )
+    .bind(ride_id)
+    .bind(member_id)
+    .fetch_optional(&mut *connection)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+
+    // The host may change their mind, so someone declined or removed can be approved.
+    let new = match (status, current.as_str()) {
+        (NewStatus::Approved, "approved")
+        | (NewStatus::Declined, "declined")
+        | (NewStatus::Removed, "removed") => return Ok(()),
+        (NewStatus::Approved, "requested" | "declined" | "removed") => {
+            if count(connection, ride_id).await? >= i64::from(max_riders) {
+                return Err(ApiError::RideFull);
+            }
+            "approved"
+        }
+        (NewStatus::Declined, "requested") => "declined",
+        (NewStatus::Removed, "approved") => "removed",
+        _ => return Err(ApiError::NotFound),
+    };
+
+    sqlx::query(
+        "UPDATE ride_members SET status = $3, role = 'rider',
+             joined_at = CASE WHEN $3 = 'approved' THEN now() ELSE joined_at END
+         WHERE ride_id = $1 AND user_id = $2",
+    )
+    .bind(ride_id)
+    .bind(member_id)
+    .bind(new)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// A ride has one lead and one sweep, so a new one replaces the old one.
+async fn set_role(
+    connection: &mut PgConnection,
+    ride_id: Uuid,
+    member_id: Uuid,
+    role: NewRole,
+) -> Result<(), ApiError> {
+    let role = match role {
+        NewRole::Lead => "lead",
+        NewRole::Sweep => "sweep",
+        NewRole::Rider => "rider",
+    };
+    let changed = sqlx::query(
+        "UPDATE ride_members SET role = $3
+         WHERE ride_id = $1 AND user_id = $2 AND status = 'approved'",
+    )
+    .bind(ride_id)
+    .bind(member_id)
+    .bind(role)
+    .execute(&mut *connection)
+    .await?;
+    if changed.rows_affected() == 0 {
+        return Err(ApiError::NotFound);
+    }
+
+    if role != "rider" {
+        sqlx::query(
+            "UPDATE ride_members SET role = 'rider'
+             WHERE ride_id = $1 AND user_id <> $2 AND role = $3",
+        )
+        .bind(ride_id)
+        .bind(member_id)
+        .bind(role)
+        .execute(connection)
+        .await?;
+    }
+    Ok(())
 }
 
 /// `POST /rides/{id}/leave`: also takes back a request to join.
@@ -106,9 +300,7 @@ pub async fn leave(
     if role == "host" {
         return Err(ApiError::HostCannotLeave);
     }
-    if ride_status != "scheduled" && ride_status != "live" {
-        return Err(ApiError::WrongRideState);
-    }
+    check_open(&ride_status)?;
     sqlx::query(
         "UPDATE ride_members SET status = 'left', role = 'rider'
          WHERE ride_id = $1 AND user_id = $2",
@@ -119,6 +311,14 @@ pub async fn leave(
     .await?;
     transaction.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// People can come and go until the ride is over.
+fn check_open(ride_status: &str) -> Result<(), ApiError> {
+    match ride_status {
+        "scheduled" | "live" => Ok(()),
+        _ => Err(ApiError::WrongRideState),
+    }
 }
 
 /// How many riders are in, including the host.

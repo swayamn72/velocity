@@ -3,8 +3,8 @@
 1. **Native apps.** Kotlin on Android and Swift on iPhone. Each feature is finished on Android first, then built on iPhone.
 2. **Rust backend.** Fast, light on memory and strict about mistakes. We accept slower feature work and a third language.
 3. **Live locations are not saved.** The backend keeps only the latest position in memory and deletes it when the ride ends. A help signal does save its location.
-4. **Hosts approve join requests** on public rides. Invite links skip approval.
+4. **The host approves everyone,** on public and private rides. An invite link only lets someone see a private ride and ask to join.
 5. **Exact start point is hidden** until a rider is approved. Others see only the general area, if there is one.
 6. **Emergency contacts are private.** The host sees them only when that rider sends "help". Three contacts at most.
-7. **Rides are found by distance** from the start point, not by city.
+7. **Rides are found by distance** from the start point, not by city. The search uses a rough start point, moved to a grid of about 2 km, so nobody can work out the exact one.
 8. **Google login only.** It is free and quick. There are no phone numbers or SMS codes. The iPhone app will probably need Sign in with Apple too.

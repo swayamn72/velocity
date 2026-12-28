@@ -43,6 +43,8 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `invalid_phone` | 400 | Not a phone number with country code |
 | `not_found` | 404 | It doesn't exist, or belongs to someone else |
 | `too_many_bikes` | 409 | A rider can have 10 bikes |
+| `too_many_rides` | 409 | A host can have 20 rides that are not over yet |
+| `too_many_reports` | 429 | 20 reports a day |
 | `age_not_confirmed` | 403 | Confirm being 18 or older first |
 | `cannot_join` | 403 | The host declined or removed this rider |
 | `host_cannot_leave` | 409 | End or cancel the ride instead |
@@ -85,12 +87,13 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `GET`, `PATCH /rides/{id}` | View a ride, or edit it before it starts (host) |
 | `GET /me/rides` | Rides I'm in or asked to join, latest first, 100 at most |
 | `GET /invites/{code}` | See the ride behind an invite link |
-| `POST /invites/{code}/join` | Join through an invite link |
-| `POST /rides/{id}/leave` | Leave the ride |
+| `POST /invites/{code}/join` | Ask to join through an invite link |
+| `POST /rides/{id}/join` | Ask to join a public ride |
+| `GET /rides/{id}/requests` | Host sees who is waiting, first 100, longest wait first |
+| `PATCH /rides/{id}/members/{userId}` | Host approves, declines or removes someone, or sets a role |
+| `POST /rides/search` | Find upcoming public rides near a point. The location is in the body, not the URL |
+| `POST /rides/{id}/leave` | Leave the ride, or take back a request |
 | `POST /rides/{id}/start`, `/end`, `/cancel` | Host controls the ride |
-| `POST /rides/search` | Not built yet. Find rides near a point. The location is in the body, not the URL |
-| `POST /rides/{id}/join` | Not built yet. Ask to join |
-| `PATCH /rides/{id}/members/{userId}` | Not built yet. Host approves, declines, removes or sets a role |
 | `POST /rides/{id}/signals` | Not built yet. Send fuel, stop or help |
 | `PUT /rides/{id}/my-distance` | Not built yet. Save the rider's distance for the summary |
 
@@ -108,22 +111,40 @@ To create a ride, send:
 }
 ```
 
-`visibility` is `public` or `invite_only`. `area` and `bike_id` are optional. To edit, send only what changes. To join, send `{"bike_id": null}` or the ID of one of your bikes.
+`visibility` is `public` or `invite_only`. `area` and `bike_id` are optional. To edit, send only what changes. To ask to join, send `{"bike_id": null}` or the ID of one of your bikes.
+
+To decide about someone, the host sends one of:
+
+- `{"status": "approved"}`, `"declined"` or `"removed"`
+- `{"role": "lead"}`, `"sweep"` or `"rider"`
+
+### Search
+
+Send `{"lat": 19.06, "lng": 72.83, "radius_km": 50}`. The radius is 1 to 200. Optional:
+
+- `from` and `to`: only rides that start in this period
+- `after`: for the next page, send back `next` from the last reply
+
+The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first. `next` is `null` on the last page. Each ride also has `distance_km`, which can be off by a kilometre or two on purpose, to keep the exact start private.
 
 ### Who sees what
 
 - Everyone who may see a ride gets the title, times, general areas, host and number of riders.
 - Only the host and approved riders also get `details`: exact places and the list of riders. For everyone else `details` is `null`.
-- Only the host gets `invite_code`, because it skips approval.
+- Only the host gets `invite_code` and `request_count`, the number of people waiting.
 - An invite-only ride is `not_found` for people who are not in it, unless they have the link.
 
 ### Ride rules
 
 - Creating or joining a ride needs `age_confirmed`.
 - A ride goes from `scheduled` to `live` to `ended`. Only a scheduled ride can be cancelled.
-- Asking twice to start, end, cancel or join by link is safe. The second time changes nothing.
-- People can still join by link while the ride is live.
-- Someone the host declined or removed can't use the link.
+- The host approves everyone, including people with an invite link. A link only lets them see a private ride and ask to join.
+- Asking twice to start, end, cancel or join is safe. The second time changes nothing.
+- People can still ask to join while the ride is live.
+- Someone the host declined or removed can't ask again, but the host can still approve them.
+- Someone who left can ask again.
+- A ride has one lead and one sweep. Choosing a new one replaces the old one.
+- A host can have 20 rides that are not over yet.
 - The host can't leave. They end or cancel the ride instead.
 - A live ride ends by itself after 12 hours. A ride that never started is cancelled 12 hours after its planned start.
 - Deleting an account cancels or ends the rides it hosts and leaves the others.
@@ -132,8 +153,14 @@ To create a ride, send:
 
 | Request | What it does |
 |---|---|
-| `POST /blocks`, `DELETE /blocks/{userId}` | Block or unblock a rider |
-| `POST /reports` | Report a rider |
+| `GET /blocks` | Riders I blocked |
+| `POST /blocks` | Block a rider. Send `{"user_id": "..."}` |
+| `DELETE /blocks/{userId}` | Unblock a rider |
+| `POST /reports` | Report a rider. Send `{"user_id": "...", "ride_id": null, "reason": "..."}` |
+
+- Two riders can't find, see or join each other's rides if either blocked the other. If one is in a ride the other hosts that isn't over, they are taken out of it.
+- They can still end up in the same ride hosted by someone else.
+- A rider can send 20 reports a day. There is no review screen yet, so reports wait in the `reports` table.
 
 ## Live map
 

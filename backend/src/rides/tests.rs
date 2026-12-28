@@ -5,11 +5,12 @@ use chrono::{TimeDelta, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-const POST: Method = Method::POST;
-const GET: Method = Method::GET;
-const PATCH: Method = Method::PATCH;
+pub const POST: Method = Method::POST;
+pub const GET: Method = Method::GET;
+pub const PATCH: Method = Method::PATCH;
+pub const DELETE: Method = Method::DELETE;
 
-fn new_ride() -> Value {
+pub fn new_ride() -> Value {
     json!({
         "title": "Coffee run",
         "start": { "lat": 19.0596, "lng": 72.8295, "name": "12 Hill Road", "area": "Bandra" },
@@ -24,12 +25,12 @@ fn wrong_state() -> (StatusCode, Value) {
     error(StatusCode::CONFLICT, "wrong_ride_state")
 }
 
-fn not_found() -> (StatusCode, Value) {
+pub fn not_found() -> (StatusCode, Value) {
     error(StatusCode::NOT_FOUND, "not_found")
 }
 
 /// Logs in and confirms being 18+, which rides need.
-async fn adult<'a>(app: &'a TestApp, google_id: &str) -> Rider<'a> {
+pub async fn adult<'a>(app: &'a TestApp, google_id: &str) -> Rider<'a> {
     let rider = Rider::log_in(app, google_id).await;
     let (status, _) = rider
         .send(PATCH, "/me", json!({ "age_confirmed": true }))
@@ -39,7 +40,7 @@ async fn adult<'a>(app: &'a TestApp, google_id: &str) -> Rider<'a> {
 }
 
 /// Returns the address of a new ride and the address of its invite.
-async fn create(host: &Rider<'_>, ride: Value) -> (String, String) {
+pub async fn create(host: &Rider<'_>, ride: Value) -> (String, String) {
     let (status, ride) = host.send(POST, "/rides", ride).await;
     assert_eq!(status, StatusCode::CREATED, "{ride}");
     (
@@ -51,11 +52,35 @@ async fn create(host: &Rider<'_>, ride: Value) -> (String, String) {
     )
 }
 
-async fn join(rider: &Rider<'_>, invite: &str) -> (StatusCode, Value) {
-    rider.send(POST, &format!("{invite}/join"), json!({})).await
+/// Asks to join, with the address of a public ride or of an invite.
+pub async fn join(rider: &Rider<'_>, path: &str) -> (StatusCode, Value) {
+    rider.send(POST, &format!("{path}/join"), json!({})).await
 }
 
-async fn act(rider: &Rider<'_>, ride: &str, action: &str) -> (StatusCode, Value) {
+/// The host decides about someone, with `{"status": ...}` or `{"role": ...}`.
+async fn decide(
+    host: &Rider<'_>,
+    ride: &str,
+    rider: &Rider<'_>,
+    change: Value,
+) -> (StatusCode, Value) {
+    let path = format!("{ride}/members/{}", rider.id().await);
+    host.send(PATCH, &path, change).await
+}
+
+fn status(name: &str) -> Value {
+    json!({ "status": name })
+}
+
+/// Asks to join and is approved.
+pub async fn add(host: &Rider<'_>, rider: &Rider<'_>, invite: &str) {
+    let (_, ride) = join(rider, invite).await;
+    let ride = format!("/rides/{}", ride["id"].as_str().unwrap());
+    let (status, _) = decide(host, &ride, rider, status("approved")).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+pub async fn act(rider: &Rider<'_>, ride: &str, action: &str) -> (StatusCode, Value) {
     rider
         .send(POST, &format!("{ride}/{action}"), Value::Null)
         .await
@@ -167,25 +192,59 @@ async fn outsiders_never_see_the_exact_places(database: PgPool) {
 }
 
 #[sqlx::test]
-async fn friends_join_with_the_invite(database: PgPool) {
+async fn an_invite_still_needs_the_hosts_approval(database: PgPool) {
     let app = TestApp::new(database);
     let host = adult(&app, "host").await;
     let friend = adult(&app, "friend").await;
-    let (_, invite) = create(&host, new_ride()).await;
+    let (ride, invite) = create(&host, new_ride()).await;
+    let requests = format!("{ride}/requests");
 
-    let (status, ride) = join(&friend, &invite).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(ride["rider_count"], 2);
-    assert_eq!(ride["my_role"], "rider");
-    assert_eq!(ride["details"]["start"]["name"], "12 Hill Road");
+    let (code, asked) = join(&friend, &invite).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(asked["my_status"], "requested");
+    assert_eq!(asked["details"], Value::Null, "nothing private yet");
+    assert_eq!(asked["rider_count"], 1);
+    assert_eq!(join(&friend, &invite).await, (StatusCode::OK, asked));
+
+    let (_, seen) = host.send(GET, &ride, Value::Null).await;
+    assert_eq!(seen["details"]["request_count"], 1);
+    let (_, waiting) = host.send(GET, &requests, Value::Null).await;
+    assert_eq!(waiting[0]["user_id"], friend.id().await);
+    assert_eq!(friend.send(GET, &requests, Value::Null).await, not_found());
+
+    // Nobody can approve themselves.
     assert_eq!(
-        ride["details"]["invite_code"],
-        Value::Null,
-        "only for the host"
+        decide(&friend, &ride, &friend, status("approved")).await.0,
+        StatusCode::CONFLICT
     );
-    assert_eq!(join(&friend, &invite).await, (StatusCode::OK, ride));
+    let (_, seen) = decide(&host, &ride, &friend, status("approved")).await;
+    assert_eq!(seen["rider_count"], 2);
+    assert_eq!(seen["details"]["request_count"], 0);
+
+    let (_, joined) = friend.send(GET, &ride, Value::Null).await;
+    assert_eq!(joined["my_role"], "rider");
+    assert_eq!(joined["details"]["start"]["name"], "12 Hill Road");
+    assert_eq!(joined["details"]["invite_code"], Value::Null);
+    assert_eq!(joined["details"]["request_count"], Value::Null);
 
     assert_eq!(join(&friend, "/invites/WRONGCODE2").await, not_found());
+}
+
+#[sqlx::test]
+async fn only_public_rides_can_be_joined_without_a_link(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    let rider = adult(&app, "rider").await;
+    let (private_ride, _) = create(&host, new_ride()).await;
+    let mut public = new_ride();
+    public["visibility"] = json!("public");
+    let (public_ride, _) = create(&host, public).await;
+
+    assert_eq!(join(&rider, &private_ride).await, not_found());
+    let (code, asked) = join(&rider, &public_ride).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(asked["my_status"], "requested");
+    assert_eq!(asked["details"], Value::Null);
 }
 
 #[sqlx::test]
@@ -194,42 +253,247 @@ async fn the_last_place_is_given_only_once(database: PgPool) {
     let host = adult(&app, "host").await;
     let first = adult(&app, "first").await;
     let second = adult(&app, "second").await;
+    let late = adult(&app, "late").await;
     let mut ride = new_ride();
     ride["max_riders"] = json!(2);
-    let (_, invite) = create(&host, ride).await;
+    let (ride, invite) = create(&host, ride).await;
+    join(&first, &invite).await;
+    join(&second, &invite).await;
 
-    let (a, b) = tokio::join!(join(&first, &invite), join(&second, &invite));
-    let mut statuses = [a.0, b.0];
-    statuses.sort();
-    assert_eq!(statuses, [StatusCode::OK, StatusCode::CONFLICT]);
+    let (a, b) = tokio::join!(
+        decide(&host, &ride, &first, status("approved")),
+        decide(&host, &ride, &second, status("approved"))
+    );
+    let mut codes = [a.0, b.0];
+    codes.sort();
+    assert_eq!(codes, [StatusCode::OK, StatusCode::CONFLICT]);
+    assert_eq!(
+        join(&late, &invite).await,
+        error(StatusCode::CONFLICT, "ride_full")
+    );
+}
+
+#[sqlx::test]
+async fn the_host_can_say_no_and_change_their_mind(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    let rider = adult(&app, "rider").await;
+    let (ride, invite) = create(&host, new_ride()).await;
+    let cannot_join = error(StatusCode::FORBIDDEN, "cannot_join");
+
+    assert_eq!(
+        decide(&host, &ride, &rider, status("approved")).await,
+        not_found(),
+        "they never asked"
+    );
+    join(&rider, &invite).await;
+    decide(&host, &ride, &rider, status("declined")).await;
+    assert_eq!(join(&rider, &invite).await, cannot_join);
+    assert_eq!(rider.send(GET, &ride, Value::Null).await, not_found());
+
+    for change in ["approved", "removed"] {
+        let (code, _) = decide(&host, &ride, &rider, status(change)).await;
+        assert_eq!(code, StatusCode::OK, "{change}");
+    }
+    assert_eq!(join(&rider, &invite).await, cannot_join);
+    assert_eq!(rider.send(GET, &ride, Value::Null).await, not_found());
+}
+
+#[sqlx::test]
+async fn a_ride_has_one_lead_and_one_sweep(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    let first = adult(&app, "first").await;
+    let second = adult(&app, "second").await;
+    let (ride, invite) = create(&host, new_ride()).await;
+    add(&host, &first, &invite).await;
+    add(&host, &second, &invite).await;
+
+    decide(&host, &ride, &first, json!({ "role": "lead" })).await;
+    let (_, seen) = decide(&host, &ride, &second, json!({ "role": "lead" })).await;
+    let roles: Vec<&str> = seen["details"]["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|member| member["role"].as_str().unwrap())
+        .collect();
+    assert_eq!(roles, ["host", "rider", "lead"]);
+
+    assert_eq!(
+        decide(&host, &ride, &first, json!({ "role": "host" })).await,
+        error(StatusCode::BAD_REQUEST, "invalid_request")
+    );
+    let waiting = adult(&app, "waiting").await;
+    join(&waiting, &invite).await;
+    assert_eq!(
+        decide(&host, &ride, &waiting, json!({ "role": "sweep" })).await,
+        not_found(),
+        "not approved yet"
+    );
 }
 
 #[sqlx::test]
 async fn leaving_and_coming_back(database: PgPool) {
-    let app = TestApp::new(database.clone());
+    let app = TestApp::new(database);
     let host = adult(&app, "host").await;
     let friend = adult(&app, "friend").await;
     let (ride, invite) = create(&host, new_ride()).await;
 
     assert_eq!(act(&friend, &ride, "leave").await, not_found());
-    join(&friend, &invite).await;
+    add(&host, &friend, &invite).await;
     assert_eq!(act(&friend, &ride, "leave").await.0, StatusCode::NO_CONTENT);
     assert_eq!(friend.send(GET, &ride, Value::Null).await, not_found());
-    assert_eq!(join(&friend, &invite).await.0, StatusCode::OK);
+    let (_, asked) = join(&friend, &invite).await;
+    assert_eq!(asked["my_status"], "requested", "approval is needed again");
 
     assert_eq!(
         act(&host, &ride, "leave").await,
         error(StatusCode::CONFLICT, "host_cannot_leave")
     );
+}
 
-    // Someone the host removed can't use the link again.
-    sqlx::query("UPDATE ride_members SET status = 'removed' WHERE role <> 'host'")
-        .execute(&database)
-        .await
-        .unwrap();
+/// Searches near Bandra, where `new_ride` starts.
+async fn search(rider: &Rider<'_>, more: Value) -> Value {
+    let mut body = json!({ "lat": 19.06, "lng": 72.83, "radius_km": 10 });
+    body.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    let (code, page) = rider.send(POST, "/rides/search", body).await;
+    assert_eq!(code, StatusCode::OK, "{page}");
+    page
+}
+
+fn titles(page: &Value) -> Vec<&str> {
+    let rides = page["rides"].as_array().unwrap();
+    rides
+        .iter()
+        .map(|ride| ride["title"].as_str().unwrap())
+        .collect()
+}
+
+#[sqlx::test]
+async fn search_finds_upcoming_public_rides_nearby(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    let rider = adult(&app, "rider").await;
+    let public = |title: &str, days: i64| {
+        let mut ride = new_ride();
+        ride["title"] = json!(title);
+        ride["visibility"] = json!("public");
+        ride["starts_at"] = json!(Utc::now() + TimeDelta::days(days));
+        ride
+    };
+    create(&host, new_ride()).await;
+    create(&host, public("Later", 5)).await;
+    create(&host, public("Sooner", 2)).await;
+    let mut far = public("Pune", 1);
+    far["start"] = json!({ "lat": 18.52, "lng": 73.85, "name": "FC Road" });
+    create(&host, far).await;
+    let (cancelled, _) = create(&host, public("Cancelled", 1)).await;
+    act(&host, &cancelled, "cancel").await;
+    let (started, _) = create(&host, public("Started", 1)).await;
+    act(&host, &started, "start").await;
+
+    let page = search(&rider, json!({})).await;
+    assert_eq!(titles(&page), ["Sooner", "Later"]);
+    assert_eq!(page["next"], Value::Null);
+    assert!(page["rides"][0]["distance_km"].as_i64().unwrap() <= 2);
+    for secret in ["Hill Road", "19.05", "invite_code", "details"] {
+        assert!(!page.to_string().contains(secret), "shows {secret}");
+    }
+
+    let wide = search(&rider, json!({ "radius_km": 200 })).await;
+    assert_eq!(titles(&wide), ["Pune", "Sooner", "Later"]);
+    let from = Utc::now() + TimeDelta::days(3);
     assert_eq!(
-        join(&friend, &invite).await,
-        error(StatusCode::FORBIDDEN, "cannot_join")
+        titles(&search(&rider, json!({ "from": from })).await),
+        ["Later"]
+    );
+    assert_eq!(
+        titles(&search(&rider, json!({ "to": from })).await),
+        ["Sooner"]
+    );
+
+    for bad in [
+        json!({ "lat": 91, "lng": 0, "radius_km": 10 }),
+        json!({ "lat": 0, "lng": 0, "radius_km": 201 }),
+    ] {
+        assert_eq!(
+            rider.send(POST, "/rides/search", bad).await,
+            error(StatusCode::BAD_REQUEST, "invalid_request")
+        );
+    }
+}
+
+#[sqlx::test]
+async fn the_distance_does_not_give_away_the_start(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    // Two streets in the same square of the grid look exactly the same from anywhere.
+    for (lat, lng) in [(19.0596, 72.8295), (19.0651, 72.8210)] {
+        let mut ride = new_ride();
+        ride["visibility"] = json!("public");
+        ride["start"] = json!({ "lat": lat, "lng": lng, "name": "Secret" });
+        create(&host, ride).await;
+    }
+    for (lat, lng) in [(19.0, 72.8), (19.1, 72.9), (19.05, 72.7), (19.2, 72.84)] {
+        for radius_km in 1..=20 {
+            let place = json!({ "lat": lat, "lng": lng, "radius_km": radius_km });
+            let page = search(&host, place).await;
+            let distances: Vec<_> = page["rides"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|ride| ride["distance_km"].as_i64())
+                .collect();
+            assert!(distances.is_empty() || distances.len() == 2);
+            assert_eq!(distances.first(), distances.last());
+        }
+    }
+}
+
+#[sqlx::test]
+async fn search_results_come_in_pages(database: PgPool) {
+    let app = TestApp::new(database);
+    let rider = adult(&app, "rider").await;
+    let same_time = Utc::now() + TimeDelta::days(1);
+    for host in ["a", "b", "c"] {
+        let host = adult(&app, host).await;
+        for number in 0..15 {
+            let mut ride = new_ride();
+            ride["title"] = json!(format!("{number}"));
+            ride["visibility"] = json!("public");
+            ride["starts_at"] = json!(same_time);
+            create(&host, ride).await;
+        }
+    }
+
+    let mut found = std::collections::HashSet::new();
+    let mut page = search(&rider, json!({})).await;
+    let mut sizes = vec![];
+    loop {
+        let rides = page["rides"].as_array().unwrap();
+        sizes.push(rides.len());
+        found.extend(rides.iter().map(|ride| ride["id"].to_string()));
+        if page["next"].is_null() {
+            break;
+        }
+        page = search(&rider, json!({ "after": page["next"] })).await;
+    }
+    assert_eq!(sizes, [20, 20, 5]);
+    assert_eq!(found.len(), 45, "every ride exactly once");
+}
+
+#[sqlx::test]
+async fn one_host_cannot_flood_the_search(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    for _ in 0..20 {
+        create(&host, new_ride()).await;
+    }
+    assert_eq!(
+        host.send(POST, "/rides", new_ride()).await,
+        error(StatusCode::CONFLICT, "too_many_rides")
     );
 }
 
@@ -240,7 +504,7 @@ async fn a_ride_starts_then_ends(database: PgPool) {
     let friend = adult(&app, "friend").await;
     let late = adult(&app, "late").await;
     let (ride, invite) = create(&host, new_ride()).await;
-    join(&friend, &invite).await;
+    add(&host, &friend, &invite).await;
 
     assert_eq!(act(&host, &ride, "end").await, wrong_state());
     let (status, live) = act(&host, &ride, "start").await;
@@ -271,7 +535,7 @@ async fn only_the_host_controls_a_ride(database: PgPool) {
     let host = adult(&app, "host").await;
     let friend = adult(&app, "friend").await;
     let (ride, invite) = create(&host, new_ride()).await;
-    join(&friend, &invite).await;
+    add(&host, &friend, &invite).await;
 
     for action in ["start", "end", "cancel"] {
         assert_eq!(act(&friend, &ride, action).await, not_found(), "{action}");
@@ -305,7 +569,7 @@ async fn editing_a_ride_changes_only_what_was_sent(database: PgPool) {
     assert_eq!(edited, expected);
 
     for id in ["a", "b"] {
-        join(&adult(&app, id).await, &invite).await;
+        add(&host, &adult(&app, id).await, &invite).await;
     }
     assert_eq!(
         host.send(PATCH, &ride, json!({ "max_riders": 2 })).await,
@@ -376,12 +640,12 @@ async fn deleting_an_account_closes_and_leaves_rides(database: PgPool) {
     let leaver = adult(&app, "leaver").await;
     let friend = adult(&app, "friend").await;
     let (scheduled, invite) = create(&leaver, new_ride()).await;
-    join(&friend, &invite).await;
+    add(&leaver, &friend, &invite).await;
     let (live, invite) = create(&leaver, new_ride()).await;
-    join(&friend, &invite).await;
+    add(&leaver, &friend, &invite).await;
     act(&leaver, &live, "start").await;
     let (friends_ride, invite) = create(&friend, new_ride()).await;
-    join(&leaver, &invite).await;
+    add(&friend, &leaver, &invite).await;
 
     let (status, _) = leaver.send(Method::DELETE, "/me", Value::Null).await;
     assert_eq!(status, StatusCode::NO_CONTENT);

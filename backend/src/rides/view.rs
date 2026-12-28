@@ -8,13 +8,13 @@ use uuid::Uuid;
 /// What anyone who may see the ride can know. It has no exact places.
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Summary {
-    id: Uuid,
+    pub id: Uuid,
     title: String,
     status: String,
     visibility: String,
     start_area: Option<String>,
     end_area: Option<String>,
-    starts_at: DateTime<Utc>,
+    pub starts_at: DateTime<Utc>,
     started_at: Option<DateTime<Utc>>,
     ended_at: Option<DateTime<Utc>>,
     max_riders: i32,
@@ -41,13 +41,15 @@ pub struct Ride {
 struct Details {
     start: Place,
     end: Place,
-    /// Only for the host, because the code lets people skip approval.
+    /// Only for the host, who decides who gets the link.
     invite_code: Option<String>,
+    /// Only for the host: how many people are waiting for an answer.
+    request_count: Option<i64>,
     members: Vec<Member>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
-struct Member {
+pub struct Member {
     user_id: Uuid,
     name: Option<String>,
     photo_url: Option<String>,
@@ -58,7 +60,7 @@ struct Member {
 
 /// The start of every summary query. `$1` is always the person looking.
 macro_rules! select_summary {
-    ($rest:literal) => {
+    ($more_columns:expr, $($rest:expr),+) => {
         concat!(
             "SELECT r.id, r.title, r.status, r.visibility, r.start_area, r.end_area,
                  r.starts_at, r.started_at, r.ended_at, r.max_riders,
@@ -66,39 +68,53 @@ macro_rules! select_summary {
                   WHERE m.ride_id = r.id AND m.status = 'approved') AS rider_count,
                  host.id AS host_id, host.name AS host_name, host.photo_url AS host_photo_url,
                  me.status AS my_status,
-                 CASE WHEN me.status = 'approved' THEN me.role END AS my_role
-             FROM rides r
+                 CASE WHEN me.status = 'approved' THEN me.role END AS my_role",
+            $more_columns,
+            " FROM rides r
              JOIN users host ON host.id = r.host_id
              LEFT JOIN ride_members me ON me.ride_id = r.id AND me.user_id = $1 ",
-            $rest
+            $($rest),+
         )
     };
 }
+pub(super) use select_summary;
 
-/// Shows a ride to one person. This is the one place that decides who sees what.
+/// True unless the host blocked the person looking (`$1`), or the other way round.
+/// The database makes the list once per query, not once per ride.
+macro_rules! not_blocked_by_host {
+    () => {
+        "r.host_id <> ALL (ARRAY(
+             SELECT blocked_id FROM blocks WHERE blocker_id = $1
+             UNION ALL
+             SELECT blocker_id FROM blocks WHERE blocked_id = $1))"
+    };
+}
+pub(super) use not_blocked_by_host;
+
+/// Shows a ride to one person. This is the one place that decides who sees what:
+/// - riders in the ride see everything
+/// - people who asked to join, and anyone for a public ride, see the summary
+/// - for everyone else the ride is "not found", so they can't even tell that it exists
 pub async fn load(database: &PgPool, ride_id: Uuid, viewer: Uuid) -> Result<Ride, ApiError> {
-    let summary: Summary = sqlx::query_as(select_summary!("WHERE r.id = $2"))
-        .bind(viewer)
-        .bind(ride_id)
-        .fetch_optional(database)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let summary: Summary = sqlx::query_as(select_summary!(
+        "",
+        "WHERE r.id = $2 AND (me.status IN ('approved', 'requested')
+             OR (r.visibility = 'public' AND ",
+        not_blocked_by_host!(),
+        "))"
+    ))
+    .bind(viewer)
+    .bind(ride_id)
+    .fetch_optional(database)
+    .await?
+    .ok_or(ApiError::NotFound)?;
 
-    match summary.my_status.as_deref() {
-        Some("approved") => {
-            let details = load_details(database, &summary, viewer).await?;
-            Ok(Ride {
-                summary,
-                details: Some(details),
-            })
-        }
-        status if status == Some("requested") || summary.visibility == "public" => Ok(Ride {
-            summary,
-            details: None,
-        }),
-        // Don't even reveal that a private ride exists.
-        _ => Err(ApiError::NotFound),
-    }
+    let details = if summary.my_status.as_deref() == Some("approved") {
+        Some(load_details(database, &summary, viewer).await?)
+    } else {
+        None
+    };
+    Ok(Ride { summary, details })
 }
 
 pub async fn load_by_invite(
@@ -106,16 +122,21 @@ pub async fn load_by_invite(
     invite_code: &str,
     viewer: Uuid,
 ) -> Result<Summary, ApiError> {
-    sqlx::query_as(select_summary!("WHERE r.invite_code = $2"))
-        .bind(viewer)
-        .bind(invite_code)
-        .fetch_optional(database)
-        .await?
-        .ok_or(ApiError::NotFound)
+    sqlx::query_as(select_summary!(
+        "",
+        "WHERE r.invite_code = $2 AND ",
+        not_blocked_by_host!()
+    ))
+    .bind(viewer)
+    .bind(invite_code)
+    .fetch_optional(database)
+    .await?
+    .ok_or(ApiError::NotFound)
 }
 
 pub async fn list_mine(database: &PgPool, viewer: Uuid) -> sqlx::Result<Vec<Summary>> {
     sqlx::query_as(select_summary!(
+        "",
         "WHERE me.status IN ('approved', 'requested') ORDER BY r.starts_at DESC, r.id LIMIT 100"
     ))
     .bind(viewer)
@@ -137,12 +158,15 @@ async fn load_details(
         end_lng: f64,
         end_name: String,
         invite_code: String,
+        request_count: i64,
     }
     let row: Row = sqlx::query_as(
         "SELECT ST_Y(start_point::geometry) AS start_lat, ST_X(start_point::geometry) AS start_lng,
              start_name,
              ST_Y(end_point::geometry) AS end_lat, ST_X(end_point::geometry) AS end_lng,
-             end_name, invite_code
+             end_name, invite_code,
+             (SELECT count(*) FROM ride_members m
+              WHERE m.ride_id = rides.id AND m.status = 'requested') AS request_count
          FROM rides WHERE id = $1",
     )
     .bind(summary.id)
@@ -162,6 +186,7 @@ async fn load_details(
     .fetch_all(database)
     .await?;
 
+    let is_host = summary.host_id == viewer;
     Ok(Details {
         start: Place {
             lat: row.start_lat,
@@ -175,7 +200,38 @@ async fn load_details(
             name: row.end_name,
             area: summary.end_area.clone(),
         },
-        invite_code: (summary.host_id == viewer).then_some(row.invite_code),
+        invite_code: is_host.then_some(row.invite_code),
+        request_count: is_host.then_some(row.request_count),
         members,
     })
+}
+
+/// The first 100 people waiting, for the host only.
+pub async fn list_requests(
+    database: &PgPool,
+    ride_id: Uuid,
+    host_id: Uuid,
+) -> Result<Vec<Member>, ApiError> {
+    let is_host: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT FROM rides WHERE id = $1 AND host_id = $2)")
+            .bind(ride_id)
+            .bind(host_id)
+            .fetch_one(database)
+            .await?;
+    if !is_host {
+        return Err(ApiError::NotFound);
+    }
+    let requests = sqlx::query_as(
+        "SELECT m.user_id, u.name, u.photo_url, m.role,
+             b.make AS bike_make, b.model AS bike_model
+         FROM ride_members m
+         JOIN users u ON u.id = m.user_id
+         LEFT JOIN bikes b ON b.id = m.bike_id
+         WHERE m.ride_id = $1 AND m.status = 'requested'
+         ORDER BY m.created_at, m.user_id LIMIT 100",
+    )
+    .bind(ride_id)
+    .fetch_all(database)
+    .await?;
+    Ok(requests)
 }

@@ -123,6 +123,10 @@ impl<'a> Rider<'a> {
         self.app.send_as(&self.token, method, path, body).await
     }
 
+    pub async fn id(&self) -> String {
+        self.profile().await["id"].as_str().unwrap().to_owned()
+    }
+
     pub async fn profile(&self) -> Value {
         let (status, body) = self.send(Method::GET, "/me", Value::Null).await;
         assert_eq!(status, StatusCode::OK);

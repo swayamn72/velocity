@@ -1,12 +1,14 @@
 //! Rides. This file creates, shows and edits them. The rest live in:
 //! - `view`: what a ride looks like to each person, and who may see the exact details
-//! - `members`: joining through an invite link, and leaving
+//! - `members`: asking to join, the host's decisions, roles and leaving
+//! - `search`: finding public rides nearby
 //! - `status`: starting, ending and cancelling
 
 pub mod members;
+pub mod search;
 pub mod status;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 mod view;
 
 use crate::app::AppState;
@@ -21,6 +23,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use uuid::Uuid;
 use view::{Ride, Summary};
+
+/// Stops one person from filling the search with rides.
+const MAX_OPEN_RIDES: i64 = 20;
 
 /// A spot on the map. `area` is a rough description, such as "Bandra", that is
 /// safe to show to people who haven't joined.
@@ -77,6 +82,15 @@ pub async fn create(
     let mut transaction = state.database.begin().await?;
     profile::require_adult(&mut transaction, user.user_id).await?;
     check_bike(&mut transaction, user.user_id, ride.bike_id).await?;
+    let open_rides: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM rides WHERE host_id = $1 AND status IN ('scheduled', 'live')",
+    )
+    .bind(user.user_id)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if open_rides >= MAX_OPEN_RIDES {
+        return Err(ApiError::TooManyRides);
+    }
 
     let ride_id: Uuid = sqlx::query_scalar(
         "INSERT INTO rides (host_id, title, start_point, start_name, start_area,
@@ -151,7 +165,7 @@ pub async fn edit(
     changes.max_riders.map(check_max_riders).transpose()?;
 
     let mut transaction = state.database.begin().await?;
-    let status = status::lock_as_host(&mut transaction, ride_id, user.user_id).await?;
+    let (status, _) = status::lock_as_host(&mut transaction, ride_id, user.user_id).await?;
     if status != "scheduled" {
         return Err(ApiError::WrongRideState);
     }

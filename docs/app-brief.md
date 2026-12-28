@@ -27,7 +27,7 @@ They may be friends riding together, or solo riders looking for a group. Trust m
 
 1. Log in with Google. Check the name, then add a bike and emergency contacts. Riders must confirm they are 18 or older.
 2. Create a ride, or find one nearby.
-3. Join. Public rides need the host's approval. Invite links skip it.
+3. Join. The host approves everyone, including people who come through an invite link.
 4. The host starts the ride. Everyone sees the group on a live map.
 5. On the road, riders send one-tap signals and get alerts if someone falls behind.
 6. The host ends the ride and location sharing stops.

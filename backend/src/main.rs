@@ -5,6 +5,7 @@ mod database;
 mod error;
 mod profile;
 mod rides;
+mod safety;
 #[cfg(test)]
 mod test_support;
 mod text;

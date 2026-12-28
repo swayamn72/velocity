@@ -1,10 +1,11 @@
 use crate::auth::{self, google::Google};
 use crate::profile::{self, bikes, contacts};
-use crate::rides::{self, members, status};
+use crate::rides::{self, members, search, status};
+use crate::safety;
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::routing::{delete, get, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use sqlx::PgPool;
 use std::sync::Arc;
 
@@ -38,12 +39,19 @@ pub fn router(state: AppState) -> Router {
         .route("/me/rides", get(rides::mine))
         .route("/rides", post(rides::create))
         .route("/rides/{id}", get(rides::show).patch(rides::edit))
+        .route("/rides/search", post(search::search))
+        .route("/rides/{id}/join", post(members::join))
+        .route("/rides/{id}/requests", get(members::requests))
+        .route("/rides/{id}/members/{user_id}", patch(members::change))
         .route("/rides/{id}/leave", post(members::leave))
         .route("/rides/{id}/start", post(status::start))
         .route("/rides/{id}/end", post(status::end))
         .route("/rides/{id}/cancel", post(status::cancel))
         .route("/invites/{code}", get(members::show_invite))
         .route("/invites/{code}/join", post(members::join_by_invite))
+        .route("/blocks", get(safety::list_blocks).post(safety::block))
+        .route("/blocks/{user_id}", delete(safety::unblock))
+        .route("/reports", post(safety::report))
         .with_state(state)
 }
 

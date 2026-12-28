@@ -11,7 +11,7 @@ Plan rides, ride together and find your riding community.
 
 ## Status
 
-The database design is done and Google login, profiles and invite-only rides work. Finding public rides and the live map are next. The apps are not built yet.
+The database design is done and Google login, profiles, rides, search, blocking and reporting work. The live map is next. The apps are not built yet.
 
 ## Run the backend
 
