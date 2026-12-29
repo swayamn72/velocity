@@ -1,9 +1,11 @@
 # Builds and tests the iPhone app on GitHub's Macs, and saves pictures of its screens.
+# A normal push doesn't start it. When a batch of features is ready, push a tag:
+#   git tag iphone-1 && git push origin iphone-1
 name: iPhone app
 
 on:
   push:
-    paths: ["ios/**", ".github/workflows/ios.yml"]
+    tags: ["iphone-*"]
   workflow_dispatch:
 
 permissions:

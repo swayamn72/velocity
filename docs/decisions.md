@@ -8,7 +8,7 @@
 6. **Emergency contacts are private.** The host sees them only when that rider sends "help". Three contacts at most.
 7. **Rides are found by distance** from the start point, not by city. The search uses a rough start point, moved to a grid of about 2 km, so nobody can work out the exact one.
 8. **Google login, plus Apple login on iPhone.** There are no phone numbers or SMS codes. Apple usually requires its own login next to Google's. It stays off until there is a paid Apple Developer account.
-9. **The iPhone app is built on GitHub's Macs,** because we have no Mac. Every push builds it, runs the tests and takes pictures of the screens. The repository is public, so this is free.
+9. **The iPhone app is built on GitHub's Macs,** because we have no Mac. A build starts only when we push a tag such as `iphone-1`, after a batch of features. It runs the tests and takes pictures of the screens. The repository is public, so this is free.
 10. **Apple Maps on iPhone.** It is built in and free, and needs no account.
 11. **Invites are codes and QR codes, not web links,** for now. Links that open the app need a website and a paid Apple Developer account.
 12. **Locations are sent every 3 seconds when moving and every 30 when stopped.** It saves battery and data. Speed is never sent.
