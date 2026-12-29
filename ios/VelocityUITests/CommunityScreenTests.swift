@@ -12,7 +12,7 @@ final class CommunityScreenTests: XCTestCase {
             club.tap()
             XCTAssert(app.buttons["Approve"].waitForExistence(timeout: 10))
             capture("15-club-\(mode)")
-            app.swipeUp()
+            scroll(to: ride("Kabir", in: app), in: app)
             ride("Kabir", in: app).tap()
             XCTAssert(app.buttons["Follow"].waitForExistence(timeout: 10))
             capture("16-rider-\(mode)")

@@ -11,9 +11,11 @@ final class RideScreenTests: XCTestCase {
 
             app.tabBars.buttons["Rides"].tap()
             ride("Sunday coffee run", in: app).tap()
-            XCTAssert(app.staticTexts["Requests to join"].waitForExistence(timeout: 10))
+            XCTAssert(app.staticTexts["Destination"].waitForExistence(timeout: 10))
             capture("7-ride-\(mode)")
-            app.staticTexts["Requests to join"].tap()
+            let requests = app.staticTexts["Requests to join"]
+            scroll(to: requests, in: app)
+            requests.tap()
             let approve = app.buttons["Approve"].firstMatch
             XCTAssert(approve.waitForExistence(timeout: 10))
             capture("8-requests-\(mode)")
@@ -46,9 +48,7 @@ final class RideScreenTests: XCTestCase {
             start.tap()
             let use = app.buttons["Use this place"]
             XCTAssert(use.waitForExistence(timeout: 10))
-            wait(
-                for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: use)],
-                timeout: 30)
+            waitUntilEnabled(use)
             capture("10-place-\(mode)")
             // The tip of the pin must touch the spot that is saved.
             let pin = app.descendants(matching: .any)["pin"].frame
@@ -63,9 +63,7 @@ final class RideScreenTests: XCTestCase {
             let chosen = start.label
             start.tap()
             XCTAssert(use.waitForExistence(timeout: 10))
-            wait(
-                for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: use)],
-                timeout: 30)
+            waitUntilEnabled(use)
             use.tap()
             XCTAssert(start.waitForExistence(timeout: 10))
             XCTAssertEqual(start.label, chosen)

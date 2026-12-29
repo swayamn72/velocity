@@ -45,7 +45,10 @@ struct PlacePicker: View {
                     // When zoomed far out, the pin isn't on a real choice.
                     let isClose = context.region.span.latitudeDelta < 0.5
                     let middle = context.region.center
-                    center = isClose ? Point(lat: middle.latitude, lng: middle.longitude) : nil
+                    let new = isClose ? Point(lat: middle.latitude, lng: middle.longitude) : nil
+                    // The map reports tiny changes when it settles. They are the same spot.
+                    if let new, let center, new.meters(to: center) < 1 { return }
+                    center = new
                 }
                 chosen
             }
@@ -122,15 +125,20 @@ struct PlacePicker: View {
     }
 
     private func open() async {
-        if let near {
-            target = near
-            move(to: near.point)
-        } else if let here = await finder.current(), center == nil {
-            move(to: here)
+        let start = if let near { near.point } else { await finder.current() }
+        // A map that is still opening can ignore a move, so wait until it reports its region.
+        for _ in 0..<30 where region == nil {
+            try? await Task.sleep(for: .milliseconds(100))
         }
+        // The rider may already have chosen something while we waited.
+        guard let start, center == nil, target == nil else { return }
+        target = near
+        move(to: start)
     }
 
     private func move(to point: Point) {
+        // Chosen right away, without waiting for the map to get there.
+        center = point
         camera = .region(
             MKCoordinateRegion(
                 center: point.coordinate, latitudinalMeters: 1500, longitudinalMeters: 1500))
