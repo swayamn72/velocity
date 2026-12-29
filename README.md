@@ -13,7 +13,7 @@ Plan rides, ride together and find your riding community.
 
 - **Backend:** Google and Apple login, profiles, rides, search, blocking, reporting, the live map, signals, clubs, following and notifications work. Sending notifications needs a key from a paid Apple Developer account.
 - **iPhone app:** everything the backend can do, plus ride recaps, bike reminders and nearby fuel and repair. It has only run with made-up data in a simulator. Google login is set up but nobody has logged in for real yet, and the live map needs testing on a real iPhone.
-- **Android app:** not started.
+- **Android app:** login, the rides home, a ride page and the profile. The rest of the iPhone app follows. Google login needs its own Android ID in Google Cloud first.
 
 ## Run the backend
 
@@ -42,6 +42,17 @@ cd ios
 xcodegen
 open Velocity.xcodeproj
 ```
+
+## Build the Android app
+
+Open the `android/` folder in Android Studio, or use Git Bash in that folder. It needs Java 21.
+
+```
+./gradlew :app:testDebugUnitTest   # runs the tests and draws the screens into app/build/screens
+./gradlew :app:assembleDebug       # makes app/build/outputs/apk/debug/app-debug.apk
+```
+
+The folders have the same names as in the iPhone app, so the same feature is easy to find in both. In the emulator the app talks to the server on the PC. On a real phone, hold the "Velocity" title and enter the address from `backend/online-test.sh`.
 
 ## Testing on a real iPhone
 
