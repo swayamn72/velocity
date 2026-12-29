@@ -147,12 +147,13 @@ struct RideFormView: View {
 struct BikePicker: View {
     @Environment(Session.self) private var session
     @Binding var selection: UUID?
+    var emptyLabel = "Not decided"
 
     var body: some View {
         let bikes = session.profile?.bikes ?? []
         if !bikes.isEmpty {
             Picker("Your bike", selection: $selection) {
-                Text("Not decided").tag(UUID?.none)
+                Text(emptyLabel).tag(UUID?.none)
                 ForEach(bikes) { bike in
                     Text("\(bike.make) \(bike.model)").tag(Optional(bike.id))
                 }

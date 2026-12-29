@@ -44,7 +44,7 @@ struct FindView: View {
                         Text("Not set").tag(Experience?.none)
                         ForEach(Experience.allCases) { Text($0.ownLabel).tag(Optional($0)) }
                     }
-                    BikePicker(selection: $area.match.bikeId)
+                    BikePicker(selection: $area.match.bikeId, emptyLabel: "Any")
                 }
                 results
             }

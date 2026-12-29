@@ -213,7 +213,7 @@ struct LiveMapView: View {
     private var controls: some View {
         VStack(spacing: 12) {
             HStack {
-                Button("Everyone", systemImage: "person.3") { camera = .automatic }
+                Button("Group", systemImage: "person.3") { camera = .automatic }
                 Button("Nearby", systemImage: "wrench.and.screwdriver") {
                     isLookingNearby = true
                 }
