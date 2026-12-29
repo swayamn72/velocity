@@ -15,7 +15,8 @@ struct RouteTests {
         #expect(abs(half - track.meters / 2) < 20)
         #expect(abs(track.secondsLeft(from: half) - 500) < 2)
         #expect(track.secondsLeft(from: track.meters + 50) == 0)
-        #expect(track.progress(of: Point(lat: 19.05, lng: 72.83)) == nil, "3 km off the road")
+        #expect(track.progress(of: Point(lat: 19.05, lng: 72.84)) == nil, "4 km off the road")
+        #expect(track.progress(of: Point(lat: 19.05, lng: 72.82)) != nil, "a parallel road")
         #expect(RouteTrack(line: [north[0]], seconds: 10) == nil)
         #expect(RouteTrack(line: [north[0], north[0]], seconds: 10) == nil)
     }

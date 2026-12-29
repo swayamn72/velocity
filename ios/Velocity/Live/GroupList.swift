@@ -28,10 +28,8 @@ struct RouteStrip: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Riders")
         .accessibilityHint("Shows how far away everyone is")
-        .accessibilityAddTraits(.isButton)
     }
 
     private var myId: UUID? { session.profile?.id }

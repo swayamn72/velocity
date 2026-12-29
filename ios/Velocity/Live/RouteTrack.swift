@@ -2,8 +2,9 @@ import CoreLocation
 
 /// The planned road as one long line, to see how far along it each rider is.
 struct RouteTrack {
-    /// Further from the road than this, a rider is not on the route.
-    static let maxMeters = 1000.0
+    /// Further from the road than this, a rider is not on the route. Riders on a parallel
+    /// highway, or on their way to a fuel station, still count.
+    static let maxMeters = 3000.0
 
     let meters: Double
     /// Without breaks.
