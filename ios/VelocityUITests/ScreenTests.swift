@@ -87,7 +87,10 @@ final class ScreenTests: XCTestCase {
             XCTAssert(app.tabBars.buttons["Profile"].waitForExistence(timeout: 20))
             app.tabBars.buttons["Profile"].tap()
             open("Level and XP", title: "Level", in: app)
-            XCTAssert(app.staticTexts["1 XP"].waitForExistence(timeout: 10))
+            // The card at the top is read out as one thing.
+            let card = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS 'Road regular'")).firstMatch
+            XCTAssert(card.waitForExistence(timeout: 10))
             capture("33-level-\(mode)")
             app.navigationBars.buttons.firstMatch.tap()
             open("Badges", title: "Badges", in: app)

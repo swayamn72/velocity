@@ -56,8 +56,11 @@ final class RideScreenTests: XCTestCase {
             XCTAssertFalse(send.isEnabled)
             app.switches["I have a valid licence"].switches.firstMatch.tap()
             let phone = app.textFields["Phone with country code"]
-            phone.tap()
-            phone.typeText("9876543210")
+            // The app remembers it from the first time.
+            if !((phone.value as? String) ?? "").contains("9876543210") {
+                phone.tap()
+                phone.typeText("9876543210")
+            }
             // A text field with several lines is a text view for the test.
             let answer = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "placeholderValue == 'Your answer'")).firstMatch

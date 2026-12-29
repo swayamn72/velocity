@@ -56,7 +56,7 @@ struct JoinAnswers: Codable, Equatable {
     }
 
     func isComplete(for form: JoinForm) -> Bool {
-        (!form.phone || (phone?.count(where: \.isNumber) ?? 0) >= 8)
+        (!form.phone || (8...15).contains(phone?.count(where: \.isNumber) ?? 0))
             && (!form.licence || hasLicence)
             && questions.allSatisfy { !$0.answer.isBlank && $0.answer.count <= 300 }
     }

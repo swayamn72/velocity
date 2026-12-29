@@ -143,6 +143,9 @@ struct RideTests {
         #expect(!answers.isComplete(for: form))
         answers.questions[0].answer = "Panvel"
         #expect(answers.isComplete(for: form))
+        var twice = answers
+        twice.phone = "+91 98765432109876543210"
+        #expect(!twice.isComplete(for: form))
         _ = try await backend.api.askToJoin(
             id, code: nil, bikeId: nil, answers: answers.forBackend)
         let answered = try #require(try backend.sent()["answers"] as? NSDictionary)
