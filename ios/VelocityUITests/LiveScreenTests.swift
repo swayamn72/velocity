@@ -21,6 +21,9 @@ final class LiveScreenTests: XCTestCase {
             app.buttons["Help"].tap()
             XCTAssert(app.buttons["Send help"].waitForExistence(timeout: 10))
             capture("12-help-\(mode)")
+            app.buttons["Send help"].tap()
+            XCTAssert(app.staticTexts["Help sent to the group"].waitForExistence(timeout: 10))
+            capture("25-help-sent-\(mode)")
         }
     }
 }

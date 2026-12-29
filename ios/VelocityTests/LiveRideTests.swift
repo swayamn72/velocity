@@ -46,11 +46,11 @@ private final class Backend {
     var sockets: [FakeSocket] = []
     var requests: [URLRequest] = []
 
-    func liveRide() -> LiveRide {
+    func liveRide(confirmFor: Duration = .seconds(60)) -> LiveRide {
         let api = APIClient(
             baseURL: URL(string: "https://test.invalid")!, tokens: MemoryTokenStore("saved")
         ) { try self.reply($0) }
-        return LiveRide(rideId: ride, myId: me, api: api, retryDelay: .milliseconds(10)) {
+        return LiveRide(rideId: ride, myId: me, api: api, retryDelay: .milliseconds(10), confirmFor: confirmFor) {
             self.requests.append($0)
             let socket = FakeSocket()
             self.sockets.append(socket)
@@ -176,10 +176,26 @@ struct LiveRideTests {
         backend.isOffline = true
         live.send(.help)
         await eventually { backend.signalIds.count >= 2 }
-        #expect(live.outgoing.map(\.kind) == [.help])
+        #expect(live.outgoing.map(\.state) == [.sending])
         backend.isOffline = false
-        await eventually { live.outgoing.isEmpty }
+        await eventually { live.outgoing.map(\.state) == [.sent] }
         #expect(Set(backend.signalIds).count == 1)
+    }
+
+    @Test func theRiderSeesThatASignalWasSent() async {
+        let slow = backend.liveRide()
+        slow.send(.fuel)
+        await eventually { slow.outgoing.map(\.state) == [.sent] }
+        slow.send(.fuel)
+        await eventually { backend.signalIds.count == 2 && slow.outgoing.count == 1 }
+        slow.cancel(slow.outgoing[0])
+        #expect(slow.outgoing.isEmpty)
+
+        let quick = backend.liveRide(confirmFor: .milliseconds(20))
+        quick.send(.help)
+        quick.send(.stop)
+        await eventually { quick.outgoing.map(\.kind) == [.help] }
+        #expect(quick.outgoing.map(\.state) == [.sent], "help stays until the rider taps OK")
     }
 
     @Test func helpIsShownFirstAndOnlyOnce() async {

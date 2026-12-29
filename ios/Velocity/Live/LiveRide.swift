@@ -14,11 +14,13 @@ final class LiveRide: Identifiable {
         case ended, removed, openedElsewhere, stopped
     }
 
-    /// A signal that has not reached the backend yet.
+    /// A signal from this phone. It stays for a while after it was sent, so the rider sees it.
     struct Outgoing: Identifiable, Equatable {
         let id: UUID
         let kind: SignalKind
-        var hasFailed = false
+        var state = State.sending
+
+        enum State { case sending, sent, failed }
     }
 
     let rideId: UUID
@@ -41,6 +43,7 @@ final class LiveRide: Identifiable {
     private let myId: UUID
     private let openSocket: (URLRequest) -> LiveSocket
     private let retryDelay: Duration
+    private let confirmFor: Duration
     private let sharer = LocationSharer()
     private var socket: LiveSocket?
     private var rule = SharingRule()
@@ -55,12 +58,14 @@ final class LiveRide: Identifiable {
 
     init(
         rideId: UUID, myId: UUID, api: APIClient, retryDelay: Duration = .seconds(1),
+        confirmFor: Duration = .seconds(60),
         openSocket: @escaping (URLRequest) -> LiveSocket
     ) {
         self.rideId = rideId
         self.myId = myId
         self.api = api
         self.retryDelay = retryDelay
+        self.confirmFor = confirmFor
         self.openSocket = openSocket
         distance = DistanceLog.load(rideId)
     }
@@ -291,12 +296,17 @@ final class LiveRide: Identifiable {
                 let point = kind == .help ? fix?.point : nil
                 do {
                     try await api.sendSignal(id, kind, at: point, in: rideId)
-                    outgoing.removeAll { $0.id == id }
+                    // Tapped twice? One confirmation is enough.
+                    outgoing.removeAll { $0.kind == kind && $0.state == .sent }
+                    mark(id, as: .sent)
                     isDone = true
-                } catch APIError.refused(let reason) where !["internal", "too_many_requests"].contains(reason) {
-                    if let index = outgoing.firstIndex(where: { $0.id == id }) {
-                        outgoing[index].hasFailed = true
+                    // Help stays until the rider taps OK.
+                    if kind != .help {
+                        try? await Task.sleep(for: confirmFor)
+                        outgoing.removeAll { $0.id == id }
                     }
+                } catch APIError.refused(let reason) where !["internal", "too_many_requests"].contains(reason) {
+                    mark(id, as: .failed)
                     isDone = true
                 } catch {
                     try? await Task.sleep(for: retryDelay * 3)
@@ -304,6 +314,11 @@ final class LiveRide: Identifiable {
             }
             sending[id] = nil
         }
+    }
+
+    private func mark(_ id: UUID, as state: Outgoing.State) {
+        guard let index = outgoing.firstIndex(where: { $0.id == id }) else { return }
+        outgoing[index].state = state
     }
 
     // MARK: - After a possible crash
@@ -333,6 +348,7 @@ final class LiveRide: Identifiable {
         send(.help)
     }
 
+    /// Stops sending it, or takes away the message about it.
     func cancel(_ signal: Outgoing) {
         sending[signal.id]?.cancel()
         sending[signal.id] = nil

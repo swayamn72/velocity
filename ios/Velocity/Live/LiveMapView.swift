@@ -42,6 +42,9 @@ struct LiveMapView: View {
         }
         .crashCheck(live)
         .sensoryFeedback(.warning, trigger: live.signals.first?.id)
+        .sensoryFeedback(.success, trigger: live.outgoing.last { $0.state == .sent }?.id) {
+            $1 != nil
+        }
         .confirmationDialog(
             "Ask the group for help?", isPresented: $isAskingHelp, titleVisibility: .visible
         ) {
@@ -132,11 +135,9 @@ struct LiveMapView: View {
             }
             ForEach(live.outgoing) { signal in
                 HStack {
-                    Text(
-                        signal.hasFailed
-                            ? "\(signal.kind.label) wasn't sent" : "Sending \(signal.kind.label)…")
+                    Label(signal.message, systemImage: signal.symbol)
                     Spacer()
-                    Button(signal.hasFailed ? "OK" : "Cancel") { live.cancel(signal) }
+                    Button(signal.state == .sending ? "Cancel" : "OK") { live.cancel(signal) }
                 }
                 .noticeStyle()
             }
@@ -257,6 +258,24 @@ struct LiveMapView: View {
         return ContentUnavailableView(
             title, systemImage: "location.slash",
             description: Text("Your location is no longer shared."))
+    }
+}
+
+private extension LiveRide.Outgoing {
+    var message: String {
+        switch state {
+        case .sending: "Sending \(kind.label)…"
+        case .sent: "\(kind.label) sent to the group"
+        case .failed: "\(kind.label) wasn't sent"
+        }
+    }
+
+    var symbol: String {
+        switch state {
+        case .sending: "arrow.up.circle"
+        case .sent: "checkmark.circle.fill"
+        case .failed: "exclamationmark.circle"
+        }
     }
 }
 
