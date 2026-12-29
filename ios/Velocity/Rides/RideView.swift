@@ -275,6 +275,8 @@ private struct RidePlaces: View {
                     "Destination", systemImage: "flag.checkered",
                     coordinate: details.end.point.coordinate)
             }
+            // A map in a list can miss a line that is added later, so it is made again.
+            .id(route == nil)
             .frame(height: 180)
             .listRowInsets(EdgeInsets())
             if let route {

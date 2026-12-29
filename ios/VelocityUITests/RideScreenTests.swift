@@ -12,6 +12,9 @@ final class RideScreenTests: XCTestCase {
             app.tabBars.buttons["Rides"].tap()
             ride("Sunday coffee run", in: app).tap()
             XCTAssert(app.staticTexts["Destination"].waitForExistence(timeout: 10))
+            // The route comes from Apple. Without it the picture has no line, but nothing fails.
+            _ = app.staticTexts["By road"].waitForExistence(timeout: 10)
+            Thread.sleep(forTimeInterval: 2)
             capture("7-ride-\(mode)")
             let requests = app.staticTexts["Requests to join"]
             scroll(to: requests, in: app)
