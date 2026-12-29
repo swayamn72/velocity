@@ -18,7 +18,7 @@ struct MemberList: View {
         Section {
             ForEach(members) { member in
                 HStack(spacing: 14) {
-                    Helmet(rider: member.userId)
+                    RiderPicture(rider: member.userId, photo: member.photoId)
                     VStack(alignment: .leading) {
                         Text(member.displayName).font(.headline)
                         if let bike = member.bike {

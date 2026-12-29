@@ -2,6 +2,7 @@
 //! background, so a rider never waits for it, and a problem with it never fails a request.
 
 pub mod apple;
+pub mod settings;
 #[cfg(test)]
 mod tests;
 
@@ -13,21 +14,61 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use serde::Deserialize;
 use sqlx::PgPool;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct Notification {
-    pub ride_id: Uuid,
+    pub opens: Opens,
+    pub kind: Kind,
     pub title: String,
     pub body: String,
     /// The phone shows only one notification for each of these. The live map uses a signal's
     /// ID for its own alert, so the rider doesn't see the same signal twice.
     pub id: Uuid,
-    /// Help should also be noticed in a focus mode.
-    pub urgent: bool,
 }
+
+/// What the app shows when the rider taps the notification.
+#[derive(Clone, Copy)]
+pub enum Opens {
+    Ride(Uuid),
+    Post(Uuid),
+    Rider(Uuid),
+}
+
+/// Riders can turn off some kinds.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    /// Also noticed in a focus mode.
+    Help,
+    /// The ride starts or is cancelled.
+    RideNews,
+    /// Fuel and stop.
+    Signals,
+    /// Requests, answers and invitations for rides.
+    Requests,
+    Followers,
+    /// Likes and comments.
+    Posts,
+}
+
+impl Kind {
+    /// The name in the database. Kinds without one always arrive.
+    fn name(self) -> Option<&'static str> {
+        match self {
+            Self::Help | Self::RideNews => None,
+            Self::Signals => Some("signals"),
+            Self::Requests => Some("requests"),
+            Self::Followers => Some("followers"),
+            Self::Posts => Some("posts"),
+        }
+    }
+}
+
+const HOUR: Duration = Duration::from_secs(3600);
 
 /// Who should get it.
 #[derive(Clone, Copy)]
@@ -35,6 +76,7 @@ pub enum To {
     Rider(Uuid),
     /// Everyone in the ride except this rider.
     Group {
+        ride_id: Uuid,
         except: Uuid,
     },
 }
@@ -43,13 +85,33 @@ pub enum To {
 #[derive(Clone, Default)]
 pub struct Push {
     apple: Option<Arc<Apple>>,
+    /// The rider and the ID of what was sent in the last hour by `send_once_an_hour`.
+    recent: Arc<Mutex<HashMap<(Uuid, Uuid), Instant>>>,
 }
 
 impl Push {
     pub fn new(apple: Option<Apple>) -> Self {
         Self {
             apple: apple.map(Arc::new),
+            recent: Arc::default(),
         }
+    }
+
+    /// For small things that can happen many times, such as likes. The same rider hears about
+    /// the same ID only once an hour.
+    pub fn send_once_an_hour(&self, database: &PgPool, rider: Uuid, notification: Notification) {
+        if self.apple.is_none() {
+            return;
+        }
+        {
+            let mut recent = self.recent.lock().unwrap();
+            recent.retain(|_, sent| sent.elapsed() < HOUR);
+            if recent.contains_key(&(rider, notification.id)) {
+                return;
+            }
+            recent.insert((rider, notification.id), Instant::now());
+        }
+        self.send(database, To::Rider(rider), notification);
     }
 
     /// Call it after the change is committed.
@@ -72,25 +134,30 @@ async fn send_all(
     to: To,
     notification: Notification,
 ) -> sqlx::Result<()> {
+    let kind = notification.kind.name();
     let tokens: Vec<String> =
         match to {
             To::Rider(user_id) => {
                 sqlx::query_scalar(
-                    "SELECT push_token FROM sessions
-                 WHERE user_id = $1 AND platform = 'ios' AND push_token IS NOT NULL
-                   AND expires_at > now()",
+                    "SELECT s.push_token FROM sessions s JOIN users u ON u.id = s.user_id
+                 WHERE s.user_id = $1 AND s.platform = 'ios' AND s.push_token IS NOT NULL
+                   AND s.expires_at > now() AND ($2::text IS NULL OR $2 <> ALL (u.muted))",
                 )
                 .bind(user_id)
+                .bind(kind)
                 .fetch_all(database)
                 .await?
             }
-            To::Group { except } => sqlx::query_scalar(
+            To::Group { ride_id, except } => sqlx::query_scalar(
                 "SELECT s.push_token FROM ride_members m JOIN sessions s ON s.user_id = m.user_id
+                     JOIN users u ON u.id = m.user_id
                  WHERE m.ride_id = $1 AND m.status = 'approved' AND m.user_id <> $2
-                   AND s.platform = 'ios' AND s.push_token IS NOT NULL AND s.expires_at > now()",
+                   AND s.platform = 'ios' AND s.push_token IS NOT NULL AND s.expires_at > now()
+                   AND ($3::text IS NULL OR $3 <> ALL (u.muted))",
             )
-            .bind(notification.ride_id)
+            .bind(ride_id)
             .bind(except)
+            .bind(kind)
             .fetch_all(database)
             .await?,
         };

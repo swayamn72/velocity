@@ -55,6 +55,20 @@ enum Demo {
             comments
         case let path where path.hasPrefix("/posts/"):
             ridePost
+        case "/me/invites":
+            "[\(invitedRide)]"
+        case "/me/notifications":
+            request.httpMethod == "PUT"
+                ? String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+                : #"{"signals": true, "requests": true, "followers": true, "posts": false}"#
+        case "/me/following", "/me/followers", "/riders/search":
+            riders
+        case let path where path.hasPrefix("/rides/") && path.hasSuffix("/invites"):
+            rideInvites
+        case let path where path.hasSuffix("F7/join"):
+            invitedRide.replacing("\"my_status\": null, \"invited\": true", with: "\"my_status\": \"approved\"")
+        case let path where path.hasSuffix("F7"):
+            invitedRide
         case "/me/reminders":
             reminders
         case "/moderation/reports":
@@ -114,7 +128,7 @@ enum Demo {
         """
 
     private static let rider = """
-        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "name": "Asha", "email": "asha@example.com",
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "name": "Asha", "username": "asharides", "email": "asha@example.com",
          "photo_url": null, "age_confirmed": true,
          "bikes": [
            {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F1",
@@ -165,6 +179,27 @@ enum Demo {
          "join_form": {"phone": true, "licence": true, "questions": ["Where will you meet us?"]},
          "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "host_name": "Meera",
          "my_status": null, "distance_km": 41, "details": null}
+        """
+
+    private static let invitedRide = """
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F7", "title": "Breakfast at Karjat",
+         "status": "scheduled", "visibility": "invite_only",
+         "start_area": "Thane", "end_area": "Karjat",
+         "starts_at": "2027-01-23T00:30:00Z", "max_riders": 6, "rider_count": 2,
+         "pace": "relaxed", "experience": "anyone", "min_engine_cc": 0,
+         "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "host_name": "Kabir",
+         "my_status": null, "invited": true, "details": null}
+        """
+
+    private static let riders = """
+        [{"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "name": "Kabir", "username": "kabir_390"},
+         {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E3", "name": "Rohan", "username": "rohan",
+          "photo_id": "6F9619FF-8B86-4D01-B42D-00CF4FC96461"},
+         {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E4", "name": "Zoya", "username": null}]
+        """
+
+    private static let rideInvites = """
+        [{"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E4", "name": "Zoya", "status": "open"}]
         """
 
     private static let finishedRide = """
@@ -231,7 +266,7 @@ enum Demo {
         """
 
     private static let otherRider = """
-        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "name": "Kabir", "rides": 31, "hosted": 12,
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "name": "Kabir", "username": "kabir_390", "rides": 31, "hosted": 12,
          "followers": 48, "following": 20, "i_follow": false,
          "bikes": [{"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964B1", "make": "KTM",
                     "model": "390 Adventure", "engine_cc": 373}]}

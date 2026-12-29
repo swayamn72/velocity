@@ -6,7 +6,7 @@ use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, PathPart};
 use crate::live::Live;
-use crate::push::{Notification, To};
+use crate::push::{Kind, Notification, Opens, To};
 use axum::Json;
 use axum::extract::State;
 use sqlx::PgConnection;
@@ -77,13 +77,16 @@ async fn change(
     };
     if let Some(news) = news.filter(|_| status != to) {
         let notification = Notification {
-            ride_id,
+            opens: Opens::Ride(ride_id),
+            kind: Kind::RideNews,
             title: news.to_owned(),
             body: ride.title().to_owned(),
             id: Uuid::new_v4(),
-            urgent: false,
         };
-        let to = To::Group { except: user_id };
+        let to = To::Group {
+            ride_id,
+            except: user_id,
+        };
         state.push.send(&state.database, to, notification);
     }
     Ok(Json(ride))

@@ -1,4 +1,4 @@
-use super::Notification;
+use super::{Kind, Notification, Opens};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, get_current_timestamp};
 use serde_json::json;
 use std::sync::Mutex;
@@ -89,19 +89,24 @@ impl Apple {
         token: &str,
         notification: &Notification,
     ) -> anyhow::Result<reqwest::Response> {
-        let level = if notification.urgent {
+        let level = if notification.kind == Kind::Help {
             "time-sensitive"
         } else {
             "active"
         };
-        let body = json!({
+        let mut body = json!({
             "aps": {
                 "alert": { "title": notification.title, "body": notification.body },
                 "sound": "default",
                 "interruption-level": level,
             },
-            "ride_id": notification.ride_id,
         });
+        let (name, id) = match notification.opens {
+            Opens::Ride(id) => ("ride_id", id),
+            Opens::Post(id) => ("post_id", id),
+            Opens::Rider(id) => ("rider_id", id),
+        };
+        body[name] = json!(id);
         let reply = self
             .http
             .post(format!("{}/3/device/{token}", self.url))

@@ -108,6 +108,7 @@ extension RideSummary {
         case (.ended, _): "Ended"
         case (.cancelled, _): "Cancelled"
         case (_, .requested): "Waiting for host"
+        case _ where invited == true: "You're invited"
         default: nil
         }
     }

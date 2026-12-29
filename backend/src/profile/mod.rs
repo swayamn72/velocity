@@ -26,6 +26,7 @@ use uuid::Uuid;
 pub struct Profile {
     id: Uuid,
     name: Option<String>,
+    username: Option<String>,
     email: Option<String>,
     photo_url: Option<String>,
     /// Uploaded by the rider. Shown instead of the helmet.
@@ -44,6 +45,7 @@ pub struct Profile {
 #[derive(Deserialize)]
 pub struct ProfileChanges {
     name: Option<String>,
+    username: Option<String>,
     age_confirmed: Option<bool>,
 }
 
@@ -62,6 +64,11 @@ pub async fn edit(
     JsonBody(changes): JsonBody<ProfileChanges>,
 ) -> Result<Json<Profile>, ApiError> {
     let name = changes.name.as_deref().map(clean_text).transpose()?;
+    let username = changes
+        .username
+        .as_deref()
+        .map(clean_username)
+        .transpose()?;
     // Being 18 or older can be confirmed, but not taken back.
     if changes.age_confirmed == Some(false) {
         return Err(ApiError::InvalidRequest);
@@ -72,14 +79,20 @@ pub async fn edit(
     sqlx::query(
         "UPDATE users SET
              name = COALESCE($2, name),
+             username = COALESCE($4, username),
              age_confirmed_at = COALESCE(age_confirmed_at, CASE WHEN $3 THEN now() END)
          WHERE id = $1 AND deleted_at IS NULL",
     )
     .bind(user.user_id)
     .bind(name)
     .bind(changes.age_confirmed.is_some())
+    .bind(username)
     .execute(&state.database)
-    .await?;
+    .await
+    .map_err(|error| match error.as_database_error() {
+        Some(problem) if problem.is_unique_violation() => ApiError::UsernameTaken,
+        _ => error.into(),
+    })?;
 
     Ok(Json(load(&state.database, user.user_id).await?))
 }
@@ -100,7 +113,7 @@ pub async fn delete(
 
     sqlx::query(
         "UPDATE users SET deleted_at = now(), google_id = NULL, apple_id = NULL, email = NULL,
-             name = NULL, photo_url = NULL, age_confirmed_at = NULL, is_moderator = false
+             name = NULL, username = NULL, photo_url = NULL, age_confirmed_at = NULL, is_moderator = false
          WHERE id = $1",
     )
     .bind(user.user_id)
@@ -125,7 +138,7 @@ pub async fn delete(
 
 async fn load(database: &PgPool, user_id: Uuid) -> Result<Profile, ApiError> {
     let mut profile: Profile = sqlx::query_as(
-        "SELECT id, name, email, photo_url, photo_id, age_confirmed_at IS NOT NULL AS age_confirmed,
+        "SELECT id, name, username, email, photo_url, photo_id, age_confirmed_at IS NOT NULL AS age_confirmed,
              is_moderator
          FROM users WHERE id = $1 AND deleted_at IS NULL",
     )
@@ -167,6 +180,31 @@ pub async fn require_adult(connection: &mut PgConnection, user_id: Uuid) -> Resu
         Some(false) => Err(ApiError::AgeNotConfirmed),
         None => Err(ApiError::NotLoggedIn),
     }
+}
+
+/// Capital letters become small ones, so two riders can't have names that look the same.
+fn clean_username(text: &str) -> Result<String, ApiError> {
+    const RESERVED: [&str; 7] = [
+        "admin",
+        "help",
+        "moderator",
+        "official",
+        "support",
+        "velocity",
+        "velocityapp",
+    ];
+    let name = text.trim().trim_start_matches('@').to_ascii_lowercase();
+    let is_valid = (3..=20).contains(&name.len())
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_');
+    if !is_valid {
+        return Err(ApiError::InvalidUsername);
+    }
+    if RESERVED.contains(&name.as_str()) {
+        return Err(ApiError::UsernameTaken);
+    }
+    Ok(name)
 }
 
 /// Used for names, and for bike makes and models.

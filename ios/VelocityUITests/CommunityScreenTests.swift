@@ -20,6 +20,39 @@ final class CommunityScreenTests: XCTestCase {
         }
     }
 
+    @MainActor func testFindingAndInvitingRiders() {
+        inBothModes { mode in
+            let app = launch("rider", mode)
+            let invitation = ride("Breakfast at Karjat", in: app)
+            XCTAssert(app.navigationBars["Hi, Asha"].waitForExistence(timeout: 20))
+            scroll(to: invitation, in: app)
+            invitation.tap()
+            XCTAssert(app.staticTexts["Kabir invites you to this ride."].waitForExistence(timeout: 10))
+            scroll(to: app.buttons["Join ride"], in: app)
+            capture("37-invited-\(mode)")
+            app.buttons["Join ride"].tap()
+            XCTAssert(app.buttons["Leave ride"].waitForExistence(timeout: 10))
+            app.navigationBars.buttons.firstMatch.tap()
+
+            let mine = ride("Sunday coffee run", in: app)
+            XCTAssert(mine.waitForExistence(timeout: 10))
+            for _ in 0..<3 where !mine.isHittable { app.swipeDown() }
+            mine.tap()
+            XCTAssert(app.buttons["Start ride"].waitForExistence(timeout: 10))
+            scroll(to: app.buttons["Invite riders"], in: app)
+            app.buttons["Invite riders"].tap()
+            XCTAssert(app.buttons["Invite Rohan"].waitForExistence(timeout: 10))
+            XCTAssertFalse(app.buttons["Invite Zoya"].exists, "is already invited")
+            capture("38-invite-riders-\(mode)")
+
+            app.tabBars.buttons["Community"].tap()
+            XCTAssert(app.buttons["Riders"].waitForExistence(timeout: 10))
+            app.buttons["Riders"].tap()
+            XCTAssert(ride("@rohan", in: app).waitForExistence(timeout: 10))
+            capture("39-riders-\(mode)")
+        }
+    }
+
     @MainActor func testPosts() {
         inBothModes { mode in
             let app = launch("rider", mode)

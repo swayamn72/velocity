@@ -1,6 +1,7 @@
 //! Rides. This file creates, shows and edits them. The rest live in:
 //! - `view`: what a ride looks like to each person, and who may see the exact details
 //! - `members`: asking to join, the host's decisions, roles and leaving
+//! - `invites`: the host inviting one rider in the app
 //! - `join_form`: what the host asks riders before they join
 //! - `search`: finding public rides nearby
 //! - `status`: starting, ending and cancelling
@@ -13,6 +14,9 @@
 
 pub mod badges;
 pub mod expenses;
+pub mod invites;
+#[cfg(test)]
+mod invites_tests;
 pub mod join_form;
 pub mod level;
 mod matching;

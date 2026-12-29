@@ -350,6 +350,11 @@ final class LiveRide: Identifiable {
 
     func dismiss(_ signal: Signal) { dismissed.insert(signal.id) }
 
+    /// Empty for riders who show a helmet.
+    func photo(of rider: UUID) -> UUID? {
+        ride?.details?.members.first { $0.userId == rider }?.photoId
+    }
+
     func name(of rider: UUID) -> String {
         ride?.details?.members.first { $0.userId == rider }?.displayName ?? "A rider"
     }

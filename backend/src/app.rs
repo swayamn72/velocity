@@ -3,8 +3,10 @@ use crate::community::{self, clubs, photos, posts};
 use crate::limits::{LoginLimits, RequestLimits, limit_failed_logins};
 use crate::live::{Live, signals, socket};
 use crate::profile::{self, bikes, contacts, reminders};
-use crate::push::{self, Push};
-use crate::rides::{self, badges, expenses, level, members, on_the_road, search, status, totals};
+use crate::push::{self, Push, settings};
+use crate::rides::{
+    self, badges, expenses, invites, level, members, on_the_road, search, status, totals,
+};
 use crate::safety::{self, moderation};
 use axum::Router;
 use axum::extract::State;
@@ -49,6 +51,9 @@ pub fn router(state: AppState) -> Router {
             put(photos::set_mine).delete(photos::remove_mine),
         )
         .route("/me/push-token", put(push::save_token))
+        .route("/me/notifications", get(settings::show).put(settings::save))
+        .route("/me/invites", get(invites::mine))
+        .route("/me/invites/{ride_id}", delete(invites::decline))
         .route("/me/bikes", post(bikes::add))
         .route("/me/bikes/{id}", delete(bikes::remove))
         .route("/me/reminders", get(reminders::list))
@@ -68,6 +73,11 @@ pub fn router(state: AppState) -> Router {
         .route("/rides/{id}", get(rides::show).patch(rides::edit))
         .route("/rides/search", post(search::search))
         .route("/rides/{id}/join", post(members::join))
+        .route(
+            "/rides/{id}/invites",
+            get(invites::list).post(invites::invite),
+        )
+        .route("/rides/{id}/invites/{user_id}", delete(invites::withdraw))
         .route("/rides/{id}/requests", get(members::requests))
         .route("/rides/{id}/members/{user_id}", patch(members::change))
         .route(
@@ -98,6 +108,7 @@ pub fn router(state: AppState) -> Router {
         .route("/rides/{id}/cancel", post(status::cancel))
         .route("/invites/{code}", get(members::show_invite))
         .route("/invites/{code}/join", post(members::join_by_invite))
+        .route("/riders/search", post(community::find_riders))
         .route("/riders/{id}", get(community::show_rider))
         .route(
             "/riders/{id}/follow",

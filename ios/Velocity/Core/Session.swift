@@ -17,6 +17,9 @@ final class Session {
     private(set) var live: LiveRide?
     /// Set when the rider taps a notification. The rides screen opens it.
     var rideToOpen: UUID?
+    /// The same for a post and for another rider's profile.
+    var postToOpen: UUID?
+    var riderToOpen: UUID?
     /// Set when the rider scans a QR code with the iPhone's camera. It waits until they log in.
     var inviteToOpen: InviteCode?
     let api: APIClient
@@ -91,6 +94,8 @@ final class Session {
         live?.stop()
         live = nil
         rideToOpen = nil
+        postToOpen = nil
+        riderToOpen = nil
         inviteToOpen = nil
         state = .loggedOut
     }
@@ -129,6 +134,26 @@ final class Session {
         }
         let changes = Changes(name: name, ageConfirmed: confirmAge ? true : nil)
         state = .loggedIn(try await api.send("PATCH", "/me", changes))
+    }
+
+    /// Without a username the old one stays.
+    func save(name: String, username: String?) async throws {
+        struct Changes: Encodable {
+            let name: String
+            let username: String?
+        }
+        state = .loggedIn(
+            try await api.send("PATCH", "/me", Changes(name: name, username: username)))
+    }
+
+    /// Empty brings back the helmet.
+    func setPhoto(_ id: UUID?) async throws {
+        if let id {
+            try await api.run("PUT", "/me/photo", body: ["photo_id": id])
+        } else {
+            try await api.delete("/me/photo")
+        }
+        try await reload()
     }
 
     func deleteAccount() async throws {

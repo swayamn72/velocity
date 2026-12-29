@@ -68,6 +68,10 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `host_cannot_leave` | 409 | End or cancel the ride instead |
 | `join_form_changed` | 409 | The answers don't fit the ride's join form. Load the ride again |
 | `too_many_posts` | 429 | More than 30 posts, 60 photos or 300 comments in a day |
+| `already_asked` | 409 | This rider is waiting for an answer already, so approve them |
+| `too_many_invites` | 429 | More than 100 invitations in a day |
+| `invalid_username` | 400 | Not 3 to 20 letters, numbers or `_` |
+| `username_taken` | 409 | Another rider has it, or it is reserved |
 | `ride_full` | 409 | No places left, or the new limit is below the number of riders |
 | `wrong_ride_state` | 409 | Not possible now, such as editing a ride that has started |
 | `not_logged_in` | 401 | The token is missing, wrong or expired |
@@ -90,7 +94,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | Request | JSON to send | Reply |
 |---|---|---|
 | `GET /me` | Nothing | The profile, with `bikes` and `emergency_contacts` |
-| `PATCH /me` | `{"name": "Asha", "age_confirmed": true}`, both optional | The profile |
+| `PATCH /me` | `{"name": "Asha", "username": "asharides", "age_confirmed": true}`, all optional | The profile |
 | `DELETE /me` | Nothing | 204, empty |
 | `POST /me/bikes` | `{"make": "Royal Enfield", "model": "Himalayan", "engine_cc": 452}` | 201 and the bike with its `id` |
 | `PUT /me/contacts/{slot}` | `{"name": "Mother", "phone": "+919876543210"}` | The contact |
@@ -98,6 +102,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 ### Profile rules
 
 - Names, makes and models have 1 to 50 characters.
+- A username has 3 to 20 small letters, numbers or `_`. Capital letters are made small. It can be changed, but not removed.
 - `engine_cc` is left out for electric bikes.
 - `age_confirmed` can only be set to `true`. Its first time is kept.
 - Deleting an account wipes personal details, bikes, contacts and sessions at once. The empty row stays, because past rides and reports point to it.
@@ -109,10 +114,14 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `POST /rides` | Create a ride |
 | `GET`, `PATCH /rides/{id}` | View a ride, or edit it before it starts (host) |
 | `GET /me/rides` | Rides I'm in or asked to join, latest first, 100 at most |
+| `GET /me/invites` | Rides the host invited me to, soonest first |
+| `DELETE /me/invites/{rideId}` | Say no to an invitation |
 | `GET /me/totals` | My finished rides: `{"rides", "hosted", "distance_m", "longest_m"}` |
 | `GET /invites/{code}` | See the ride behind an invite link |
 | `POST /invites/{code}/join` | Ask to join through an invite link |
-| `POST /rides/{id}/join` | Ask to join a public ride |
+| `POST /rides/{id}/join` | Ask to join a public ride, or say yes to an invitation |
+| `GET`, `POST /rides/{id}/invites` | Host sees who is invited, or invites someone with `{"user_id": "..."}` |
+| `DELETE /rides/{id}/invites/{userId}` | Host takes an invitation back |
 | `GET /rides/{id}/requests` | Host sees who is waiting, first 100, longest wait first |
 | `PATCH /rides/{id}/members/{userId}` | Host approves, declines or removes someone, sets a role, or sends `{"closed_channel": true}` for the walkie-talkie |
 | `POST /rides/search` | Find upcoming public rides near a point. The location is in the body, not the URL |
@@ -253,14 +262,19 @@ A suspended rider is logged out everywhere and their coming rides are cancelled.
 
 ## Notifications
 
-Only iPhones get them for now. They contain `ride_id`, so the app can open the ride.
+Only iPhones get them for now. They contain `ride_id`, `post_id` or `rider_id`, so the app can open the right screen.
 
-| When | Who |
-|---|---|
-| Someone sends fuel, stop or help | Everyone else in the ride |
-| Someone asks to join | Host |
-| The host approves someone | That rider |
-| The ride starts or is cancelled | Everyone else in the ride |
+| When | Who | Can be turned off with |
+|---|---|---|
+| Someone sends help | Everyone else in the ride | Never |
+| The ride starts or is cancelled | Everyone else in the ride | Never |
+| Someone sends fuel or stop | Everyone else in the ride | `signals` |
+| Someone asks to join, or says yes to an invitation | Host | `requests` |
+| The host approves or invites someone | That rider | `requests` |
+| Someone follows me | That rider | `followers` |
+| Someone likes or comments on my post | Author | `posts`, off at first |
+
+`GET /me/notifications` shows the choices, and `PUT` saves all of them: `{"signals": true, "requests": true, "followers": true, "posts": false}`. The same follower, and likes on the same post, are told at most once an hour.
 
 The server needs these settings to send them. Without `APNS_KEY` it sends nothing.
 
@@ -275,6 +289,7 @@ The server needs these settings to send them. Without `APNS_KEY` it sends nothin
 | Request | What it does |
 |---|---|
 | `GET /riders/{id}` | Another rider's name, photo, bikes, number of rides and followers |
+| `POST /riders/search` | Find riders by a part of their name or username. Send `{"text": "..."}`, at least 2 letters. 30 at most |
 | `PUT`, `DELETE /riders/{id}/follow` | Follow or unfollow a rider |
 | `GET /me/following`, `/me/followers` | Riders I follow, or who follow me, latest first |
 | `GET /me/following/rides` | Upcoming public rides of riders I follow |

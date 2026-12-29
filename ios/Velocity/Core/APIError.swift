@@ -17,6 +17,14 @@ enum APIError: Error, Equatable {
             "Can't connect. Check your internet connection."
         case .refused("invalid_phone"):
             "Enter the phone number with country code, such as +91 98765 43210."
+        case .refused("invalid_username"):
+            "A username has 3 to 20 letters, numbers or _."
+        case .refused("username_taken"):
+            "Someone else has this username. Please try another."
+        case .refused("already_asked"):
+            "This rider has already asked to join. You can approve them under Requests to join."
+        case .refused("too_many_invites"):
+            "You've invited a lot of riders today. Please try again tomorrow."
         case .refused("too_many_bikes"):
             "You can add up to 10 bikes."
         case .refused("invalid_request"):

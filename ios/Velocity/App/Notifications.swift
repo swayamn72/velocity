@@ -27,8 +27,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
         withCompletionHandler done: @escaping () -> Void
     ) {
-        let ride = response.notification.request.content.userInfo["ride_id"] as? String
-        session?.rideToOpen = ride.flatMap(UUID.init(uuidString:))
+        let info = response.notification.request.content.userInfo
+        let id = { (name: String) in (info[name] as? String).flatMap(UUID.init(uuidString:)) }
+        if let ride = id("ride_id") { session?.rideToOpen = ride }
+        if let post = id("post_id") { session?.postToOpen = post }
+        if let rider = id("rider_id") { session?.riderToOpen = rider }
         done()
     }
 }

@@ -17,6 +17,9 @@ struct RiderView: View {
                         HStack(spacing: 16) {
                             RiderPicture(rider: rider.id, photo: rider.photoId, size: 84)
                             VStack(alignment: .leading) {
+                                if let username = rider.username {
+                                    Text("@\(username)").foregroundStyle(.secondary)
+                                }
                                 Text("\(rider.rides) rides").font(.title2.bold())
                                 Text("\(rider.hosted) hosted").foregroundStyle(.secondary)
                             }
@@ -76,14 +79,9 @@ struct RiderView: View {
     }
 }
 
-/// Riders I follow, or who follow me.
-struct RiderListView: View {
-    enum Kind: String {
-        case following = "Following", followers = "Followers"
-    }
-
+/// Riders who follow me.
+struct FollowersView: View {
     @Environment(Session.self) private var session
-    let kind: Kind
 
     @State private var riders: [RiderName]?
     @State private var showing: RiderName?
@@ -93,10 +91,7 @@ struct RiderListView: View {
         GlassList {
             ForEach(riders ?? []) { rider in
                 Button { showing = rider } label: {
-                    HStack(spacing: 14) {
-                        RiderPicture(rider: rider.userId, photo: rider.photoId)
-                        Text(rider.displayName)
-                    }
+                    RiderRow(rider: rider) { EmptyView() }
                 }
                 .foregroundStyle(.primary)
             }
@@ -106,7 +101,7 @@ struct RiderListView: View {
                 ContentUnavailableView("Nobody yet", systemImage: "person.2")
             }
         }
-        .navigationTitle(kind.rawValue)
+        .navigationTitle("Followers")
         .sheet(item: $showing, onDismiss: { Task { await load() } }) { RiderView(id: $0.userId) }
         .task { await load() }
         .errorAlert($error)
@@ -114,8 +109,7 @@ struct RiderListView: View {
 
     private func load() async {
         do {
-            riders = kind == .following
-                ? try await session.api.following() : try await session.api.followers()
+            riders = try await session.api.followers()
         } catch {
             self.error = error
         }

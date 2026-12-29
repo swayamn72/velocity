@@ -49,6 +49,7 @@ pub struct ClubMember {
     user_id: Uuid,
     name: Option<String>,
     photo_url: Option<String>,
+    photo_id: Option<Uuid>,
     status: String,
 }
 
@@ -221,11 +222,7 @@ pub async fn search(
     user: CurrentUser,
     JsonBody(search): JsonBody<Search>,
 ) -> Result<Json<Vec<Club>>, ApiError> {
-    // % and _ have a special meaning in the query, so they are marked as normal letters.
-    let name = text::clean(&search.name, 50)?
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
+    let name = text::for_like(&text::clean(&search.name, 50)?);
     let clubs = sqlx::query_as(select_clubs!(
         "c.name ILIKE '%' || $2 || '%' ORDER BY member_count DESC, c.id LIMIT 50"
     ))
@@ -295,7 +292,7 @@ pub async fn members(
 ) -> Result<Json<Vec<ClubMember>>, ApiError> {
     check_member(&state.database, club_id, user.user_id).await?;
     let members = sqlx::query_as(
-        "SELECT m.user_id, u.name, u.photo_url, m.status
+        "SELECT m.user_id, u.name, u.photo_url, u.photo_id, m.status
          FROM club_members m JOIN users u ON u.id = m.user_id JOIN clubs c ON c.id = m.club_id
          WHERE m.club_id = $1
            AND (m.status = 'approved' OR (m.status = 'requested' AND c.owner_id = $2))

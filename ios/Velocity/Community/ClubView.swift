@@ -78,7 +78,7 @@ struct ClubView: View {
     private func requestRow(_ rider: ClubMember) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 14) {
-                Helmet(rider: rider.userId)
+                RiderPicture(rider: rider.userId, photo: rider.photoId)
                 Text(rider.displayName).font(.headline)
             }
             HStack(spacing: 12) {
@@ -93,7 +93,7 @@ struct ClubView: View {
     private func memberRow(_ rider: ClubMember, _ club: Club) -> some View {
         Button { showing = rider } label: {
             HStack(spacing: 14) {
-                Helmet(rider: rider.userId)
+                RiderPicture(rider: rider.userId, photo: rider.photoId)
                 LabeledContent(
                     rider.displayName, value: rider.userId == club.ownerId ? "Owner" : "")
             }

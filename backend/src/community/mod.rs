@@ -11,13 +11,16 @@ mod tests;
 
 use crate::app::AppState;
 use crate::auth::access::CurrentUser;
-use crate::error::{ApiError, PathPart};
+use crate::error::{ApiError, JsonBody, PathPart};
 use crate::profile::bikes::{self, Bike};
+use crate::push::{Kind, Notification, Opens};
 use crate::rides::view::{self, Summary};
+use crate::text;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use serde::Serialize;
+pub(crate) use posts::may_see;
+use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -26,6 +29,7 @@ use uuid::Uuid;
 pub struct Rider {
     id: Uuid,
     name: Option<String>,
+    username: Option<String>,
     photo_url: Option<String>,
     photo_id: Option<Uuid>,
     rides: i64,
@@ -42,6 +46,7 @@ pub struct Rider {
 pub struct RiderName {
     user_id: Uuid,
     name: Option<String>,
+    username: Option<String>,
     photo_url: Option<String>,
     photo_id: Option<Uuid>,
 }
@@ -53,7 +58,7 @@ pub async fn show_rider(
     PathPart(rider_id): PathPart<Uuid>,
 ) -> Result<Json<Rider>, ApiError> {
     let mut rider: Rider = sqlx::query_as(
-        "SELECT u.id, u.name, u.photo_url, u.photo_id, done.rides, done.hosted,
+        "SELECT u.id, u.name, u.username, u.photo_url, u.photo_id, done.rides, done.hosted,
              (SELECT count(*) FROM follows WHERE followed_id = u.id) AS followers,
              (SELECT count(*) FROM follows WHERE follower_id = u.id) AS following,
              EXISTS (SELECT FROM follows
@@ -75,6 +80,42 @@ pub async fn show_rider(
     .ok_or(ApiError::NotFound)?;
     rider.bikes = bikes::list(&state.database, rider_id).await?;
     Ok(Json(rider))
+}
+
+#[derive(Deserialize)]
+pub struct RiderSearch {
+    /// A part of the name, or of the username with or without the @.
+    text: String,
+}
+
+/// `POST /riders/search`: riders I follow come first, 30 at most.
+pub async fn find_riders(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    JsonBody(search): JsonBody<RiderSearch>,
+) -> Result<Json<Vec<RiderName>>, ApiError> {
+    let text = text::clean(search.text.trim().trim_start_matches('@'), 50)?;
+    // One letter would only list strangers.
+    if text.chars().count() < 2 {
+        return Err(ApiError::InvalidRequest);
+    }
+    let riders = sqlx::query_as(concat!(
+        "SELECT u.id AS user_id, u.name, u.username, u.photo_url, u.photo_id FROM users u
+         WHERE (u.name ILIKE '%' || $2 || '%' OR u.username ILIKE '%' || $2 || '%')
+           AND u.id <> $1 AND u.deleted_at IS NULL AND u.age_confirmed_at IS NOT NULL
+           AND u.name IS NOT NULL AND ",
+        may_see!("u.id"),
+        " ORDER BY u.username IS NOT DISTINCT FROM lower($3) DESC,
+             EXISTS (SELECT FROM follows
+                     WHERE follower_id = $1 AND followed_id = u.id) DESC,
+             u.name, u.id LIMIT 30"
+    ))
+    .bind(user.user_id)
+    .bind(text::for_like(&text))
+    .bind(&text)
+    .fetch_all(&state.database)
+    .await?;
+    Ok(Json(riders))
 }
 
 /// `PUT /riders/{id}/follow`
@@ -103,7 +144,7 @@ pub async fn follow(
     if !active.contains(&rider_id) || is_blocked(&mut transaction, user.user_id, rider_id).await? {
         return Err(ApiError::NotFound);
     }
-    sqlx::query(
+    let added = sqlx::query(
         "INSERT INTO follows (follower_id, followed_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
     )
     .bind(user.user_id)
@@ -111,6 +152,22 @@ pub async fn follow(
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;
+    if added.rows_affected() > 0 {
+        let name: Option<String> = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
+            .bind(user.user_id)
+            .fetch_one(&state.database)
+            .await?;
+        let notification = Notification {
+            opens: Opens::Rider(user.user_id),
+            kind: Kind::Followers,
+            title: format!("{} follows you", name.as_deref().unwrap_or("A rider")),
+            body: "Tap to see their profile".to_owned(),
+            id: user.user_id,
+        };
+        state
+            .push
+            .send_once_an_hour(&state.database, rider_id, notification);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -134,7 +191,7 @@ pub async fn following(
     user: CurrentUser,
 ) -> Result<Json<Vec<RiderName>>, ApiError> {
     let riders = sqlx::query_as(
-        "SELECT u.id AS user_id, u.name, u.photo_url, u.photo_id
+        "SELECT u.id AS user_id, u.name, u.username, u.photo_url, u.photo_id
          FROM follows f JOIN users u ON u.id = f.followed_id
          WHERE f.follower_id = $1 ORDER BY f.created_at DESC, u.id LIMIT 500",
     )
@@ -150,7 +207,7 @@ pub async fn followers(
     user: CurrentUser,
 ) -> Result<Json<Vec<RiderName>>, ApiError> {
     let riders = sqlx::query_as(
-        "SELECT u.id AS user_id, u.name, u.photo_url, u.photo_id
+        "SELECT u.id AS user_id, u.name, u.username, u.photo_url, u.photo_id
          FROM follows f JOIN users u ON u.id = f.follower_id
          WHERE f.followed_id = $1 ORDER BY f.created_at DESC, u.id LIMIT 500",
     )
@@ -219,6 +276,7 @@ pub async fn leave_everything(connection: &mut PgConnection, user_id: Uuid) -> s
         "DELETE FROM post_comments WHERE author_id = $1",
         "DELETE FROM post_likes WHERE user_id = $1",
         "DELETE FROM photos WHERE owner_id = $1",
+        "DELETE FROM ride_invites WHERE user_id = $1",
     ] {
         sqlx::query(sql)
             .bind(user_id)

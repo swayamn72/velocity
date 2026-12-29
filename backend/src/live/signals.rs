@@ -3,7 +3,7 @@ use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, JsonBody, PathPart};
 use crate::profile::contacts::{self, Contact};
-use crate::push::{Notification, To};
+use crate::push::{self, Notification, Opens, To};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -130,14 +130,19 @@ async fn notify_group(state: &AppState, ride_id: Uuid, signal: &Signal) {
         _ => format!("{name} needs help"),
     };
     let to = To::Group {
+        ride_id,
         except: signal.user_id,
     };
     let notification = Notification {
-        ride_id,
+        opens: Opens::Ride(ride_id),
+        kind: if signal.kind == "help" {
+            push::Kind::Help
+        } else {
+            push::Kind::Signals
+        },
         title,
         body: ride,
         id: signal.id,
-        urgent: signal.kind == "help",
     };
     state.push.send(&state.database, to, notification);
 }

@@ -5,6 +5,8 @@ import Foundation
 struct Profile: Codable, Equatable {
     let id: UUID
     var name: String?
+    /// Without the @. Empty until the rider picks one.
+    var username: String?
     var email: String?
     var photoUrl: String?
     /// Uploaded by the rider. Shown instead of the helmet.

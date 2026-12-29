@@ -4,7 +4,7 @@ use crate::rides::tests::{GET, PATCH, POST, PUT, act, add, adult, create, join, 
 use crate::test_support::{Rider, TestApp, error};
 use axum::Router;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::routing::post;
 use jsonwebtoken::{EncodingKey, decode_header};
 use serde_json::{Value, json};
@@ -177,4 +177,69 @@ async fn a_phone_belongs_to_its_newest_login(database: PgPool) {
         .send(PUT, "/me/push-token", json!({ "push_token": null }))
         .await;
     assert_eq!(second.send(GET, "/me", Value::Null).await.0, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn riders_choose_what_they_hear_about(database: PgPool) {
+    let (push, received) = fake_apple().await;
+    let app = TestApp::with_push(database, push);
+    let (a, b) = (token('a'), token('b'));
+    let asha = iphone(&app, "Asha", &a).await;
+    let kabir = iphone(&app, "Kabir", &b).await;
+    let (asha_id, kabir_id) = (asha.id().await, kabir.id().await);
+
+    // Following twice within an hour is told once.
+    let follow = format!("/riders/{asha_id}/follow");
+    for method in [PUT, Method::DELETE, PUT] {
+        kabir.send(method, &follow, Value::Null).await;
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(received.lock().unwrap()[0].2["rider_id"], kabir_id);
+    let list = wait_for(&received, 1).await;
+    assert_eq!(list, [(a.clone(), "Kabir follows you".to_owned())]);
+
+    // Likes and comments are off at first.
+    let (_, post) = asha.send(POST, "/posts", json!({ "text": "Hi" })).await;
+    let post = format!("/posts/{}", post["id"].as_str().unwrap());
+    let comment = json!({ "text": "Nice" });
+    kabir
+        .send(POST, &format!("{post}/comments"), comment.clone())
+        .await;
+    wait_for(&received, 0).await;
+    let (_, settings) = asha.send(GET, "/me/notifications", Value::Null).await;
+    let expected = json!({ "signals": true, "requests": true, "followers": true, "posts": false });
+    assert_eq!(settings, expected);
+
+    let new = json!({ "signals": false, "requests": false, "followers": true, "posts": true });
+    let (status, _) = asha.send(PUT, "/me/notifications", new.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, settings) = asha.send(GET, "/me/notifications", Value::Null).await;
+    assert_eq!(settings, new);
+    kabir.send(PUT, &format!("{post}/like"), Value::Null).await;
+    kabir
+        .send(POST, &format!("{post}/comments"), comment.clone())
+        .await;
+    // Nobody hears about their own comments.
+    asha.send(POST, &format!("{post}/comments"), comment).await;
+    let list = wait_for(&received, 2).await;
+    let titles: Vec<_> = list.iter().map(|(_, title)| title.as_str()).collect();
+    assert_eq!(
+        titles,
+        ["Kabir commented on your post", "Kabir liked your post"]
+    );
+
+    // Requests and fuel are off now, but help always arrives.
+    let (ride, invite) = create(&asha, new_ride()).await;
+    join(&kabir, &invite).await;
+    let member = format!("{ride}/members/{kabir_id}");
+    asha.send(PATCH, &member, json!({ "status": "approved" }))
+        .await;
+    act(&asha, &ride, "start").await;
+    wait_for(&received, 2).await;
+    for kind in ["fuel", "help"] {
+        let signal = json!({ "id": Uuid::new_v4(), "type": kind });
+        kabir.send(POST, &format!("{ride}/signals"), signal).await;
+    }
+    let list = wait_for(&received, 1).await;
+    assert_eq!(list, [(a, "Kabir needs help".to_owned())]);
 }

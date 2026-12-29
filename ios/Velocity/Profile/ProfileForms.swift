@@ -1,14 +1,120 @@
+import PhotosUI
 import SwiftUI
 
-struct NameForm: View {
+/// Photo, name and username.
+struct EditProfileForm: View {
     @Environment(Session.self) private var session
-    @State var name: String
+    let profile: Profile
+
+    @State private var name: String
+    @State private var username: String
+    @State private var item: PhotosPickerItem?
+    @State private var newPhoto: JPEG?
+    @State private var removesPhoto = false
+    @State private var isLoadingPhoto = false
+    @State private var error: (any Error)?
+
+    init(profile: Profile) {
+        self.profile = profile
+        _name = State(initialValue: profile.name ?? "")
+        _username = State(initialValue: profile.username ?? "")
+    }
 
     var body: some View {
-        FormSheet(title: "Your name", canSave: !name.isBlank) {
-            try await session.save(name: name)
+        FormSheet(title: "Edit profile", canSave: canSave) {
+            // First, because the username may be taken.
+            try await session.save(
+                name: name, username: cleanUsername.isEmpty ? nil : cleanUsername)
+            if let newPhoto {
+                try await session.setPhoto(try await session.api.upload(newPhoto))
+            } else if removesPhoto {
+                try await session.setPhoto(nil)
+            }
         } fields: {
-            TextField("Name", text: $name).textContentType(.name)
+            Section {
+                VStack(spacing: 14) {
+                    picture
+                    if isLoadingPhoto { ProgressView() }
+                    PhotosPicker(
+                        hasPhoto ? "Change photo" : "Add a photo", selection: $item,
+                        matching: .images
+                    )
+                    .buttonStyle(.pill(.glass, isWide: false, height: 44))
+                    if hasPhoto {
+                        Button("Remove photo", role: .destructive) {
+                            item = nil
+                            newPhoto = nil
+                            removesPhoto = true
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .cardRow()
+            }
+            Section {
+                TextField("Name", text: $name).textContentType(.name)
+                TextField("Username", text: $username)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            } footer: {
+                Text("Friends can find you by your name or username. A username has 3 to 20 "
+                    + "letters, numbers or _. All riders can see your photo.")
+            }
+        }
+        .task(id: item) { await loadPhoto() }
+        .errorAlert($error)
+    }
+
+    @ViewBuilder
+    private var picture: some View {
+        if let newPhoto, let image = UIImage(data: newPhoto.data) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 124, height: 124)
+                .clipShape(.circle)
+                .accessibilityLabel("Your new photo")
+        } else {
+            RiderPicture(
+                rider: profile.id, photo: removesPhoto ? nil : profile.photoId, size: 124)
+        }
+    }
+
+    private var hasPhoto: Bool {
+        newPhoto != nil || (profile.photoId != nil && !removesPhoto)
+    }
+
+    private var cleanUsername: String {
+        var text = username.trimmingCharacters(in: .whitespaces).lowercased()
+        if text.hasPrefix("@") { text.removeFirst() }
+        return text
+    }
+
+    private var canSave: Bool {
+        // A username can be changed, but not given up.
+        let isFine = Self.isUsername(cleanUsername)
+            || (cleanUsername.isEmpty && profile.username == nil)
+        return !name.isBlank && name.count <= 50 && isFine && !isLoadingPhoto
+    }
+
+    static func isUsername(_ text: String) -> Bool {
+        text.wholeMatch(of: /[a-z0-9_]{3,20}/) != nil
+    }
+
+    private func loadPhoto() async {
+        guard let item else { return }
+        isLoadingPhoto = true
+        defer { isLoadingPhoto = false }
+        do {
+            // It is only ever shown small.
+            guard let photo = try await JPEG.from(item, longestSide: 800) else {
+                throw APIError.unexpected
+            }
+            if !Task.isCancelled { newPhoto = photo }
+        } catch {
+            if !Task.isCancelled { self.error = error }
         }
     }
 }

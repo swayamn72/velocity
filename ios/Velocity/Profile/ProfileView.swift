@@ -8,7 +8,7 @@ struct ProfileView: View {
     @State private var error: (any Error)?
 
     private enum Sheet: Identifiable {
-        case name, bike, contact(slot: Int)
+        case profile, bike, contact(slot: Int)
 
         var id: String { "\(self)" }
     }
@@ -40,6 +40,7 @@ struct ProfileView: View {
                         + "It's experimental and can miss a crash. It doesn't call emergency services.")
                 }
                 Section {
+                    NavigationLink("Notifications") { NotificationSettingsView() }
                     NavigationLink("Blocked riders") { BlockedRidersView() }
                 }
                 if session.profile?.isModerator == true {
@@ -54,7 +55,8 @@ struct ProfileView: View {
             .refreshable { await attempt { try await session.reload() } }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
-                case .name: NameForm(name: session.profile?.name ?? "")
+                case .profile:
+                    if let profile = session.profile { EditProfileForm(profile: profile) }
                 case .bike: BikeForm()
                 case .contact(let slot): ContactForm(slot: slot)
                 }
@@ -78,10 +80,11 @@ struct ProfileView: View {
             RiderPicture(rider: profile.id, photo: profile.photoId, size: 76)
             VStack(alignment: .leading, spacing: 2) {
                 Text(profile.name ?? "").font(.title2.bold())
+                if let username = profile.username { Text("@\(username)") }
                 Text(profile.email ?? "").font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Change name", systemImage: "pencil") { sheet = .name }
+            Button("Edit profile", systemImage: "pencil") { sheet = .profile }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.pill(.glass, isWide: false, height: 48))
         }

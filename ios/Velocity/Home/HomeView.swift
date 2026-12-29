@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeView: View {
     @Environment(Session.self) private var session
     @State private var rides: [RideSummary]?
+    @State private var invites: [RideSummary] = []
     @State private var error: (any Error)?
     @State private var path: [RideView.Source] = []
     @State private var isCreating = false
@@ -52,6 +53,7 @@ struct HomeView: View {
                         ProgressView().frame(maxWidth: .infinity).cardRow()
                     }
                 }
+                section("Invitations", invites)
                 Section { TotalsCard().cardRow() }
                 section("Also live", others.filter { $0.status == .live })
                 section("Upcoming", others.filter { $0.status == .scheduled }.reversed())
@@ -130,6 +132,7 @@ struct HomeView: View {
             let new = try await session.api.myRides()
             rides = new
             await RideReminders.schedule(new)
+            invites = try await session.api.myInvites()
         } catch {
             self.error = error
         }

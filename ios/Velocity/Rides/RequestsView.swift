@@ -13,7 +13,7 @@ struct RequestsView: View {
             ForEach(waiting ?? []) { rider in
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 14) {
-                        Helmet(rider: rider.userId, size: 58)
+                        RiderPicture(rider: rider.userId, photo: rider.photoId, size: 58)
                         VStack(alignment: .leading) {
                             Text(rider.displayName).font(.title3.bold())
                             if let bike = rider.bike { Text(bike).foregroundStyle(.secondary) }

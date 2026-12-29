@@ -154,6 +154,30 @@ struct RideTests {
             .isComplete(for: JoinForm(licence: true)))
     }
 
+    @Test func usernamesAreShortAndSimple() {
+        for good in ["asha", "kabir_390", "a_1"] { #expect(EditProfileForm.isUsername(good)) }
+        for bad in ["ab", "with space", "Asha", "énorme", String(repeating: "a", count: 21)] {
+            #expect(!EditProfileForm.isUsername(bad))
+        }
+    }
+
+    @Test func aLikeCountsAtOnce() {
+        let post = Post(
+            id: id, authorId: id, authorName: nil, text: "Hi", photoId: nil, rideTitle: nil,
+            rideDistanceM: nil, likes: 3, comments: 0, iLike: false, createdAt: .now)
+        #expect(post.withLike(true).likes == 4)
+        #expect(post.withLike(true).withLike(true).likes == 4)
+        #expect(post.withLike(true).withLike(false) == post)
+    }
+
+    @Test func searchingForOneLetterFindsNobody() async throws {
+        let backend = Recorder(reply: "[]")
+        #expect(try await backend.api.findRiders("@k").isEmpty)
+        #expect(backend.last == nil)
+        _ = try await backend.api.findRiders(" @kabir ")
+        #expect(try backend.sent() == ["text": "@kabir"])
+    }
+
     @Test func postsAskForTheNextPage() async throws {
         let backend = Recorder(reply: "[]")
         _ = try await backend.api.posts(following: true, before: id)

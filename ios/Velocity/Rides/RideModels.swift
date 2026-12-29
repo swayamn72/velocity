@@ -41,6 +41,8 @@ struct RideSummary: Codable, Equatable, Identifiable {
     /// What the host asks riders who want to join. Empty if nothing.
     var joinForm: JoinForm?
     let myStatus: MemberStatus?
+    /// The host invited me, and I haven't answered yet.
+    var invited: Bool?
 
     var isOver: Bool { status == .ended || status == .cancelled }
 }
@@ -84,6 +86,7 @@ struct Ride: Decodable, Equatable {
 struct Member: Decodable, Equatable, Identifiable {
     let userId: UUID
     let name: String?
+    var photoId: UUID?
     let role: Role
     let bikeMake: String?
     let bikeModel: String?

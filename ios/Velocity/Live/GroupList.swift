@@ -47,15 +47,18 @@ struct RouteStrip: View {
                 a != myId && (b == myId || a.uuidString < b.uuidString)
             }, id: \.self) { rider in
                 let isOld = live.locations[rider]?.isOld(at: now) ?? true
-                Helmet(rider: rider, size: rider == myId ? size : size - 4)
-                    .grayscale(isOld ? 1 : 0)
-                    .overlay {
-                        Circle().strokeBorder(
-                            rider == myId ? Color.accentColor : .white,
-                            lineWidth: rider == myId ? 3 : 2)
-                    }
-                    .position(
-                        x: size / 2 + width * (live.progress[rider] ?? 0) / track.meters, y: middle)
+                RiderPicture(
+                    rider: rider, photo: live.photo(of: rider),
+                    size: rider == myId ? size : size - 4
+                )
+                .grayscale(isOld ? 1 : 0)
+                .overlay {
+                    Circle().strokeBorder(
+                        rider == myId ? Color.accentColor : .white,
+                        lineWidth: rider == myId ? 3 : 2)
+                }
+                .position(
+                    x: size / 2 + width * (live.progress[rider] ?? 0) / track.meters, y: middle)
             }
         }
         .frame(height: 30)
@@ -113,7 +116,7 @@ struct GroupList: View {
             }
         } label: {
             HStack(spacing: 14) {
-                Helmet(rider: rider.userId)
+                RiderPicture(rider: rider.userId, photo: rider.photoId)
                 VStack(alignment: .leading) {
                     Text(rider.userId == myId ? "You" : rider.displayName).font(.headline)
                     if let role = rider.role.label {

@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Posts and clubs.
+/// Posts, clubs and other riders.
 struct CommunityView: View {
-    enum Section: String, CaseIterable { case posts = "Posts", clubs = "Clubs" }
+    enum Section: String, CaseIterable { case posts = "Posts", clubs = "Clubs", riders = "Riders" }
 
+    @Environment(Session.self) private var session
     @State private var path = NavigationPath()
     @State private var section = Section.posts
 
@@ -13,9 +14,19 @@ struct CommunityView: View {
                 switch section {
                 case .posts: FeedView(path: $path, section: $section)
                 case .clubs: ClubsView(path: $path, section: $section)
+                case .riders: RidersView(section: $section)
                 }
             }
             .navigationTitle("Community")
+            // The rider tapped a notification about a post.
+            .task(id: session.postToOpen) {
+                guard let id = session.postToOpen else { return }
+                section = .posts
+                path = NavigationPath()
+                let post = try? await session.api.post(id)
+                session.postToOpen = nil
+                if let post { path.append(PostLink(post: post)) }
+            }
         }
     }
 }
@@ -72,10 +83,6 @@ struct ClubsView: View {
                             RideRow(ride: ride)
                         }
                     }
-                }
-                Section {
-                    NavigationLink("Following") { RiderListView(kind: .following) }
-                    NavigationLink("Followers") { RiderListView(kind: .followers) }
                 }
             }
         }

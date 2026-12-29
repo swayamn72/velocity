@@ -77,7 +77,9 @@ struct LevelView: View {
     private func card(_ level: Level) -> some View {
         VStack(spacing: 12) {
             DottedLabel("Level \(level.level)")
-            if let id = session.profile?.id { Helmet(rider: id, size: 104) }
+            if let me = session.profile {
+                RiderPicture(rider: me.id, photo: me.photoId, size: 104)
+            }
             Text(level.name).font(.title.bold())
             ProgressView(value: level.progress).tint(Theme.onGradient)
             Text("\(level.xp) of \(level.nextXp) XP").font(.subheadline.weight(.semibold))

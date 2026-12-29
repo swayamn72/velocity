@@ -11,10 +11,10 @@ struct JPEG: Encodable, Equatable {
     init(data: Data) { self.data = data }
 
     /// Empty if this isn't a picture.
-    static func from(_ item: PhotosPickerItem) async throws -> JPEG? {
+    static func from(_ item: PhotosPickerItem, longestSide: CGFloat = 1600) async throws -> JPEG? {
         guard let original = try await item.loadTransferable(type: Data.self) else { return nil }
         // This takes a moment, so it must not stop the screen.
-        let small = await Task.detached { JPEG.shrink(original) }.value
+        let small = await Task.detached { JPEG.shrink(original, longestSide: longestSide) }.value
         return small.map(JPEG.init)
     }
 

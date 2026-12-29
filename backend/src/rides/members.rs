@@ -1,15 +1,18 @@
-//! Every way into a ride goes through the host. Invite links and public rides both
-//! create a request, and the host approves or declines it.
+//! Every way into a ride goes through the host. Invite links and public rides both create a
+//! request, and the host approves or declines it. Only riders the host invited personally, see
+//! `invites`, are in as soon as they say yes.
 
 use super::check_bike;
 use super::join_form::{Answers, JoinForm};
 use super::status::lock_as_host;
-use super::view::{self, Member, Ride, Summary, not_blocked_by_host, open_to_viewer};
+use super::view::{
+    self, Member, Ride, Summary, invited_viewer, not_blocked_by_host, open_to_viewer,
+};
 use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, JsonBody, PathPart};
 use crate::profile;
-use crate::push::{Notification, To};
+use crate::push::{Kind, Notification, Opens, To};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -80,28 +83,26 @@ pub async fn join_by_invite(
     JsonBody(join): JsonBody<Join>,
 ) -> Result<Json<Ride>, ApiError> {
     let mut transaction = state.database.begin().await?;
-    // FOR SHARE: many people can ask at once, but the ride can't be cancelled meanwhile.
+    // The lock makes joins take turns, so the last place can't be given away twice.
     let ride: RideToJoin = sqlx::query_as(concat!(
         "SELECT r.id, r.status, r.max_riders, r.join_form FROM rides r WHERE r.invite_code = $2 AND ",
         not_blocked_by_host!(),
-        " FOR SHARE"
+        " FOR NO KEY UPDATE"
     ))
     .bind(user.user_id)
     .bind(code)
     .fetch_optional(&mut *transaction)
     .await?
     .ok_or(ApiError::NotFound)?;
-    let is_new = ask_to_join(&mut transaction, &ride, user.user_id, join).await?;
+    let result = ask_to_join(&mut transaction, &ride, user.user_id, join).await?;
     transaction.commit().await?;
-    if is_new {
-        tell_host(&state, ride.id, user.user_id).await?;
-    }
+    tell_host(&state, ride.id, user.user_id, result).await?;
 
     let ride = view::load(&state.database, ride.id, user.user_id).await?;
     Ok(Json(ride))
 }
 
-/// `POST /rides/{id}/join`: for public rides, and rides of a club I'm in.
+/// `POST /rides/{id}/join`: for public rides, rides of a club I'm in, and rides I'm invited to.
 pub async fn join(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -111,35 +112,43 @@ pub async fn join(
     let mut transaction = state.database.begin().await?;
     let ride: RideToJoin = sqlx::query_as(concat!(
         "SELECT r.id, r.status, r.max_riders, r.join_form FROM rides r
-         WHERE r.id = $2 AND ",
+         WHERE r.id = $2 AND (",
         open_to_viewer!(),
-        " AND ",
+        " OR ",
+        invited_viewer!(),
+        ") AND ",
         not_blocked_by_host!(),
-        " FOR SHARE"
+        " FOR NO KEY UPDATE"
     ))
     .bind(user.user_id)
     .bind(ride_id)
     .fetch_optional(&mut *transaction)
     .await?
     .ok_or(ApiError::NotFound)?;
-    let is_new = ask_to_join(&mut transaction, &ride, user.user_id, join).await?;
+    let result = ask_to_join(&mut transaction, &ride, user.user_id, join).await?;
     transaction.commit().await?;
-    if is_new {
-        tell_host(&state, ride.id, user.user_id).await?;
-    }
+    tell_host(&state, ride.id, user.user_id, result).await?;
 
     let ride = view::load(&state.database, ride_id, user.user_id).await?;
     Ok(Json(ride))
 }
 
-/// Returns whether this is a new request. Asking again changes nothing, so a phone with bad
-/// signal can safely repeat it.
+#[derive(PartialEq)]
+enum Joined {
+    /// Asked before, or already in.
+    NoChange,
+    Asked,
+    /// The host had invited them.
+    In,
+}
+
+/// Asking again changes nothing, so a phone with bad signal can safely repeat it.
 async fn ask_to_join(
     connection: &mut PgConnection,
     ride: &RideToJoin,
     user_id: Uuid,
     join: Join,
-) -> Result<bool, ApiError> {
+) -> Result<Joined, ApiError> {
     let my_status: Option<String> =
         sqlx::query_scalar("SELECT status FROM ride_members WHERE ride_id = $1 AND user_id = $2")
             .bind(ride.id)
@@ -147,7 +156,7 @@ async fn ask_to_join(
             .fetch_optional(&mut *connection)
             .await?;
     match my_status.as_deref() {
-        Some("requested" | "approved") => return Ok(false),
+        Some("requested" | "approved") => return Ok(Joined::NoChange),
         // The host already said no. Only the host can change that.
         Some("declined" | "removed") => return Err(ApiError::CannotJoin),
         _ => {}
@@ -165,24 +174,54 @@ async fn ask_to_join(
         None => None,
     };
 
+    let is_invited = sqlx::query(
+        "DELETE FROM ride_invites WHERE ride_id = $1 AND user_id = $2 AND status = 'open'",
+    )
+    .bind(ride.id)
+    .bind(user_id)
+    .execute(&mut *connection)
+    .await?
+    .rows_affected()
+        > 0;
+
     // The last line matters if the same person asks twice at the same moment.
     let added = sqlx::query(
-        "INSERT INTO ride_members (ride_id, user_id, bike_id, answers) VALUES ($1, $2, $3, $4)
+        "INSERT INTO ride_members (ride_id, user_id, bike_id, answers, status, joined_at)
+         VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN 'approved' ELSE 'requested' END,
+                 CASE WHEN $5 THEN now() END)
          ON CONFLICT (ride_id, user_id) DO UPDATE SET
-             bike_id = excluded.bike_id, answers = excluded.answers, status = 'requested',
-             created_at = now(), joined_at = NULL
+             bike_id = excluded.bike_id, answers = excluded.answers, status = excluded.status,
+             created_at = now(), joined_at = excluded.joined_at
          WHERE ride_members.status = 'left'",
     )
     .bind(ride.id)
     .bind(user_id)
     .bind(join.bike_id)
     .bind(answers.map(DbJson))
+    .bind(is_invited)
     .execute(connection)
     .await?;
-    Ok(added.rows_affected() > 0)
+    Ok(match (added.rows_affected() > 0, is_invited) {
+        (false, _) => Joined::NoChange,
+        (true, false) => Joined::Asked,
+        (true, true) => Joined::In,
+    })
 }
 
-async fn tell_host(state: &AppState, ride_id: Uuid, rider_id: Uuid) -> Result<(), ApiError> {
+async fn tell_host(
+    state: &AppState,
+    ride_id: Uuid,
+    rider_id: Uuid,
+    joined: Joined,
+) -> Result<(), ApiError> {
+    let news = match joined {
+        Joined::NoChange => return Ok(()),
+        Joined::Asked => "wants to join",
+        Joined::In => {
+            state.live.members_changed(ride_id);
+            "is coming along"
+        }
+    };
     let (host_id, ride, name): (Uuid, String, Option<String>) = sqlx::query_as(
         "SELECT r.host_id, r.title, u.name FROM rides r, users u WHERE r.id = $1 AND u.id = $2",
     )
@@ -192,11 +231,11 @@ async fn tell_host(state: &AppState, ride_id: Uuid, rider_id: Uuid) -> Result<()
     .await?;
     let name = name.unwrap_or_else(|| "A rider".to_owned());
     let notification = Notification {
-        ride_id,
-        title: format!("{name} wants to join"),
+        opens: Opens::Ride(ride_id),
+        kind: Kind::Requests,
+        title: format!("{name} {news}"),
         body: ride,
         id: Uuid::new_v4(),
-        urgent: false,
     };
     state
         .push
@@ -269,11 +308,11 @@ pub async fn change(
     let ride = view::load(&state.database, ride_id, user.user_id).await?;
     if is_newly_in {
         let notification = Notification {
-            ride_id,
+            opens: Opens::Ride(ride_id),
+            kind: Kind::Requests,
             title: "You're in".to_owned(),
             body: ride.title().to_owned(),
             id: Uuid::new_v4(),
-            urgent: false,
         };
         state
             .push
@@ -404,7 +443,7 @@ pub async fn leave(
 }
 
 /// People can come and go until the ride is over.
-fn check_open(ride_status: &str) -> Result<(), ApiError> {
+pub fn check_open(ride_status: &str) -> Result<(), ApiError> {
     match ride_status {
         "scheduled" | "live" => Ok(()),
         _ => Err(ApiError::WrongRideState),

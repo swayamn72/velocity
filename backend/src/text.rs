@@ -21,3 +21,10 @@ pub fn clean_lines(text: &str, max_length: usize) -> Result<String, ApiError> {
         Err(ApiError::InvalidRequest)
     }
 }
+
+/// `%`, `_` and `\` have a special meaning in a search, so they are marked as normal letters.
+pub fn for_like(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}

@@ -139,6 +139,9 @@ struct RideView: View {
     private func hostTools(_ ride: RideSummary, _ details: Ride.Details) -> some View {
         if !ride.isOver {
             Section {
+                NavigationLink("Invite riders") {
+                    InviteRidersView(rideId: ride.id, members: Set(details.members.map(\.userId)))
+                }
                 NavigationLink {
                     RequestsView(rideId: ride.id)
                 } label: {
@@ -182,6 +185,9 @@ struct RideView: View {
                 Section { Text("The host said no to your request for this ride.") }
             case .left, nil:
                 Section {
+                    if ride.invited == true {
+                        Text("\(ride.hostName ?? "The host") invites you to this ride.")
+                    }
                     if ride.riderCount >= ride.maxRiders {
                         Text("This ride is full.")
                     } else {
@@ -193,13 +199,25 @@ struct RideView: View {
                                 isAnswering = true
                             }
                         } label: {
-                            Text("Ask to join")
+                            Text(ride.invited == true ? "Join ride" : "Ask to join")
                         }
                         .buttonStyle(.pill(.gradient))
                         .cardRow()
                     }
+                    if ride.invited == true {
+                        AsyncButton {
+                            try await session.api.declineInvite(to: ride.id)
+                            dismiss()
+                        } label: {
+                            Text("I can't come")
+                        }
+                        .buttonStyle(.pill(.glass))
+                        .cardRow()
+                    }
                 } footer: {
-                    Text("If the host approves, you'll see the exact places and the riders.")
+                    Text(ride.invited == true
+                        ? "After joining, you'll see the exact places and the riders."
+                        : "If the host approves, you'll see the exact places and the riders.")
                 }
             }
         }

@@ -27,3 +27,6 @@
 25. **Everyone earns XP equally fast.** Paying never makes it faster. A ride gives at most 300 XP for distance, so that nobody rides on when they are tired.
 26. **Photos are kept in the database** for now. It costs nothing extra and one backup has everything. The phone makes them small first. If they fill the server, only `backend/src/community/photos.rs` has to change.
 27. **All riders can see posts,** like public rides. A post never shows places, and hidden details in photos are removed on the phone and again on the server.
+28. **A rider the host invites personally is in as soon as they say yes,** because the host already chose them. Codes, links and public rides still need the host's approval.
+29. **Riders are found by name or username,** never by email or phone number. Blocked riders can't find each other.
+30. **Help always makes a sound,** and so does a ride that starts or is cancelled. Riders choose the rest. Likes and comments are off at first.

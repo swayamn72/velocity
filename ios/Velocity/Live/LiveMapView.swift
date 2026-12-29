@@ -90,7 +90,8 @@ struct LiveMapView: View {
                         live.name(of: location.userId), coordinate: location.point.coordinate
                     ) {
                         RiderMarker(
-                            rider: location.userId, name: live.name(of: location.userId),
+                            rider: location.userId, photo: live.photo(of: location.userId),
+                            name: live.name(of: location.userId),
                             heading: location.heading, isLeader: location.userId == live.leader,
                             isOld: location.isOld(at: time.date))
                     }
@@ -304,13 +305,14 @@ private struct MapButtonStyle: ButtonStyle {
 
 private struct RiderMarker: View {
     let rider: UUID
+    let photo: UUID?
     let name: String
     let heading: Int?
     let isLeader: Bool
     let isOld: Bool
 
     var body: some View {
-        Helmet(rider: rider, size: 46)
+        RiderPicture(rider: rider, photo: photo, size: 46)
             .grayscale(isOld ? 1 : 0)
             .overlay { Circle().stroke(.white, lineWidth: 3) }
             .overlay {

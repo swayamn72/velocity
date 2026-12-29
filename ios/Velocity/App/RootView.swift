@@ -62,6 +62,15 @@ struct MainView: View {
         .onChange(of: session.rideToOpen, initial: true) {
             if session.rideToOpen != nil { tab = .rides }
         }
+        .onChange(of: session.postToOpen, initial: true) {
+            if session.postToOpen != nil { tab = .community }
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { session.riderToOpen != nil }, set: { if !$0 { session.riderToOpen = nil } })
+        ) {
+            if let rider = session.riderToOpen { RiderView(id: rider) }
+        }
         .onChange(of: session.inviteToOpen, initial: true) {
             if session.inviteToOpen != nil { tab = .rides }
         }

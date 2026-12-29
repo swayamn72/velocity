@@ -35,6 +35,8 @@ pub struct Summary {
     /// Empty if this person never asked to join.
     my_status: Option<String>,
     my_role: Option<String>,
+    /// The host invited this person, who hasn't answered yet.
+    invited: bool,
 }
 
 /// A summary, plus the private details if this person is in the ride.
@@ -71,6 +73,7 @@ pub struct Member {
     user_id: Uuid,
     name: Option<String>,
     photo_url: Option<String>,
+    photo_id: Option<Uuid>,
     role: String,
     bike_make: Option<String>,
     bike_model: Option<String>,
@@ -94,7 +97,9 @@ macro_rules! select_summary {
                  host.id AS host_id, host.name AS host_name, host.photo_url AS host_photo_url,
                  r.club_id, club.name AS club_name,
                  me.status AS my_status,
-                 CASE WHEN me.status = 'approved' THEN me.role END AS my_role",
+                 CASE WHEN me.status = 'approved' THEN me.role END AS my_role,
+                 EXISTS (SELECT FROM ride_invites i WHERE i.ride_id = r.id
+                         AND i.user_id = $1 AND i.status = 'open') AS invited",
             $more_columns,
             " FROM rides r
              JOIN users host ON host.id = r.host_id
@@ -128,18 +133,29 @@ macro_rules! open_to_viewer {
 }
 pub(super) use open_to_viewer;
 
+/// True if the host invited the person looking (`$1`).
+macro_rules! invited_viewer {
+    () => {
+        "EXISTS (SELECT FROM ride_invites i
+                 WHERE i.ride_id = r.id AND i.user_id = $1 AND i.status = 'open')"
+    };
+}
+pub(super) use invited_viewer;
+
 /// Shows a ride to one person. This is the one place that decides who sees what:
 /// - riders in the ride see everything
-/// - people who asked to join, members of the ride's club, and anyone for a public ride, see
+/// - people who asked to join or are invited, members of the ride's club, and anyone for a public ride, see
 ///   the summary
 /// - for everyone else the ride is "not found", so they can't even tell that it exists
 pub async fn load(database: &PgPool, ride_id: Uuid, viewer: Uuid) -> Result<Ride, ApiError> {
     let summary: Summary = sqlx::query_as(select_summary!(
         "",
         "WHERE r.id = $2 AND (me.status IN ('approved', 'requested')
-             OR (",
+             OR ((",
         open_to_viewer!(),
-        " AND ",
+        " OR ",
+        invited_viewer!(),
+        ") AND ",
         not_blocked_by_host!(),
         "))"
     ))
@@ -178,6 +194,21 @@ pub async fn list_mine(database: &PgPool, viewer: Uuid) -> sqlx::Result<Vec<Summ
     sqlx::query_as(select_summary!(
         "",
         "WHERE me.status IN ('approved', 'requested') ORDER BY r.starts_at DESC, r.id LIMIT 100"
+    ))
+    .bind(viewer)
+    .fetch_all(database)
+    .await
+}
+
+/// Rides this person is invited to, soonest first.
+pub async fn list_invited(database: &PgPool, viewer: Uuid) -> sqlx::Result<Vec<Summary>> {
+    sqlx::query_as(select_summary!(
+        "",
+        "WHERE r.status IN ('scheduled', 'live') AND ",
+        invited_viewer!(),
+        " AND ",
+        not_blocked_by_host!(),
+        " ORDER BY r.starts_at, r.id LIMIT 50"
     ))
     .bind(viewer)
     .fetch_all(database)
@@ -253,7 +284,7 @@ async fn load_details(
 
     let is_host = summary.host_id == viewer;
     let members = sqlx::query_as(
-        "SELECT m.user_id, u.name, u.photo_url, m.role,
+        "SELECT m.user_id, u.name, u.photo_url, u.photo_id, m.role,
              b.make AS bike_make, b.model AS bike_model, m.distance_m,
              CASE WHEN EXISTS (
                  SELECT FROM ride_members me
@@ -319,7 +350,7 @@ pub async fn list_requests(
         return Err(ApiError::NotFound);
     }
     let requests = sqlx::query_as(
-        "SELECT m.user_id, u.name, u.photo_url, m.role,
+        "SELECT m.user_id, u.name, u.photo_url, u.photo_id, m.role,
              b.make AS bike_make, b.model AS bike_model, m.distance_m,
              NULL::boolean AS in_closed_channel, m.answers
          FROM ride_members m

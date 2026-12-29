@@ -5,6 +5,7 @@ use super::photos;
 use crate::app::AppState;
 use crate::auth::access::CurrentUser;
 use crate::error::{ApiError, JsonBody, PathPart};
+use crate::push::{Kind, Notification, Opens, To};
 use crate::{profile, text};
 use axum::Json;
 use axum::extract::rejection::QueryRejection;
@@ -87,6 +88,8 @@ macro_rules! may_see {
         )
     };
 }
+
+pub(crate) use may_see;
 
 macro_rules! select_posts {
     ($rest:literal) => {
@@ -237,12 +240,17 @@ pub async fn like(
 ) -> Result<StatusCode, ApiError> {
     let mut transaction = state.database.begin().await?;
     lock_visible(&mut transaction, post_id, user.user_id).await?;
-    sqlx::query("INSERT INTO post_likes (post_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
-        .bind(post_id)
-        .bind(user.user_id)
-        .execute(&mut *transaction)
-        .await?;
+    let added = sqlx::query(
+        "INSERT INTO post_likes (post_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(post_id)
+    .bind(user.user_id)
+    .execute(&mut *transaction)
+    .await?;
     transaction.commit().await?;
+    if added.rows_affected() > 0 {
+        tell_author(&state, post_id, user.user_id, "liked your post", None).await;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -307,11 +315,55 @@ pub async fn add_comment(
     sqlx::query("INSERT INTO post_comments (post_id, author_id, text) VALUES ($1, $2, $3)")
         .bind(post_id)
         .bind(user.user_id)
-        .bind(text)
+        .bind(&text)
         .execute(&mut *transaction)
         .await?;
     transaction.commit().await?;
+    let news = "commented on your post";
+    tell_author(&state, post_id, user.user_id, news, Some(text)).await;
     Ok(StatusCode::CREATED)
+}
+
+/// Likes don't have a text, and are only told once an hour for each post.
+async fn tell_author(
+    state: &AppState,
+    post_id: Uuid,
+    rider: Uuid,
+    news: &str,
+    comment: Option<String>,
+) {
+    let found: sqlx::Result<(Uuid, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT p.author_id, u.name, p.text FROM posts p, users u WHERE p.id = $1 AND u.id = $2",
+    )
+    .bind(post_id)
+    .bind(rider)
+    .fetch_one(&state.database)
+    .await;
+    // The change is already saved, so a problem here must not look like a failure.
+    let Ok((author, name, text)) = found else {
+        return;
+    };
+    if author == rider {
+        return;
+    }
+    let is_like = comment.is_none();
+    let body: String = comment.or(text).unwrap_or_default();
+    let notification = Notification {
+        opens: Opens::Post(post_id),
+        kind: Kind::Posts,
+        title: format!("{} {news}", name.as_deref().unwrap_or("A rider")),
+        body: body.chars().take(150).collect(),
+        id: if is_like { post_id } else { Uuid::new_v4() },
+    };
+    if is_like {
+        state
+            .push
+            .send_once_an_hour(&state.database, author, notification);
+    } else {
+        state
+            .push
+            .send(&state.database, To::Rider(author), notification);
+    }
 }
 
 /// `DELETE /comments/{id}`: its author, or the author of the post.

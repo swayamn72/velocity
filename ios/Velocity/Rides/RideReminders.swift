@@ -11,6 +11,12 @@ enum RideReminders {
         let date: Date
     }
 
+    static let settingKey = "rideReminders"
+    /// Riders can turn them off. They are on at first.
+    private static var isOn: Bool {
+        UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true
+    }
+
     private static let prefix = "ride-reminder-"
 
     /// One a day before and one an hour before, for the next rides the rider is in.
@@ -39,6 +45,7 @@ enum RideReminders {
         if Demo.isOn { return }
         #endif
         await clear()
+        guard isOn else { return }
         let center = UNUserNotificationCenter.current()
         for reminder in plan(for: rides) {
             let content = UNMutableNotificationContent()
