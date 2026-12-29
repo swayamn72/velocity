@@ -16,10 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.swayamn72.velocity.core.ApiError
+import com.swayamn72.velocity.core.Loader
 import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.design.AsyncPillButton
 import com.swayamn72.velocity.design.ErrorDialog
@@ -32,28 +30,14 @@ import com.swayamn72.velocity.design.sectionTitle
 import com.swayamn72.velocity.rides.Totals
 import com.swayamn72.velocity.rides.TotalsCard
 import com.swayamn72.velocity.rides.totals
-import kotlinx.coroutines.launch
 
-class ProfileViewModel(private val session: Session) : ViewModel() {
+class ProfileViewModel(private val session: Session) : Loader() {
     var totals by mutableStateOf<Totals?>(null)
         private set
-    var isLoading by mutableStateOf(false)
-        private set
-    var error by mutableStateOf<Throwable?>(null)
 
-    fun load() {
-        if (isLoading) return
-        isLoading = true
-        viewModelScope.launch {
-            try {
-                totals = session.api.totals()
-                session.reload()
-            } catch (problem: ApiError) {
-                error = problem
-            } finally {
-                isLoading = false
-            }
-        }
+    fun load() = start {
+        totals = session.api.totals()
+        session.reload()
     }
 }
 
@@ -64,7 +48,7 @@ fun ProfileScreen(session: Session) {
     val profile = session.profile ?: return
     GlowScreen(
         "Profile",
-        isRefreshing = model.isLoading && model.totals != null,
+        isRefreshing = model.isRefreshing,
         onRefresh = model::load,
     ) {
         item {

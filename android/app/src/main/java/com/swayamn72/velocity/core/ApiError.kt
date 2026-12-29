@@ -32,6 +32,16 @@ val Throwable.riderMessage: String
             "invalid_google_token" -> "Google login didn't work. Please try again."
             "not_found" -> "This isn't available any more."
             "suspended" -> "This account is suspended, because riders reported it."
+            "ride_full" -> "This ride is full."
+            "cannot_join" -> "Your request was declined, so you can't ask again."
+            "join_form_changed" ->
+                "The host changed the questions. Pull down to refresh the ride, then try again."
+            "wrong_ride_state" -> "The ride has changed in the meantime. Pull down to refresh."
+            "too_many_rides" -> "You can host up to 20 rides at a time."
+            "already_asked" ->
+                "This rider has already asked to join. You can approve them under Requests to join."
+            "too_many_invites" ->
+                "You've invited a lot of riders today. Please try again tomorrow."
             "too_many_requests" -> "That was a lot at once. Please wait a minute."
             "not_logged_in" -> "Please log in again."
             else -> "Something went wrong. Please try again."

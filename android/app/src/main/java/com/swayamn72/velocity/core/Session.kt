@@ -3,9 +3,17 @@ package com.swayamn72.velocity.core
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.swayamn72.velocity.places.NoPlaces
+import com.swayamn72.velocity.places.PlaceFinder
+import com.swayamn72.velocity.rides.InviteCode
 
 /** Who is logged in. Screens read it, and update by themselves when it changes. */
-class Session(val api: ApiClient, private val server: ServerAddress? = null) {
+class Session(
+    val api: ApiClient,
+    private val server: ServerAddress? = null,
+    val places: PlaceFinder = NoPlaces,
+    val choices: Choices = Choices(),
+) {
     sealed interface State {
         data object Loading : State
 
@@ -20,8 +28,17 @@ class Session(val api: ApiClient, private val server: ServerAddress? = null) {
 
     val profile get() = (state as? State.LoggedIn)?.profile
 
+    /** From a QR code that was opened outside the app. */
+    var inviteToOpen by mutableStateOf<InviteCode?>(null)
+
     init {
-        api.onLoggedOut = { state = State.LoggedOut }
+        api.onLoggedOut = ::showLogin
+    }
+
+    private fun showLogin() {
+        // Another rider may log in on this phone.
+        choices.myPhone = null
+        state = State.LoggedOut
     }
 
     /** Continues where the rider left off. */
@@ -45,7 +62,7 @@ class Session(val api: ApiClient, private val server: ServerAddress? = null) {
 
     suspend fun logOut() {
         api.logOut()
-        state = State.LoggedOut
+        showLogin()
     }
 
     suspend fun reload() {

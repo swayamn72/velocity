@@ -68,6 +68,7 @@ kotlin.compilerOptions {
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
+    implementation(libs.code.scanner)
     implementation(libs.compose.material3)
     implementation(libs.coroutines)
     implementation(libs.credentials)
@@ -77,6 +78,7 @@ dependencies {
     implementation(libs.navigation)
     implementation(libs.okhttp)
     implementation(libs.serialization)
+    implementation(libs.zxing)
 
     debugImplementation(libs.compose.test.manifest)
     testImplementation(platform(libs.compose.bom))

@@ -62,7 +62,14 @@ fun RideRow(ride: RideSummary, onClick: () -> Unit) {
             }
             Text(ride.startsAt.asRideDate(), style = MaterialTheme.typography.bodyMedium)
             ride.areas?.let { QuietText(it) }
-            QuietText(listOfNotNull(ride.riders, ride.duration?.asRideTime()).joinToString(" · "))
+            if (ride.status == RideStatus.Scheduled) ride.requirements?.let { QuietText(it) }
+            QuietText(
+                listOfNotNull(
+                    ride.riders,
+                    ride.duration?.asRideTime(),
+                    ride.distanceKm?.let { "about ${it.coerceAtLeast(1)} km away" },
+                ).joinToString(" · "),
+            )
         }
         Icon(painterResource(R.drawable.ic_chevron_right), null, tint = Theme.colours.quietText)
     }

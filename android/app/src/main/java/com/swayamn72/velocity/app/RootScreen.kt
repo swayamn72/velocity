@@ -4,10 +4,10 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -36,12 +37,20 @@ import com.swayamn72.velocity.R
 import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.design.AsyncPillButton
 import com.swayamn72.velocity.design.glow
+import com.swayamn72.velocity.find.FindScreen
 import com.swayamn72.velocity.home.HomeScreen
 import com.swayamn72.velocity.login.LoginScreen
 import com.swayamn72.velocity.login.SetupScreen
 import com.swayamn72.velocity.login.changesServerWhenHeld
 import com.swayamn72.velocity.profile.ProfileScreen
+import com.swayamn72.velocity.rides.InviteCode
+import com.swayamn72.velocity.rides.InviteQrScreen
+import com.swayamn72.velocity.rides.InviteRidersScreen
+import com.swayamn72.velocity.rides.RequestsScreen
+import com.swayamn72.velocity.rides.RideFormScreen
+import com.swayamn72.velocity.rides.RideLinks
 import com.swayamn72.velocity.rides.RideScreen
+import com.swayamn72.velocity.rides.TypeCodeScreen
 import kotlinx.serialization.Serializable
 
 /** Decides which part of the app to show. */
@@ -84,19 +93,42 @@ private fun OfflineScreen(session: Session) {
 internal data object RidesTab
 
 @Serializable
+internal data object FindTab
+
+@Serializable
 internal data object ProfileTab
 
 @Serializable
 internal data object Home
 
 @Serializable
+internal data object Find
+
+@Serializable
 internal data object MyProfile
 
 @Serializable
-internal data class OneRide(val id: String)
+internal data class OneRide(val id: String? = null, val code: String? = null)
+
+@Serializable
+internal data object TypeCode
+
+/** Without an ID it is a new ride. */
+@Serializable
+internal data class RideForm(val id: String? = null)
+
+@Serializable
+internal data class Requests(val ride: String)
+
+@Serializable
+internal data class InviteRiders(val ride: String)
+
+@Serializable
+internal data class InviteQr(val title: String, val code: String)
 
 private enum class Tab(val label: String, @param:DrawableRes val icon: Int, val route: Any) {
     Rides("Rides", R.drawable.ic_map, RidesTab),
+    Find("Find", R.drawable.ic_search, FindTab),
     Profile("Profile", R.drawable.ic_user, ProfileTab),
 }
 
@@ -104,6 +136,12 @@ private enum class Tab(val label: String, @param:DrawableRes val icon: Int, val 
 private fun MainScreen(session: Session) {
     val navigation = rememberNavController()
     val current by navigation.currentBackStackEntryAsState()
+    session.inviteToOpen?.let { code ->
+        LaunchedEffect(code) {
+            session.inviteToOpen = null
+            navigation.navigate(OneRide(code = code.text))
+        }
+    }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
@@ -135,9 +173,21 @@ private fun MainScreen(session: Session) {
         ) {
             navigation<RidesTab>(startDestination = Home) {
                 composable<Home> {
-                    HomeScreen(session, onOpenRide = { navigation.navigate(OneRide(it)) })
+                    HomeScreen(
+                        session,
+                        onOpenRide = { navigation.navigate(OneRide(id = it)) },
+                        onOpenInvite = { navigation.navigate(OneRide(code = it.text)) },
+                        onNewRide = { navigation.navigate(RideForm()) },
+                        onTypeCode = { navigation.navigate(TypeCode) },
+                    )
                 }
-                rideScreen(session, onBack = { navigation.popBackStack() })
+                rideScreens(session, navigation)
+            }
+            navigation<FindTab>(startDestination = Find) {
+                composable<Find> {
+                    FindScreen(session, onOpenRide = { navigation.navigate(OneRide(id = it)) })
+                }
+                rideScreens(session, navigation)
             }
             navigation<ProfileTab>(startDestination = MyProfile) {
                 composable<MyProfile> { ProfileScreen(session) }
@@ -146,6 +196,42 @@ private fun MainScreen(session: Session) {
     }
 }
 
-private fun NavGraphBuilder.rideScreen(session: Session, onBack: () -> Unit) {
-    composable<OneRide> { entry -> RideScreen(session, entry.toRoute<OneRide>().id, onBack) }
+/** The pages about one ride. They can be opened from more than one tab. */
+private fun NavGraphBuilder.rideScreens(session: Session, navigation: NavController) {
+    val back: () -> Unit = { navigation.popBackStack() }
+    composable<OneRide> { entry ->
+        val route = entry.toRoute<OneRide>()
+        RideScreen(
+            session,
+            route.id,
+            route.code?.let(InviteCode::parse),
+            RideLinks(
+                back = back,
+                edit = { navigation.navigate(RideForm(it)) },
+                requests = { navigation.navigate(Requests(it)) },
+                invite = { navigation.navigate(InviteRiders(it)) },
+                qrCode = { ride, code -> navigation.navigate(InviteQr(ride.title, code.text)) },
+            ),
+        )
+    }
+    composable<TypeCode> {
+        TypeCodeScreen(back) { code ->
+            navigation.popBackStack()
+            navigation.navigate(OneRide(code = code.text))
+        }
+    }
+    composable<RideForm> { entry ->
+        val id = entry.toRoute<RideForm>().id
+        RideFormScreen(session, id, onBack = back) { saved ->
+            navigation.popBackStack()
+            // After editing, the page of the ride is already behind the form.
+            if (id == null) navigation.navigate(OneRide(id = saved.id))
+        }
+    }
+    composable<Requests> { RequestsScreen(session, it.toRoute<Requests>().ride, back) }
+    composable<InviteRiders> { InviteRidersScreen(session, it.toRoute<InviteRiders>().ride, back) }
+    composable<InviteQr> { entry ->
+        val route = entry.toRoute<InviteQr>()
+        InviteCode.parse(route.code)?.let { InviteQrScreen(route.title, it, back) }
+    }
 }

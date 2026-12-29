@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -38,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +76,8 @@ fun GlowScreen(
     onBack: (() -> Unit)? = null,
     isRefreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
+    /** Keeps the place in the list while another page is shown. */
+    list: LazyListState = rememberLazyListState(),
     actions: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
@@ -98,18 +104,19 @@ fun GlowScreen(
             )
         },
     ) { space ->
-        val list = @Composable {
+        val rows = @Composable {
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().imePadding(),
+                list,
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = content,
             )
         }
         if (onRefresh == null) {
-            Box(Modifier.padding(space)) { list() }
+            Box(Modifier.padding(space)) { rows() }
         } else {
-            PullToRefreshBox(isRefreshing, onRefresh, Modifier.padding(space)) { list() }
+            PullToRefreshBox(isRefreshing, onRefresh, Modifier.padding(space)) { rows() }
         }
     }
 }
@@ -155,6 +162,17 @@ fun GradientCard(modifier: Modifier = Modifier, content: @Composable ColumnScope
     )
 }
 
+@Composable
+fun LoadingRow() {
+    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
+    }
+}
+
+/** Small grey text that explains the card above it. */
+@Composable
+fun Footnote(text: String) = QuietText(text, Modifier.padding(horizontal = 6.dp))
+
 // Buttons
 
 enum class PillKind { Gradient, Solid, Glass, Help }
@@ -198,7 +216,7 @@ fun PillButton(
     }
 }
 
-/** A button for something that takes a moment. It can't be tapped twice, and shows errors. */
+/** A button for something that takes a moment. */
 @Composable
 fun AsyncPillButton(
     text: String,
@@ -207,16 +225,26 @@ fun AsyncPillButton(
     enabled: Boolean = true,
     action: suspend () -> Unit,
 ) {
+    val work = rememberAsync(action)
+    PillButton(text, work.start, modifier, kind, enabled, work.isWorking)
+}
+
+class AsyncAction(val isWorking: Boolean, val start: () -> Unit)
+
+/** Runs something slow after a tap. It can't be started twice, and shows errors. */
+@Composable
+fun rememberAsync(action: suspend () -> Unit): AsyncAction {
     val scope = rememberCoroutineScope()
+    val newest by rememberUpdatedState(action)
     var isWorking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Throwable?>(null) }
-    PillButton(
-        text,
-        onClick = {
+    ErrorDialog(error) { error = null }
+    return AsyncAction(isWorking) {
+        if (!isWorking) {
             isWorking = true
             scope.launch {
                 try {
-                    action()
+                    newest()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (problem: Exception) {
@@ -225,13 +253,8 @@ fun AsyncPillButton(
                     isWorking = false
                 }
             }
-        },
-        modifier,
-        kind,
-        enabled,
-        isWorking,
-    )
-    ErrorDialog(error) { error = null }
+        }
+    }
 }
 
 /** Shows an error in a small window. */

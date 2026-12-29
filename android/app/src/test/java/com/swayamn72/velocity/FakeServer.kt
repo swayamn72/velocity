@@ -3,6 +3,9 @@ package com.swayamn72.velocity
 import com.swayamn72.velocity.core.ApiClient
 import com.swayamn72.velocity.core.Reply
 import com.swayamn72.velocity.core.TokenStore
+import com.swayamn72.velocity.places.Place
+import com.swayamn72.velocity.places.PlaceFinder
+import com.swayamn72.velocity.places.Point
 import java.io.IOException
 import okhttp3.Request
 import okio.Buffer
@@ -17,6 +20,18 @@ class MemoryTokenStore(var token: String?) : TokenStore {
     override suspend fun delete() {
         token = null
     }
+}
+
+object TestPlaces : PlaceFinder {
+    override suspend fun find(text: String) = listOf(
+        Place(18.7546, 73.4062, "Tiger Point Cafe", "Lonavala"),
+        Place(18.7500, 73.4000, "Tiger Hill", null),
+    )
+
+    override suspend fun describe(point: Point) =
+        Place(point.lat, point.lng, "12 Hill Road", "Bandra")
+
+    override suspend fun here() = Point(19.0596, 72.8295)
 }
 
 val Request.text: String get() = Buffer().also { body?.writeTo(it) }.readUtf8()
@@ -44,7 +59,19 @@ class FakeServer(private val isNew: Boolean = false, loggedIn: Boolean = true) {
             "/me/totals" ->
                 """{"rides": 14, "hosted": 5, "distance_m": 1284000, "longest_m": 212000}"""
             "/rides/hosted" -> hosted.replace("DETAILS", details)
-            "/rides/invited" -> invited
+            "/rides/invited", "/invites/K7M2QX9RTP" -> invited
+            "/rides" -> hosted.replace("DETAILS", details)
+            "/rides/search" -> """{"rides": [$found], "next": null}"""
+            "/rides/found" -> found
+            "/rides/found/join" ->
+                found.replace("\"my_status\": null", "\"my_status\": \"requested\"")
+            "/rides/hosted/start" ->
+                hosted.replace("DETAILS", details).replace("scheduled", "live")
+            "/rides/hosted/requests" -> "[$waiting]"
+            "/rides/hosted/members/6F9619FF-8B86-4D01-B42D-00CF4FC964E3" ->
+                hosted.replace("DETAILS", details)
+            "/rides/hosted/invites" -> if (request.method == "POST") "" else invitedRiders
+            "/me/following" -> following
             else -> return Reply(404, """{"error": "not_found"}""")
         }
         return Reply(200, body)
@@ -85,6 +112,30 @@ class FakeServer(private val isNew: Boolean = false, loggedIn: Boolean = true) {
          "starts_at": "2027-01-16T01:00:00Z", "max_riders": 15, "rider_count": 9,
          "pace": "steady", "experience": "some", "min_engine_cc": 250, "host_id": "kabir",
          "host_name": "Kabir", "my_status": "requested", "invited": false}
+    """
+    private val found = """
+        {"id": "found", "title": "Matheran morning", "status": "scheduled",
+         "visibility": "public", "start_area": "Panvel", "end_area": "Matheran",
+         "starts_at": "2027-01-12T00:30:00Z", "max_riders": 12, "rider_count": 4,
+         "pace": "steady", "experience": "some", "min_engine_cc": 250, "host_id": "meera",
+         "join_form": {"phone": true, "licence": true, "questions": ["Where will you meet us?"]},
+         "host_name": "Meera", "my_status": null, "invited": false, "distance_km": 18}
+    """
+    private val waiting = """
+        {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E3", "name": "Rohan", "role": "rider",
+         "bike_make": "Honda", "bike_model": "CB350",
+         "answers": {"phone": "+919812345678", "has_licence": true,
+                     "questions": [{"question": "Where will you meet us?", "answer": "Panvel"}]}}
+    """
+    private val following = """
+        [{"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "name": "Kabir",
+          "username": "kabir_390"},
+         {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E3", "name": "Rohan",
+          "username": "rohan"}]
+    """
+    private val invitedRiders = """
+        [{"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E4", "name": "Zoya", "username": null,
+          "status": "open"}]
     """
     private val finished = """
         {"id": "finished", "title": "Lavasa loop", "status": "ended", "visibility": "public",

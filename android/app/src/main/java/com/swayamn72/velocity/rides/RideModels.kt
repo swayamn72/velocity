@@ -1,7 +1,7 @@
 package com.swayamn72.velocity.rides
 
-import com.swayamn72.velocity.core.ApiClient
 import com.swayamn72.velocity.core.InstantSerializer
+import com.swayamn72.velocity.places.Place
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.SerialName
@@ -35,16 +35,34 @@ enum class Role(val label: String?) {
 }
 
 @Serializable
-enum class Pace(val label: String) {
-    @SerialName("relaxed") Relaxed("Relaxed"),
-    @SerialName("steady") Steady("Steady"),
+enum class Visibility(val label: String) {
+    @SerialName("invite_only") InviteOnly("Only people I invite"),
+    @SerialName("public") Everyone("Everyone nearby"),
+}
+
+/** How a ride is ridden. It is about breaks, because Velocity never rewards speed. */
+@Serializable
+enum class Pace(val title: String, val label: String) {
+    @SerialName("relaxed") Relaxed("Relaxed", "Relaxed, many breaks"),
+    @SerialName("steady") Steady("Steady", "Steady, few breaks"),
 }
 
 @Serializable
-enum class Experience(val label: String) {
-    @SerialName("anyone") Anyone("Anyone"),
-    @SerialName("some") Some("Some group rides"),
-    @SerialName("experienced") Experienced("Experienced riders"),
+enum class Experience(
+    /** What the host asks for. */
+    val label: String,
+    /** What riders say about themselves. */
+    val ownLabel: String,
+) {
+    @SerialName("anyone") Anyone("Anyone", "New to group rides"),
+    @SerialName("some") Some("Some group rides", "Some group rides"),
+    @SerialName("experienced") Experienced("Experienced riders", "Experienced"),
+}
+
+object EngineSize {
+    val choices = listOf(0, 150, 250, 350, 500, 650)
+
+    fun label(cc: Int) = if (cc == 0) "Any bike" else "From $cc cc"
 }
 
 /** What anyone who may see the ride can know. It has no exact places. */
@@ -83,6 +101,14 @@ interface RideFacts {
         }
 
     val areas get() = listOfNotNull(startArea, endArea).joinToString(" to ").ifEmpty { null }
+
+    /** Such as "Steady, few breaks · From 350 cc". Only what is special. */
+    val requirements: String?
+        get() = listOfNotNull(
+            pace.label.takeIf { pace != Pace.Relaxed },
+            experience.label.takeIf { experience != Experience.Anyone },
+            EngineSize.label(minEngineCc).takeIf { minEngineCc > 0 },
+        ).joinToString(" · ").ifEmpty { null }
 
     val statusLabel: String?
         get() = when {
@@ -123,6 +149,8 @@ data class RideSummary(
     override val minEngineCc: Int = 0,
     override val myStatus: MemberStatus? = null,
     override val invited: Boolean = false,
+    /** Only in search results. A little wrong on purpose, to keep the exact start private. */
+    val distanceKm: Int? = null,
 ) : RideFacts
 
 /** The same facts, plus the private details if this rider is in the ride. */
@@ -146,6 +174,8 @@ data class Ride(
     override val minEngineCc: Int = 0,
     override val myStatus: MemberStatus? = null,
     override val invited: Boolean = false,
+    val visibility: Visibility,
+    val joinForm: JoinForm? = null,
     val details: RideDetails? = null,
 ) : RideFacts
 
@@ -158,11 +188,10 @@ data class RideDetails(
     val stops: List<Place> = emptyList(),
     /** Only for the host. */
     val inviteCode: String? = null,
+    /** How many riders are waiting. Only for the host. */
+    val requestCount: Int? = null,
     val members: List<Member>,
 )
-
-@Serializable
-data class Place(val lat: Double, val lng: Double, val name: String, val area: String? = null)
 
 @Serializable
 data class Member(
@@ -173,6 +202,8 @@ data class Member(
     val bikeModel: String? = null,
     /** Empty until their phone has sent it. */
     val distanceM: Int? = null,
+    /** What they filled in when they asked to join. Only for the host. */
+    val answers: JoinAnswers? = null,
 ) {
     val displayName get() = name ?: "Deleted rider"
     val bike get() = if (bikeMake != null && bikeModel != null) "$bikeMake $bikeModel" else null
@@ -181,13 +212,3 @@ data class Member(
 /** Everything a rider did in finished rides. */
 @Serializable
 data class Totals(val rides: Int, val hosted: Int, val distanceM: Int, val longestM: Int)
-
-// What the app asks the backend about rides.
-
-suspend fun ApiClient.myRides(): List<RideSummary> = get("/me/rides")
-
-suspend fun ApiClient.myInvites(): List<RideSummary> = get("/me/invites")
-
-suspend fun ApiClient.totals(): Totals = get("/me/totals")
-
-suspend fun ApiClient.ride(id: String): Ride = get("/rides/$id")
