@@ -15,3 +15,5 @@
 13. **Crash detection is off by default** until it is tested on real roads. It asks the group for help, never emergency services.
 14. **The owner approves everyone in a club,** like the host of a ride. Club rides are visible to all members.
 15. **The look is "glass":** soft glows, see-through cards, one bright gradient for the most important thing, and helmets for riders. The colours are in `ios/Velocity/Design/Theme.swift` and `AccentColor`. Red is only for asking for help. Lists and forms stay Apple's own underneath, so that VoiceOver, large text and swipes keep working. The pictures were made with Codex.
+16. **No maximum speed,** not even in private. XP, if it is built, is for finished rides, distance, hosting and new places.
+17. **Join forms may ask for a blood group, but not a licence number.** The blood group is health data: always optional, encrypted, asked with clear consent, seen only by the host, and deleted from the ride after it ends. A licence number can't be checked by us and would do harm if it leaked, so riders only confirm that they have a valid licence.
