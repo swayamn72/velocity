@@ -32,7 +32,7 @@ Run the tests with `cargo test`. The database must be running. Each test gets it
 
 ## Build the iPhone app
 
-Every push that changes `ios/` builds and tests the app on GitHub. Open the run under **Actions** and download **screens** to see pictures of the app.
+Pushing a tag such as `iphone-1` builds and tests the app on GitHub, once a batch of features is ready. Open the run under **Actions** and download **screens** to see pictures of the app.
 
 On a Mac with Xcode 26:
 
