@@ -108,6 +108,7 @@ struct LiveMapView: View {
                         coordinate: end.point.coordinate)
                 }
             }
+            .overlay(alignment: .bottomTrailing) { mapButtons.padding(12) }
             .safeAreaInset(edge: .top) { notices(at: time.date) }
             .safeAreaInset(edge: .bottom) { controls(at: time.date) }
             .onChange(of: time.date) { live.checkGroup() }
@@ -212,18 +213,7 @@ struct LiveMapView: View {
     private func controls(at now: Date) -> some View {
         VStack(spacing: 12) {
             RouteStrip(live: live, now: now) { isShowingRiders = true }
-            HStack {
-                Button("Group", systemImage: "viewfinder") { camera = .automatic }
-                Button("Nearby", systemImage: "wrench.and.screwdriver") {
-                    isLookingNearby = true
-                }
-                if live.canRegroup {
-                    Button("Regroup", systemImage: "mappin.and.ellipse") {
-                        isChoosingRegroup = true
-                    }
-                }
-            }
-            .buttonStyle(.pill(.glass, height: 46))
+            WalkieView(live: live)
             // Large, because riders wear gloves.
             HStack(spacing: 12) {
                 signalButton(.fuel) { live.send(.fuel) }
@@ -238,6 +228,18 @@ struct LiveMapView: View {
                 .clipShape(.rect(topLeadingRadius: 32, topTrailingRadius: 32))
                 .ignoresSafeArea(edges: .bottom)
         }
+    }
+
+    private var mapButtons: some View {
+        VStack(spacing: 10) {
+            Button("Show the whole group", systemImage: "viewfinder") { camera = .automatic }
+            Button("Nearby", systemImage: "wrench.and.screwdriver") { isLookingNearby = true }
+            if live.canRegroup {
+                Button("Regroup", systemImage: "mappin.and.ellipse") { isChoosingRegroup = true }
+            }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(MapButtonStyle())
     }
 
     private func signalButton(_ kind: SignalKind, action: @escaping () -> Void) -> some View {
@@ -284,6 +286,17 @@ private extension LiveRide.Outgoing {
         case .sent: "checkmark.circle.fill"
         case .failed: "exclamationmark.circle"
         }
+    }
+}
+
+private struct MapButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.title3.weight(.semibold))
+            .frame(width: 52, height: 52)
+            .background(Theme.panel.opacity(0.94), in: .circle)
+            .contentShape(.circle)
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 

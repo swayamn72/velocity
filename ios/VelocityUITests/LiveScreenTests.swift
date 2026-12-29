@@ -20,6 +20,19 @@ final class LiveScreenTests: XCTestCase {
             capture("27-riders-\(mode)")
             app.buttons["Done"].tap()
 
+            app.buttons["Walkie-talkie"].tap()
+            let talk = app.buttons["Hold to talk"]
+            XCTAssert(talk.waitForExistence(timeout: 10))
+            capture("29-walkie-\(mode)")
+            // A short tap keeps the microphone on, and the next one turns it off.
+            talk.tap()
+            let talking = app.buttons["You're talking"]
+            XCTAssert(talking.waitForExistence(timeout: 10))
+            capture("30-talking-\(mode)")
+            talking.tap()
+            XCTAssert(talk.waitForExistence(timeout: 10))
+            app.buttons["Turn off walkie-talkie"].tap()
+
             app.buttons["Emergency contacts"].tap()
             XCTAssert(app.staticTexts["Father"].waitForExistence(timeout: 10))
             app.buttons["Done"].tap()

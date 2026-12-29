@@ -62,8 +62,9 @@ targets:
         NSLocationWhenInUseUsageDescription: Velocity uses your location to find rides near you and to open the map where you are. During a live ride it is shared with your group.
         NSCameraUsageDescription: Velocity uses the camera to scan the QR code of a ride.
         NSPhotoLibraryAddUsageDescription: Velocity saves your ride recap to your photos when you choose Save Image.
-        # Keeps the live ride going with the screen off.
-        UIBackgroundModes: [location]
+        NSMicrophoneUsageDescription: Velocity uses the microphone while you talk to your group on the walkie-talkie. Nothing is recorded.
+        # Keeps the live ride and the walkie-talkie going with the screen off.
+        UIBackgroundModes: [location, audio]
         APIBaseURL: $(API_BASE_URL)
         AppleLogin: $(APPLE_LOGIN)
         GIDClientID: $(GOOGLE_IOS_CLIENT_ID)

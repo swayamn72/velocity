@@ -117,11 +117,11 @@ enum Demo {
            "regroup": {"lat": 18.9, "lng": 73.25, "name": "Khopoli fuel station", "area": null},
            "invite_code": "K7M2QX9RTP", "request_count": 2,
            "members": [
-             {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "name": "Asha", "role": "host",
+             {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "name": "Asha", "role": "host", "in_closed_channel": true,
               "bike_make": "Royal Enfield", "bike_model": "Himalayan"},
-             {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "name": "Kabir", "role": "sweep",
+             {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "name": "Kabir", "role": "sweep", "in_closed_channel": true,
               "bike_make": "KTM", "bike_model": "390 Adventure"},
-             {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "name": "Meera", "role": "rider",
+             {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "name": "Meera", "role": "rider", "in_closed_channel": false,
               "bike_make": null, "bike_model": null}]}}
         """
 
@@ -237,15 +237,40 @@ private final class DemoSocket: LiveSocket {
         ]
     }()
 
-    func receive() async throws -> String {
-        if let next = messages.popLast() { return next }
-        try await Task.sleep(for: .seconds(3600))
-        return "{}"
+    func receive() async throws -> SocketMessage {
+        while messages.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        return .text(messages.removeLast())
     }
 
-    func send(_ text: String) async throws {}
+    func send(_ message: SocketMessage) async throws {
+        guard case .text(let text) = message, text.contains(#""talk""#) else { return }
+        messages.append(#"{"type": "talk_allowed", "channel": "group"}"#)
+    }
+
     func ping(onAnswer: @escaping @Sendable () -> Void) { onAnswer() }
     func close() {}
+}
+
+/// A walkie-talkie without a microphone or a speaker.
+final class SilentAudio: VoiceAudio {
+    private var microphone: AsyncStream<Data>.Continuation?
+
+    func start() throws {}
+    func stop() {}
+    func newSpeaker() {}
+    func play(_ packet: Data) {}
+    func finishSpeaker() {}
+
+    func record() async throws -> AsyncStream<Data> {
+        let (packets, microphone) = AsyncStream.makeStream(of: Data.self)
+        self.microphone = microphone
+        return packets
+    }
+
+    func stopRecording() {
+        microphone?.finish()
+        microphone = nil
+    }
 }
 
 final class MemoryTokenStore: TokenStore {

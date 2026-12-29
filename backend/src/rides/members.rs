@@ -21,12 +21,16 @@ pub struct Join {
     bike_id: Option<Uuid>,
 }
 
-/// The host sends one of these: `{"status": "approved"}` or `{"role": "sweep"}`.
+/// The host sends one of these: `{"status": "approved"}`, `{"role": "sweep"}` or
+/// `{"closed_channel": true}`.
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MemberChange {
     Status(NewStatus),
     Role(NewRole),
+    /// Whether they are in the closed channel of the walkie-talkie.
+    #[serde(rename = "closed_channel")]
+    ClosedChannel(bool),
 }
 
 #[derive(Deserialize)]
@@ -215,6 +219,7 @@ pub async fn change(
     check_open(&ride_status)?;
     let is_removal = matches!(change, MemberChange::Status(NewStatus::Removed));
     let mut is_newly_in = false;
+    let mut closed_channel = None;
     match change {
         MemberChange::Status(status) => {
             let new = set_status(&mut transaction, ride_id, member_id, status, max_riders).await?;
@@ -223,8 +228,26 @@ pub async fn change(
         MemberChange::Role(role) => {
             set_role(&mut transaction, ride_id, member_id, role).await?;
         }
+        MemberChange::ClosedChannel(is_in) => {
+            let changed = sqlx::query(
+                "UPDATE ride_members SET in_closed_channel = $3
+                 WHERE ride_id = $1 AND user_id = $2 AND status = 'approved'",
+            )
+            .bind(ride_id)
+            .bind(member_id)
+            .bind(is_in)
+            .execute(&mut *transaction)
+            .await?;
+            if changed.rows_affected() == 0 {
+                return Err(ApiError::NotFound);
+            }
+            closed_channel = Some(is_in);
+        }
     }
     transaction.commit().await?;
+    if let Some(is_in) = closed_channel {
+        state.live.closed_channel(ride_id, member_id, is_in);
+    }
     if is_removal {
         state.live.remove(ride_id, member_id);
     } else {
@@ -281,7 +304,7 @@ async fn set_status(
     };
 
     sqlx::query(
-        "UPDATE ride_members SET status = $3, role = 'rider',
+        "UPDATE ride_members SET status = $3, role = 'rider', in_closed_channel = false,
              joined_at = CASE WHEN $3 = 'approved' THEN now() ELSE joined_at END
          WHERE ride_id = $1 AND user_id = $2",
     )

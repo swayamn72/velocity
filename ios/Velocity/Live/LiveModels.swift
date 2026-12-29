@@ -44,6 +44,10 @@ struct LiveMessage: Decodable {
     let type: String
     let locations: [LiveLocation]?
     let signal: Signal?
+    /// The next three are for the walkie-talkie.
+    let channel: VoiceChannel?
+    let userId: UUID?
+    let by: UUID?
 }
 
 extension APIClient {

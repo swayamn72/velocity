@@ -99,7 +99,12 @@ final class Session {
         guard let profile else { return nil }
         if let live, live.rideId == ride, !live.isOver { return live }
         live?.stop()
-        let new = LiveRide(rideId: ride, myId: profile.id, api: api, openSocket: openSocket)
+        var audio: VoiceAudio = PhoneAudio()
+        #if DEBUG
+        if Demo.isOn { audio = SilentAudio() }
+        #endif
+        let new = LiveRide(
+            rideId: ride, myId: profile.id, api: api, audio: audio, openSocket: openSocket)
         #if DEBUG
         new.start(sharingLocation: !Demo.isOn)
         #else

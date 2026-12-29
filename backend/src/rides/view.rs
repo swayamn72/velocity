@@ -72,6 +72,8 @@ pub struct Member {
     bike_model: Option<String>,
     /// How far they rode. Empty until their phone has sent it.
     distance_m: Option<i32>,
+    /// Only for riders who are in the closed channel themselves.
+    in_closed_channel: Option<bool>,
 }
 
 /// The start of every summary query. `$1` is always the person looking.
@@ -245,7 +247,12 @@ async fn load_details(
 
     let members = sqlx::query_as(
         "SELECT m.user_id, u.name, u.photo_url, m.role,
-             b.make AS bike_make, b.model AS bike_model, m.distance_m
+             b.make AS bike_make, b.model AS bike_model, m.distance_m,
+             CASE WHEN EXISTS (
+                 SELECT FROM ride_members me
+                 WHERE me.ride_id = $1 AND me.user_id = $2
+                   AND (me.role = 'host' OR me.in_closed_channel))
+             THEN m.role = 'host' OR m.in_closed_channel END AS in_closed_channel
          FROM ride_members m
          JOIN users u ON u.id = m.user_id
          LEFT JOIN bikes b ON b.id = m.bike_id
@@ -253,6 +260,7 @@ async fn load_details(
          ORDER BY m.role <> 'host', m.joined_at, m.user_id",
     )
     .bind(summary.id)
+    .bind(viewer)
     .fetch_all(database)
     .await?;
 
@@ -304,7 +312,8 @@ pub async fn list_requests(
     }
     let requests = sqlx::query_as(
         "SELECT m.user_id, u.name, u.photo_url, m.role,
-             b.make AS bike_make, b.model AS bike_model, m.distance_m
+             b.make AS bike_make, b.model AS bike_model, m.distance_m,
+             NULL::boolean AS in_closed_channel
          FROM ride_members m
          JOIN users u ON u.id = m.user_id
          LEFT JOIN bikes b ON b.id = m.bike_id

@@ -14,7 +14,7 @@ struct MemberList: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        Section("Riders") {
+        Section {
             ForEach(members) { member in
                 HStack(spacing: 14) {
                     Helmet(rider: member.userId)
@@ -29,6 +29,11 @@ struct MemberList: View {
                         }
                     }
                     Spacer()
+                    if member.inClosedChannel == true {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("In the closed channel")
+                    }
                     if let label = member.role.label {
                         Text(label).foregroundStyle(.secondary)
                     }
@@ -36,6 +41,13 @@ struct MemberList: View {
                         menu(for: member)
                     }
                 }
+            }
+        } header: {
+            Text("Riders")
+        } footer: {
+            if ride.hostId == session.profile?.id, !ride.isOver {
+                Text("The closed channel is a second walkie-talkie channel. Only you and the "
+                    + "riders you add can hear it.")
             }
         }
         .sheet(item: $showing) { RiderView(id: $0.userId) }
@@ -75,6 +87,14 @@ struct MemberList: View {
                                         role, of: member.userId, in: ride.id))
                             }
                         }
+                    }
+                }
+                let isIn = member.inClosedChannel == true
+                Button(isIn ? "Take out of closed channel" : "Add to closed channel") {
+                    attempt {
+                        onChange(
+                            try await session.api.setClosedChannel(
+                                !isIn, of: member.userId, in: ride.id))
                     }
                 }
                 Button("Remove from ride", role: .destructive) {

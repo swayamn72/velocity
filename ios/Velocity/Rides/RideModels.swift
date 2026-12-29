@@ -87,6 +87,8 @@ struct Member: Decodable, Equatable, Identifiable {
     let bikeModel: String?
     /// Empty until their phone has sent it.
     var distanceM: Int?
+    /// Empty for riders who aren't in the closed channel themselves.
+    var inClosedChannel: Bool?
 
     var id: UUID { userId }
     var displayName: String { name ?? "Deleted rider" }

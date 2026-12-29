@@ -81,6 +81,11 @@ extension APIClient {
         try await send("PATCH", "/rides/\(id)/members/\(rider)", ["role": role])
     }
 
+    /// The closed channel of the walkie-talkie.
+    func setClosedChannel(_ isIn: Bool, of rider: UUID, in id: UUID) async throws -> Ride {
+        try await send("PATCH", "/rides/\(id)/members/\(rider)", ["closed_channel": isIn])
+    }
+
     // MARK: - Safety
 
     func block(_ rider: UUID) async throws {

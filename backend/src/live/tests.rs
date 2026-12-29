@@ -16,11 +16,11 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 use uuid::Uuid;
 
 /// The live map on one phone.
-struct Phone(WebSocketStream<MaybeTlsStream<TcpStream>>);
+pub struct Phone(WebSocketStream<MaybeTlsStream<TcpStream>>);
 
 impl Phone {
     /// Fails with the status of the reply if the server refuses.
-    async fn connect(address: &str, ride: &str, token: &str) -> Result<Self, u16> {
+    pub async fn connect(address: &str, ride: &str, token: &str) -> Result<Self, u16> {
         let mut request = format!("ws://{address}{ride}/live")
             .into_client_request()
             .unwrap();
@@ -33,7 +33,7 @@ impl Phone {
         }
     }
 
-    async fn send(&mut self, message: Value) {
+    pub async fn send(&mut self, message: Value) {
         let text = message.to_string();
         self.0.send(Message::text(text)).await.unwrap();
     }
@@ -44,7 +44,7 @@ impl Phone {
     }
 
     /// The next message, or `null` when the server closed the connection.
-    async fn next(&mut self) -> Value {
+    pub async fn next(&mut self) -> Value {
         let wait = async {
             loop {
                 match self.0.next().await {
@@ -59,10 +59,49 @@ impl Phone {
             .expect("no message came")
     }
 
-    async fn expect(&mut self, kind: &str) -> Value {
+    pub async fn expect(&mut self, kind: &str) -> Value {
         let message = self.next().await;
         assert_eq!(message["type"], kind, "{message}");
         message
+    }
+
+    pub async fn send_sound(&mut self, sound: &[u8]) {
+        self.0.send(Message::binary(sound.to_vec())).await.unwrap();
+    }
+
+    /// The next piece of sound. Fails if something else comes first.
+    pub async fn next_sound(&mut self) -> Vec<u8> {
+        let wait = async {
+            loop {
+                match self.0.next().await {
+                    Some(Ok(Message::Binary(sound))) => return sound.to_vec(),
+                    Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+                    other => panic!("expected sound, got {other:?}"),
+                }
+            }
+        };
+        timeout(Duration::from_secs(5), wait)
+            .await
+            .expect("no sound came")
+    }
+
+    /// Waits until the server has handled everything from this phone, and checks that
+    /// nothing else was on its way to it.
+    pub async fn settle(&mut self) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        self.0.send(Message::Ping("settle".into())).await.unwrap();
+        let wait = async {
+            loop {
+                match self.0.next().await {
+                    Some(Ok(Message::Pong(data))) if data == "settle" => return,
+                    Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+                    other => panic!("expected nothing, got {other:?}"),
+                }
+            }
+        };
+        timeout(Duration::from_secs(5), wait)
+            .await
+            .expect("no answer to the ping");
     }
 
     async fn expect_goodbye(&mut self, kind: &str) {
@@ -72,7 +111,7 @@ impl Phone {
 }
 
 /// A live ride with a host and a friend.
-async fn live_ride(host: &Rider<'_>, friend: &Rider<'_>) -> (String, String) {
+pub async fn live_ride(host: &Rider<'_>, friend: &Rider<'_>) -> (String, String) {
     let (ride, invite) = create(host, new_ride()).await;
     add(host, friend, &invite).await;
     act(host, &ride, "start").await;

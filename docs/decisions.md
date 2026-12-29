@@ -20,3 +20,6 @@
 18. **QR codes contain `velocity://join/CODE`.** The iPhone's camera opens Velocity with it, without a website or a paid account. It only lets someone ask to join, so the host still decides.
 19. **Ride reminders are made by the phone,** a day and an hour before. They work without the paid Apple account and without signal. If a host changes the time, a rider's phone knows it after they open Velocity.
 20. **Each phone works out distances and arrival times itself,** from the planned route and the locations it already gets. The backend does nothing extra.
+21. **The walkie-talkie uses the live map's connection.** It needs no other company or server, and works wherever the live map works. One rider talks at a time in a channel, for at most a minute. Voice is passed on and never stored. It uses about 2.5 kB a second. When the signal is bad, voice comes late rather than broken.
+22. **The host chooses who is in the closed channel,** and is always in it. Only riders in it can see who else is.
+23. **Payments and weather come later.** Weather waits for the paid Apple account.

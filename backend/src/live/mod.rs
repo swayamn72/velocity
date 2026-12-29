@@ -2,6 +2,7 @@
 //! - this file: remembers the latest locations and passes news to everyone in a ride
 //! - `socket`: the conversation with one phone
 //! - `signals`: fuel, stop and help
+//! - `voice`: the walkie-talkie
 //!
 //! Locations are only ever kept here, in memory. They are gone when the ride ends or the
 //! server restarts. It also means that all phones must be connected to the same server.
@@ -10,6 +11,9 @@ pub mod signals;
 pub mod socket;
 #[cfg(test)]
 mod tests;
+pub mod voice;
+#[cfg(test)]
+mod voice_tests;
 
 use axum::extract::ws::Utf8Bytes;
 use chrono::{DateTime, Utc};
@@ -20,6 +24,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::broadcast;
 use uuid::Uuid;
+use voice::{Channel, MAX_WAITING_SOUNDS, Turns, Voice};
 
 /// Locations are collected for this long and sent together. With 50 riders that is
 /// 1 message a second to each phone instead of about 17.
@@ -57,6 +62,26 @@ enum Message<'a> {
     /// Someone joined, left or got a role, or the regroup point changed. The app should
     /// load the ride again.
     MembersChanged,
+    /// Someone else started to talk, or stopped.
+    Talking {
+        channel: Channel,
+        user_id: Uuid,
+    },
+    TalkEnded {
+        channel: Channel,
+        user_id: Uuid,
+    },
+    /// The answers when this phone wants to talk.
+    TalkAllowed {
+        channel: Channel,
+    },
+    /// `by` is the rider who is talking. Without it, this rider is not in the channel.
+    TalkRefused {
+        channel: Channel,
+        by: Option<Uuid>,
+    },
+    /// This phone's turn took too long.
+    TalkOver,
     /// The next three are followed by the end of the connection.
     RideEnded,
     Removed,
@@ -77,6 +102,11 @@ enum Event {
     /// Already written as JSON, so that happens once and not once per phone.
     Send(Utf8Bytes),
     Ended,
+    /// The host put someone in the closed channel, or took them out.
+    ClosedChannel {
+        user_id: Uuid,
+        is_in: bool,
+    },
     Removed {
         user_id: Uuid,
     },
@@ -96,6 +126,9 @@ pub struct Live {
 struct LiveRide {
     events: broadcast::Sender<Event>,
     locations: Mutex<Locations>,
+    /// Apart from `events`, so that voice can never push out something important.
+    voices: broadcast::Sender<Voice>,
+    turns: Mutex<Turns>,
 }
 
 #[derive(Default)]
@@ -146,6 +179,13 @@ impl Live {
         }
     }
 
+    /// Call it after the change is committed.
+    pub fn closed_channel(&self, ride_id: Uuid, user_id: Uuid, is_in: bool) {
+        if let Some(ride) = self.find(ride_id) {
+            ride.tell(Event::ClosedChannel { user_id, is_in });
+        }
+    }
+
     fn signal(&self, ride_id: Uuid, signal: &Signal) {
         if let Some(ride) = self.find(ride_id) {
             ride.send(&Message::Signal { signal });
@@ -165,6 +205,8 @@ impl Default for LiveRide {
         Self {
             events: broadcast::Sender::new(MAX_WAITING_EVENTS),
             locations: Mutex::default(),
+            voices: broadcast::Sender::new(MAX_WAITING_SOUNDS),
+            turns: Mutex::default(),
         }
     }
 }

@@ -5,11 +5,14 @@ import Testing
 
 /// A connection the test controls.
 private final class FakeSocket: LiveSocket {
-    private var messages: [String] = []
-    private var waiting: CheckedContinuation<String, any Error>?
+    private var messages: [SocketMessage] = []
+    private(set) var sent: [SocketMessage] = []
+    private var waiting: CheckedContinuation<SocketMessage, any Error>?
     private(set) var isClosed = false
 
-    func push(_ message: String) {
+    func push(_ text: String) { push(.text(text)) }
+
+    func push(_ message: SocketMessage) {
         if let waiting {
             self.waiting = nil
             waiting.resume(returning: message)
@@ -18,7 +21,7 @@ private final class FakeSocket: LiveSocket {
         }
     }
 
-    func receive() async throws -> String {
+    func receive() async throws -> SocketMessage {
         if !messages.isEmpty { return messages.removeFirst() }
         if isClosed { throw URLError(.networkConnectionLost) }
         return try await withCheckedThrowingContinuation { waiting = $0 }
@@ -30,7 +33,7 @@ private final class FakeSocket: LiveSocket {
         waiting = nil
     }
 
-    func send(_ text: String) async throws {}
+    func send(_ message: SocketMessage) async throws { sent.append(message) }
     func ping(onAnswer: @escaping @Sendable () -> Void) { onAnswer() }
 }
 
@@ -50,7 +53,9 @@ private final class Backend {
         let api = APIClient(
             baseURL: URL(string: "https://test.invalid")!, tokens: MemoryTokenStore("saved")
         ) { try self.reply($0) }
-        return LiveRide(rideId: ride, myId: me, api: api, retryDelay: .milliseconds(10), confirmFor: confirmFor) {
+        return LiveRide(rideId: ride, myId: me, api: api, retryDelay: .milliseconds(10), confirmFor: confirmFor,
+            audio: SilentAudio()
+        ) {
             self.requests.append($0)
             let socket = FakeSocket()
             self.sockets.append(socket)
@@ -103,7 +108,7 @@ private final class Backend {
 }
 
 /// Waits until something is true, for at most a few seconds.
-private func eventually(
+func eventually(
     _ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation
 ) async {
     for _ in 0..<500 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
@@ -130,6 +135,28 @@ struct LiveRideTests {
         await eventually { live.locations[backend.friend]?.lat == 19.2 }
         #expect(live.name(of: backend.friend) == "Kabir")
         live.stop()
+    }
+
+    @Test func theWalkieTalkieComesBackAfterALostConnection() async {
+        let live = backend.liveRide()
+        live.start(sharingLocation: false)
+        await eventually { backend.sockets.count == 1 }
+        live.walkie.turnOn()
+        #expect(backend.sockets[0].sent.isEmpty, "not connected yet")
+        backend.sockets[0].push(backend.location("snapshot", backend.friend, lat: 19.1))
+        let listen = SocketMessage.text(#"{"type": "listen", "on": true}"#)
+        await eventually { backend.sockets[0].sent == [listen] }
+        backend.sockets[0].push(
+            "{\"type\": \"talking\", \"channel\": \"group\", \"user_id\": \"\(backend.friend)\"}")
+        await eventually { live.walkie.speakers == [.group: backend.friend] }
+
+        backend.sockets[0].close()
+        await eventually { backend.sockets.count == 2 }
+        #expect(live.walkie.speakers.isEmpty)
+        backend.sockets[1].push(backend.location("snapshot", backend.friend, lat: 19.1))
+        await eventually { backend.sockets[1].sent == [listen] }
+        live.stop()
+        #expect(!live.walkie.isOn)
     }
 
     @Test func aLostConnectionComesBackWithWhatWasMissed() async {

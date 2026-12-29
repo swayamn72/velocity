@@ -24,6 +24,7 @@ final class LiveRide: Identifiable {
     }
 
     let rideId: UUID
+    let walkie: Walkie
     private(set) var state = State.connecting
     private(set) var ride: Ride?
     private(set) var locations: [UUID: LiveLocation] = [:]
@@ -62,7 +63,7 @@ final class LiveRide: Identifiable {
 
     init(
         rideId: UUID, myId: UUID, api: APIClient, retryDelay: Duration = .seconds(1),
-        confirmFor: Duration = .seconds(60),
+        confirmFor: Duration = .seconds(60), audio: VoiceAudio,
         openSocket: @escaping (URLRequest) -> LiveSocket
     ) {
         self.rideId = rideId
@@ -72,6 +73,9 @@ final class LiveRide: Identifiable {
         self.confirmFor = confirmFor
         self.openSocket = openSocket
         distance = DistanceLog.load(rideId)
+        walkie = Walkie(audio: audio)
+        walkie.sendText = { [weak self] in try? await self?.socket?.send(.text($0)) }
+        walkie.sendSound = { [weak self] in try? await self?.socket?.send(.sound($0)) }
     }
 
     var isOver: Bool {
@@ -94,6 +98,7 @@ final class LiveRide: Identifiable {
 
     private func finish(_ reason: Reason) {
         guard !isOver else { return }
+        walkie.turnOff()
         state = .over(reason)
         sharer.stop()
         crashDetector.stop()
@@ -129,7 +134,10 @@ final class LiveRide: Identifiable {
                 let watcher = watch(socket)
                 defer { watcher.cancel() }
                 while !isOver {
-                    handle(try await socket.receive())
+                    switch try await socket.receive() {
+                    case .text(let text): handle(text)
+                    case .sound(let data): hear(data)
+                    }
                     failures = 0
                 }
             } catch APIError.refused("not_found") {
@@ -141,6 +149,7 @@ final class LiveRide: Identifiable {
             }
             if isOver || Task.isCancelled { return }
             socket = nil
+            walkie.disconnected()
             state = .reconnecting
             failures += 1
             // 1, 2, 4, 8 and then every 16 seconds, at slightly different moments so that
@@ -167,6 +176,7 @@ final class LiveRide: Identifiable {
         let members = Set(details.members.map(\.userId))
         locations = locations.filter { members.contains($0.key) }
         progress = progress.filter { members.contains($0.key) }
+        if !canUseClosedChannel { walkie.choose(.group) }
     }
 
     /// Without this, a phone that loses signal might not notice for minutes.
@@ -192,6 +202,7 @@ final class LiveRide: Identifiable {
         switch message.type {
         case "snapshot":
             state = .connected
+            walkie.connected()
             locations = [:]
             add(message.locations)
             // Catches a signal sent just before this connection was ready.
@@ -202,6 +213,20 @@ final class LiveRide: Identifiable {
             if let signal = message.signal { add(signal) }
         case "members_changed":
             Task { try? await reload() }
+        case "talking":
+            if let rider = message.userId, let channel = message.channel {
+                walkie.talking(rider, in: channel)
+            }
+        case "talk_ended":
+            if let rider = message.userId, let channel = message.channel {
+                walkie.stoppedTalking(rider, in: channel)
+            }
+        case "talk_allowed":
+            walkie.talkAllowed()
+        case "talk_refused":
+            walkie.talkRefused(by: message.by)
+        case "talk_over":
+            walkie.talkOver()
         case "ride_ended":
             finish(.ended)
         case "removed":
@@ -211,6 +236,17 @@ final class LiveRide: Identifiable {
         default:
             break
         }
+    }
+
+    private func hear(_ data: Data) {
+        lastAnswer = .now
+        walkie.received(data)
+    }
+
+    /// Only when this rider is in it, with someone to talk to.
+    var canUseClosedChannel: Bool {
+        let inside = (ride?.details?.members ?? []).filter { $0.inClosedChannel == true }
+        return inside.count > 1 && inside.contains { $0.userId == myId }
     }
 
     private func add(_ new: [LiveLocation]?) {
@@ -297,7 +333,7 @@ final class LiveRide: Identifiable {
             heading: isMoving ? Int(fix.course) % 360 : nil)
         guard let data = try? APIClient.encoder.encode(message) else { return }
         // A lost one doesn't matter, because the next follows in seconds.
-        Task { try? await socket.send(String(decoding: data, as: UTF8.self)) }
+        Task { try? await socket.send(.text(String(decoding: data, as: UTF8.self))) }
     }
 
     // MARK: - Signals
