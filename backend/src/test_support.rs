@@ -127,6 +127,16 @@ impl TestApp {
         self.send(request).await
     }
 
+    /// Sends a photo and returns the status and its ID.
+    pub async fn upload(&self, access_token: &str, image: Vec<u8>) -> (StatusCode, Value) {
+        let request = Request::post("/photos")
+            .header(AUTHORIZATION, format!("Bearer {access_token}"))
+            .header(CONTENT_TYPE, "image/jpeg")
+            .body(Body::from(image))
+            .unwrap();
+        self.send(request).await
+    }
+
     /// Returns the status and the JSON body, or `null` if the body is not JSON.
     pub async fn send(&self, request: Request<Body>) -> (StatusCode, Value) {
         let response = router(self.state.clone()).oneshot(request).await.unwrap();

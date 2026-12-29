@@ -71,6 +71,11 @@ final class APIClient {
         try decode(Reply.self, from: await request(method, path))
     }
 
+    /// For replies that aren't JSON, such as photos.
+    func data(_ path: String) async throws -> Data {
+        try await request("GET", path)
+    }
+
     /// For requests that have no reply.
     func run(_ method: String, _ path: String, body: (any Encodable)? = nil) async throws {
         _ = try await request(method, path, body: body)
@@ -141,12 +146,21 @@ final class APIClient {
     private func send(
         _ method: String, _ path: String, body: (any Encodable)? = nil, token: String? = nil
     ) async throws -> Data {
-        var request = URLRequest(url: baseURL.appending(path: path), timeoutInterval: 20)
+        // `appending(path:)` would treat the "?" as a part of the name.
+        let parts = path.split(separator: "?", maxSplits: 1)
+        var url = baseURL.appending(path: String(parts[0]))
+        if parts.count == 2 {
+            url.append(queryItems: URLComponents(string: "?\(parts[1])")?.queryItems ?? [])
+        }
+        var request = URLRequest(url: url, timeoutInterval: body is JPEG ? 60 : 20)
         request.httpMethod = method
         if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
-        if let body {
+        if let photo = body as? JPEG {
+            request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+            request.httpBody = photo.data
+        } else if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try Self.encoder.encode(body)
         }

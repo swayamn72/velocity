@@ -28,6 +28,8 @@ pub struct Profile {
     name: Option<String>,
     email: Option<String>,
     photo_url: Option<String>,
+    /// Uploaded by the rider. Shown instead of the helmet.
+    photo_id: Option<Uuid>,
     age_confirmed: bool,
     /// The app then shows the reports.
     is_moderator: bool,
@@ -123,7 +125,7 @@ pub async fn delete(
 
 async fn load(database: &PgPool, user_id: Uuid) -> Result<Profile, ApiError> {
     let mut profile: Profile = sqlx::query_as(
-        "SELECT id, name, email, photo_url, age_confirmed_at IS NOT NULL AS age_confirmed,
+        "SELECT id, name, email, photo_url, photo_id, age_confirmed_at IS NOT NULL AS age_confirmed,
              is_moderator
          FROM users WHERE id = $1 AND deleted_at IS NULL",
     )

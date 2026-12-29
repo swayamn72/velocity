@@ -1,9 +1,42 @@
 import SwiftUI
 
-/// Rides of the people I follow, my clubs, and finding new clubs.
+/// Posts and clubs.
 struct CommunityView: View {
-    @Environment(Session.self) private var session
+    enum Section: String, CaseIterable { case posts = "Posts", clubs = "Clubs" }
+
     @State private var path = NavigationPath()
+    @State private var section = Section.posts
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                switch section {
+                case .posts: FeedView(path: $path, section: $section)
+                case .clubs: ClubsView(path: $path, section: $section)
+                }
+            }
+            .navigationTitle("Community")
+        }
+    }
+}
+
+struct CommunityPicker: View {
+    @Binding var section: CommunityView.Section
+
+    var body: some View {
+        Picker("Show", selection: $section) {
+            ForEach(CommunityView.Section.allCases, id: \.self) { Text($0.rawValue) }
+        }
+        .pickerStyle(.segmented)
+        .cardRow()
+    }
+}
+
+/// Rides of the people I follow, my clubs, and finding new clubs.
+struct ClubsView: View {
+    @Environment(Session.self) private var session
+    @Binding var path: NavigationPath
+    @Binding var section: CommunityView.Section
     @State private var rides: [RideSummary] = []
     @State private var clubs: [Club]?
     @State private var query = ""
@@ -12,54 +45,52 @@ struct CommunityView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        NavigationStack(path: $path) {
-            GlassList {
-                if let found {
-                    Section("Search results") {
-                        if found.isEmpty {
-                            Text("No clubs with this name.").foregroundStyle(.secondary)
-                        }
-                        rows(found)
+        GlassList {
+            CommunityPicker(section: $section)
+            if let found {
+                Section("Search results") {
+                    if found.isEmpty {
+                        Text("No clubs with this name.").foregroundStyle(.secondary)
                     }
-                } else {
-                    Section("My clubs") {
-                        if let clubs, clubs.isEmpty {
-                            Text("Search for a club, or create your own.")
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(clubs ?? []) { card($0) }
+                    rows(found)
+                }
+            } else {
+                Section("My clubs") {
+                    if let clubs, clubs.isEmpty {
+                        Text("Search for a club, or create your own.")
+                            .foregroundStyle(.secondary)
                     }
-                    Section("Rides from riders you follow") {
-                        if rides.isEmpty {
-                            Text("Follow riders to see their public rides here.")
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(rides) { ride in
-                            NavigationLink(value: RideView.Source.ride(ride.id)) {
-                                RideRow(ride: ride)
-                            }
-                        }
+                    ForEach(clubs ?? []) { card($0) }
+                }
+                Section("Rides from riders you follow") {
+                    if rides.isEmpty {
+                        Text("Follow riders to see their public rides here.")
+                            .foregroundStyle(.secondary)
                     }
-                    Section {
-                        NavigationLink("Following") { RiderListView(kind: .following) }
-                        NavigationLink("Followers") { RiderListView(kind: .followers) }
+                    ForEach(rides) { ride in
+                        NavigationLink(value: RideView.Source.ride(ride.id)) {
+                            RideRow(ride: ride)
+                        }
                     }
                 }
+                Section {
+                    NavigationLink("Following") { RiderListView(kind: .following) }
+                    NavigationLink("Followers") { RiderListView(kind: .followers) }
+                }
             }
-            .navigationTitle("Community")
-            .navigationDestination(for: RideView.Source.self) { RideView(source: $0) }
-            .navigationDestination(for: Club.ID.self) { ClubView(id: $0) }
-            .toolbar {
-                Button("New club", systemImage: "plus") { isCreating = true }
-            }
-            .searchable(text: $query, prompt: "Find a club")
-            .onSubmit(of: .search) { Task { await search() } }
-            .onChange(of: query) { if query.isEmpty { found = nil } }
-            .sheet(isPresented: $isCreating) { ClubForm { path.append($0.id) } }
-            .task { await load() }
-            .refreshable { await load() }
-            .errorAlert($error)
         }
+        .navigationDestination(for: RideView.Source.self) { RideView(source: $0) }
+        .navigationDestination(for: Club.ID.self) { ClubView(id: $0) }
+        .toolbar {
+            Button("New club", systemImage: "plus") { isCreating = true }
+        }
+        .searchable(text: $query, prompt: "Find a club")
+        .onSubmit(of: .search) { Task { await search() } }
+        .onChange(of: query) { if query.isEmpty { found = nil } }
+        .sheet(isPresented: $isCreating) { ClubForm { path.append($0.id) } }
+        .task { await load() }
+        .refreshable { await load() }
+        .errorAlert($error)
     }
 
     private func rows(_ clubs: [Club]) -> some View {

@@ -22,6 +22,10 @@ pub struct OpenReport {
     reported_id: Uuid,
     reported_name: Option<String>,
     ride_title: Option<String>,
+    /// If the report is about a post.
+    post_text: Option<String>,
+    post_photo_id: Option<Uuid>,
+    has_post: bool,
     /// How many different riders ever reported this one.
     reporters: i64,
 }
@@ -37,6 +41,9 @@ pub struct SuspendedRider {
 pub struct Decision {
     /// Locks the reported rider out. Otherwise the report is just closed.
     suspend: bool,
+    /// Deletes the post that the report is about.
+    #[serde(default)]
+    delete_post: bool,
 }
 
 /// `GET /moderation/reports`: the oldest 100 that nobody has dealt with.
@@ -49,11 +56,13 @@ pub async fn reports(
     let reports = sqlx::query_as(
         "SELECT p.id, p.reason, p.created_at, p.reporter_id, a.name AS reporter_name,
              p.reported_user_id AS reported_id, b.name AS reported_name, r.title AS ride_title,
+             o.text AS post_text, o.photo_id AS post_photo_id, o.id IS NOT NULL AS has_post,
              (SELECT count(DISTINCT reporter_id) FROM reports
               WHERE reported_user_id = p.reported_user_id) AS reporters
          FROM reports p JOIN users a ON a.id = p.reporter_id
              JOIN users b ON b.id = p.reported_user_id
              LEFT JOIN rides r ON r.id = p.ride_id
+             LEFT JOIN posts o ON o.id = p.post_id
          WHERE p.status = 'open' ORDER BY p.created_at, p.id LIMIT 100",
     )
     .fetch_all(&mut *connection)
@@ -80,6 +89,12 @@ pub async fn close(
     .fetch_optional(&mut *transaction)
     .await?
     .ok_or(ApiError::NotFound)?;
+    if decision.delete_post {
+        sqlx::query("DELETE FROM posts WHERE id = (SELECT post_id FROM reports WHERE id = $1)")
+            .bind(report_id)
+            .execute(&mut *transaction)
+            .await?;
+    }
     if !decision.suspend {
         transaction.commit().await?;
         return Ok(StatusCode::NO_CONTENT);

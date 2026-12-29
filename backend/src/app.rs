@@ -1,5 +1,5 @@
 use crate::auth::{self, provider::Provider};
-use crate::community::{self, clubs};
+use crate::community::{self, clubs, photos, posts};
 use crate::limits::{LoginLimits, RequestLimits, limit_failed_logins};
 use crate::live::{Live, signals, socket};
 use crate::profile::{self, bikes, contacts, reminders};
@@ -43,6 +43,10 @@ pub fn router(state: AppState) -> Router {
             get(profile::view)
                 .patch(profile::edit)
                 .delete(profile::delete),
+        )
+        .route(
+            "/me/photo",
+            put(photos::set_mine).delete(photos::remove_mine),
         )
         .route("/me/push-token", put(push::save_token))
         .route("/me/bikes", post(bikes::add))
@@ -114,6 +118,16 @@ pub fn router(state: AppState) -> Router {
         .route("/clubs/{id}/rides", get(clubs::rides))
         .route("/clubs/{id}/members", get(clubs::members))
         .route("/clubs/{id}/members/{user_id}", patch(clubs::change_member))
+        .route("/photos", post(photos::upload))
+        .route("/photos/{id}", get(photos::show))
+        .route("/posts", get(posts::list).post(posts::create))
+        .route("/posts/{id}", get(posts::show).delete(posts::delete))
+        .route("/posts/{id}/like", put(posts::like).delete(posts::unlike))
+        .route(
+            "/posts/{id}/comments",
+            get(posts::comments).post(posts::add_comment),
+        )
+        .route("/comments/{id}", delete(posts::delete_comment))
         .route("/blocks", get(safety::list_blocks).post(safety::block))
         .route("/blocks/{user_id}", delete(safety::unblock))
         .route("/reports", post(safety::report))

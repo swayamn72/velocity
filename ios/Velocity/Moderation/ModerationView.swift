@@ -9,6 +9,10 @@ struct RiderReport: Decodable, Equatable, Identifiable {
     let reportedId: UUID
     let reportedName: String?
     let rideTitle: String?
+    /// If the report is about a post.
+    var hasPost: Bool?
+    var postText: String?
+    var postPhotoId: UUID?
     /// How many different riders ever reported this one.
     let reporters: Int
 }
@@ -25,8 +29,10 @@ extension APIClient {
     func reports() async throws -> [RiderReport] { try await get("/moderation/reports") }
     func suspensions() async throws -> [SuspendedRider] { try await get("/moderation/suspensions") }
 
-    func close(_ report: UUID, suspend: Bool) async throws {
-        try await run("POST", "/moderation/reports/\(report)/close", body: ["suspend": suspend])
+    func close(_ report: UUID, suspend: Bool, deletePost: Bool = false) async throws {
+        try await run(
+            "POST", "/moderation/reports/\(report)/close",
+            body: ["suspend": suspend, "delete_post": deletePost])
     }
 
     func liftSuspension(_ rider: UUID) async throws {
@@ -89,6 +95,19 @@ struct ModerationView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(report.reportedName ?? "No name").font(.headline)
             Text(report.reason)
+            if report.hasPost == true {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let text = report.postText { Text(text) }
+                    if let photo = report.postPhotoId {
+                        RemotePhoto(id: photo)
+                            .frame(height: 180)
+                            .clipShape(.rect(cornerRadius: 14))
+                            .accessibilityLabel("Photo in the reported post")
+                    }
+                }
+                .padding(.leading, 12)
+                .overlay(alignment: .leading) { Capsule().fill(.secondary).frame(width: 3) }
+            }
             Text(details(report)).font(.footnote).foregroundStyle(.secondary)
             HStack {
                 AsyncButton {
@@ -98,6 +117,15 @@ struct ModerationView: View {
                     Text("No action")
                 }
                 .buttonStyle(.bordered)
+                if report.hasPost == true {
+                    AsyncButton {
+                        try await session.api.close(report.id, suspend: false, deletePost: true)
+                        await load()
+                    } label: {
+                        Text("Delete post")
+                    }
+                    .buttonStyle(.bordered)
+                }
                 Button("Suspend", role: .destructive) { suspending = report }
                     .buttonStyle(.bordered)
             }

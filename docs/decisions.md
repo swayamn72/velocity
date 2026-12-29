@@ -25,3 +25,5 @@
 23. **Payments and weather come later.** Weather waits for the paid Apple account.
 24. **Join forms are small and private.** A host can ask for a phone number, a yes to "I have a valid licence" and three questions of their own. Only the host sees the answers, and they are deleted 30 days after the ride.
 25. **Everyone earns XP equally fast.** Paying never makes it faster. A ride gives at most 300 XP for distance, so that nobody rides on when they are tired.
+26. **Photos are kept in the database** for now. It costs nothing extra and one backup has everything. The phone makes them small first. If they fill the server, only `backend/src/community/photos.rs` has to change.
+27. **All riders can see posts,** like public rides. A post never shows places, and hidden details in photos are removed on the phone and again on the server.

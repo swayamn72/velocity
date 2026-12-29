@@ -37,6 +37,8 @@ enum APIError: Error, Equatable {
             "The ride has changed in the meantime. Pull down to refresh."
         case .refused("too_many_rides"):
             "You can host up to 20 rides at a time."
+        case .refused("too_many_posts"):
+            "You've posted a lot today. Please try again tomorrow."
         case .refused("too_many_clubs"):
             "You can own up to 5 clubs."
         case .refused("too_many_expenses"):

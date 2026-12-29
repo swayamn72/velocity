@@ -15,6 +15,7 @@ async fn a_new_profile_starts_with_googles_details(database: PgPool) {
             "name": "Asha",
             "email": "rider@example.com",
             "photo_url": "https://example.com/asha.jpg",
+            "photo_id": null,
             "age_confirmed": false,
             "is_moderator": false,
             "bikes": [],

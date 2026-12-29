@@ -2,21 +2,27 @@ import SwiftUI
 
 struct ReportForm: View {
     @Environment(Session.self) private var session
-    let member: Member
-    let rideId: UUID
+    let rider: UUID
+    let name: String
+    var ride: UUID?
+    var post: UUID?
+    /// What they wrote. It is added to the report, so a moderator can read it.
+    var quote: String?
     @State private var reason = ""
 
     var body: some View {
         FormSheet(
-            title: "Report \(member.displayName)",
-            canSave: !reason.isBlank && reason.count <= 1000
+            title: "Report \(name)",
+            canSave: !reason.isBlank && reason.count <= 450
         ) {
-            try await session.api.report(member.userId, ride: rideId, reason: reason)
+            try await session.api.report(
+                rider, ride: ride, post: post,
+                reason: quote.map { "\(reason)\n\nThey wrote: \($0)" } ?? reason)
         } fields: {
             Section {
                 TextField("What happened?", text: $reason, axis: .vertical).lineLimit(4...10)
             } footer: {
-                Text("\(member.displayName) won't be told about your report.")
+                Text("\(name) won't be told about your report.")
             }
         }
     }

@@ -63,7 +63,7 @@ struct MemberList: View {
             }
             .presentationDetents([.medium, .large])
         }
-        .sheet(item: $reporting) { ReportForm(member: $0, rideId: ride.id) }
+        .sheet(item: $reporting) { ReportForm(rider: $0.userId, name: $0.displayName, ride: ride.id) }
         .confirmationDialog(
             "Block \(blocking?.displayName ?? "")?",
             isPresented: Binding(get: { blocking != nil }, set: { if !$0 { blocking = nil } }),

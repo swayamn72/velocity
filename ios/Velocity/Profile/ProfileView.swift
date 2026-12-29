@@ -75,7 +75,7 @@ struct ProfileView: View {
 
     private func header(_ profile: Profile) -> some View {
         HStack(spacing: 16) {
-            Helmet(rider: profile.id, size: 76)
+            RiderPicture(rider: profile.id, photo: profile.photoId, size: 76)
             VStack(alignment: .leading, spacing: 2) {
                 Text(profile.name ?? "").font(.title2.bold())
                 Text(profile.email ?? "").font(.subheadline).foregroundStyle(.secondary)

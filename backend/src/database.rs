@@ -1,5 +1,5 @@
 use crate::app::AppState;
-use crate::rides;
+use crate::{community, rides};
 use anyhow::Context;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -42,6 +42,7 @@ async fn clean_up(state: &AppState) -> sqlx::Result<()> {
         .await?;
     rides::status::close_old_rides(state).await?;
     rides::join_form::delete_old_answers(&state.database).await?;
+    community::photos::delete_unused(&state.database).await?;
     state.live.tidy();
     Ok(())
 }

@@ -1,6 +1,11 @@
-//! Riders getting to know each other: public profiles and following (this file), and `clubs`.
+//! Riders getting to know each other: public profiles and following (this file), `clubs`,
+//! `posts` and their `photos`.
 
 pub mod clubs;
+pub mod photos;
+pub mod posts;
+#[cfg(test)]
+mod posts_tests;
 #[cfg(test)]
 mod tests;
 
@@ -22,6 +27,7 @@ pub struct Rider {
     id: Uuid,
     name: Option<String>,
     photo_url: Option<String>,
+    photo_id: Option<Uuid>,
     rides: i64,
     hosted: i64,
     followers: i64,
@@ -37,6 +43,7 @@ pub struct RiderName {
     user_id: Uuid,
     name: Option<String>,
     photo_url: Option<String>,
+    photo_id: Option<Uuid>,
 }
 
 /// `GET /riders/{id}`
@@ -46,7 +53,7 @@ pub async fn show_rider(
     PathPart(rider_id): PathPart<Uuid>,
 ) -> Result<Json<Rider>, ApiError> {
     let mut rider: Rider = sqlx::query_as(
-        "SELECT u.id, u.name, u.photo_url, done.rides, done.hosted,
+        "SELECT u.id, u.name, u.photo_url, u.photo_id, done.rides, done.hosted,
              (SELECT count(*) FROM follows WHERE followed_id = u.id) AS followers,
              (SELECT count(*) FROM follows WHERE follower_id = u.id) AS following,
              EXISTS (SELECT FROM follows
@@ -127,7 +134,7 @@ pub async fn following(
     user: CurrentUser,
 ) -> Result<Json<Vec<RiderName>>, ApiError> {
     let riders = sqlx::query_as(
-        "SELECT u.id AS user_id, u.name, u.photo_url
+        "SELECT u.id AS user_id, u.name, u.photo_url, u.photo_id
          FROM follows f JOIN users u ON u.id = f.followed_id
          WHERE f.follower_id = $1 ORDER BY f.created_at DESC, u.id LIMIT 500",
     )
@@ -143,7 +150,7 @@ pub async fn followers(
     user: CurrentUser,
 ) -> Result<Json<Vec<RiderName>>, ApiError> {
     let riders = sqlx::query_as(
-        "SELECT u.id AS user_id, u.name, u.photo_url
+        "SELECT u.id AS user_id, u.name, u.photo_url, u.photo_id
          FROM follows f JOIN users u ON u.id = f.follower_id
          WHERE f.followed_id = $1 ORDER BY f.created_at DESC, u.id LIMIT 500",
     )
@@ -208,6 +215,10 @@ pub async fn leave_everything(connection: &mut PgConnection, user_id: Uuid) -> s
          WHERE next.club_id = c.id",
         "DELETE FROM clubs WHERE owner_id = $1",
         "DELETE FROM club_members WHERE user_id = $1",
+        "DELETE FROM posts WHERE author_id = $1",
+        "DELETE FROM post_comments WHERE author_id = $1",
+        "DELETE FROM post_likes WHERE user_id = $1",
+        "DELETE FROM photos WHERE owner_id = $1",
     ] {
         sqlx::query(sql)
             .bind(user_id)

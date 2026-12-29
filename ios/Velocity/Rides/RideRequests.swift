@@ -105,14 +105,17 @@ extension APIClient {
         try await get("/blocks")
     }
 
-    func report(_ rider: UUID, ride: UUID, reason: String) async throws {
+    func report(
+        _ rider: UUID, ride: UUID? = nil, post: UUID? = nil, reason: String
+    ) async throws {
         struct Report: Encodable {
             let userId: UUID
-            let rideId: UUID
+            let rideId: UUID?
+            let postId: UUID?
             let reason: String
         }
         try await run(
-            "POST", "/reports", body: Report(userId: rider, rideId: ride, reason: reason))
+            "POST", "/reports", body: Report(userId: rider, rideId: ride, postId: post, reason: reason))
     }
 }
 

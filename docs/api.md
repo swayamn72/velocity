@@ -67,6 +67,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `cannot_join` | 403 | The host declined or removed this rider |
 | `host_cannot_leave` | 409 | End or cancel the ride instead |
 | `join_form_changed` | 409 | The answers don't fit the ride's join form. Load the ride again |
+| `too_many_posts` | 429 | More than 30 posts, 60 photos or 300 comments in a day |
 | `ride_full` | 409 | No places left, or the new limit is below the number of riders |
 | `wrong_ride_state` | 409 | Not possible now, such as editing a ride that has started |
 | `not_logged_in` | 401 | The token is missing, wrong or expired |
@@ -216,6 +217,26 @@ The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first
 | `PUT`, `DELETE /me/bikes/{id}/reminders/{kind}` | Set with `{"due_on": "2027-03-01"}`, or remove. `kind` is `service`, `insurance`, `pollution` or `registration` |
 
 The phone shows the reminders itself, a week before and on the day.
+
+## Posts and photos
+
+| Request | What it does |
+|---|---|
+| `POST /photos` | Upload a JPEG. The body is the photo itself, 1.5 MB at most. 201 and its `id` |
+| `GET /photos/{id}` | The JPEG. Needs a login like everything else |
+| `PUT`, `DELETE /me/photo` | Set my profile photo with `{"photo_id": "..."}`, or go back to the helmet |
+| `POST /posts` | `{"text": "...", "photo_id": "...", "ride_id": "..."}`. It needs a text or a photo. 201 and the post |
+| `GET /posts` | Newest first, 20 at a time. Optional: `following=true`, `author={userId}` and `before={id of the last post}` for the next page |
+| `GET`, `DELETE /posts/{id}` | See a post, or delete my own |
+| `PUT`, `DELETE /posts/{id}/like` | Like it, or take that back |
+| `GET`, `POST /posts/{id}/comments` | The latest 200, oldest first, or add one with `{"text": "..."}` |
+| `DELETE /comments/{id}` | The writer, or the author of the post |
+
+- Every logged-in rider can see posts, except between two riders of whom one blocked the other. Posts of suspended riders are hidden.
+- `ride_id` must be a finished ride the author was in. The post shows its title and how far the author rode, and never the places.
+- The server removes hidden details from photos, such as where they were taken.
+- A photo is for one post. Photos that nothing uses are deleted after a day.
+- To report a post, add `post_id` to `POST /reports`. A moderator can close that report with `{"suspend": false, "delete_post": true}`.
 
 ## Moderation
 

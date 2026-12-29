@@ -32,6 +32,8 @@ pub struct BlockedRider {
 pub struct Report {
     user_id: Uuid,
     ride_id: Option<Uuid>,
+    /// A post the reported rider wrote.
+    post_id: Option<Uuid>,
     reason: String,
 }
 
@@ -136,6 +138,19 @@ pub async fn report(
         }
     }
 
+    if let Some(post_id) = report.post_id {
+        let is_theirs: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM posts WHERE id = $1 AND author_id = $2)",
+        )
+        .bind(post_id)
+        .bind(report.user_id)
+        .fetch_one(&mut *transaction)
+        .await?;
+        if !is_theirs {
+            return Err(ApiError::NotFound);
+        }
+    }
+
     let recent: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM reports
          WHERE reporter_id = $1 AND created_at > now() - interval '1 day'",
@@ -148,12 +163,13 @@ pub async fn report(
     }
 
     sqlx::query(
-        "INSERT INTO reports (reporter_id, reported_user_id, ride_id, reason)
-         VALUES ($1, $2, $3, $4)",
+        "INSERT INTO reports (reporter_id, reported_user_id, ride_id, post_id, reason)
+         VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(user.user_id)
     .bind(report.user_id)
     .bind(report.ride_id)
+    .bind(report.post_id)
     .bind(reason)
     .execute(&mut *transaction)
     .await?;

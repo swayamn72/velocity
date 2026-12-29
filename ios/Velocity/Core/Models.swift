@@ -7,6 +7,8 @@ struct Profile: Codable, Equatable {
     var name: String?
     var email: String?
     var photoUrl: String?
+    /// Uploaded by the rider. Shown instead of the helmet.
+    var photoId: UUID?
     var ageConfirmed: Bool
     /// Can review reports.
     var isModerator: Bool?

@@ -26,6 +26,11 @@ enum Demo {
     }
 
     private static func reply(to request: URLRequest, mode: String) -> (Data, URLResponse) {
+        if request.url!.path.hasPrefix("/photos/") {
+            let photo = UIImage(named: "ride-rain")?.jpegData(compressionQuality: 0.8) ?? Data()
+            return (photo, HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
         let json = switch request.url!.path {
         case "/auth/refresh", "/auth/google", "/auth/apple":
             #"{"access_token": "demo", "refresh_token": "demo"}"#
@@ -44,6 +49,12 @@ enum Demo {
              "last_ride": {"title": "Lavasa loop", "end_area": "Lavasa", "distance": 128,
                            "hosting": 0, "new_place": 25}}
             """
+        case "/posts":
+            request.httpMethod == "POST" ? newPost : "[\(ridePost), \(textPost)]"
+        case let path where path.hasPrefix("/posts/") && path.hasSuffix("/comments"):
+            comments
+        case let path where path.hasPrefix("/posts/"):
+            ridePost
         case "/me/reminders":
             reminders
         case "/moderation/reports":
@@ -172,6 +183,37 @@ enum Demo {
               "bike_make": "KTM", "bike_model": "390 Adventure", "distance_m": 131400},
              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "name": "Asha", "role": "rider",
               "bike_make": "Royal Enfield", "bike_model": "Himalayan", "distance_m": 128700}]}}
+        """
+
+    private static let ridePost = """
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC96451", "author_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2",
+         "author_name": "Meera", "author_photo_id": null, "text": "Rain all the way up, and worth every minute.",
+         "photo_id": "6F9619FF-8B86-4D01-B42D-00CF4FC96461", "ride_title": "Lavasa loop",
+         "ride_distance_m": 128700, "likes": 42, "comments": 2, "i_like": false,
+         "created_at": "2026-12-28T09:30:00.123Z"}
+        """
+
+    private static let textPost = """
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC96452", "author_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E3",
+         "author_name": "Rohan", "author_photo_id": null, "text": "First ride with a group. Thank you all!",
+         "photo_id": null, "ride_title": null, "ride_distance_m": null, "likes": 7, "comments": 0,
+         "i_like": true, "created_at": "2026-12-27T15:00:00Z"}
+        """
+
+    private static let newPost = """
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC96453", "author_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF",
+         "author_name": "Asha", "author_photo_id": null, "text": "Chai at Khopoli",
+         "photo_id": null, "ride_title": null, "ride_distance_m": null, "likes": 0, "comments": 0,
+         "i_like": false, "created_at": "2026-12-28T10:00:00Z"}
+        """
+
+    private static let comments = """
+        [{"id": "6F9619FF-8B86-4D01-B42D-00CF4FC96471", "author_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1",
+          "author_name": "Kabir", "author_photo_id": null, "text": "That last bend, though!",
+          "created_at": "2026-12-28T10:00:00Z"},
+         {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC96472", "author_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E4",
+          "author_name": "Zoya", "author_photo_id": null, "text": "Take me along next time",
+          "created_at": "2026-12-28T10:20:00Z"}]
         """
 
     private static let club = """

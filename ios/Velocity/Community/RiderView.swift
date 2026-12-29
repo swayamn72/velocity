@@ -15,7 +15,7 @@ struct RiderView: View {
                 if let rider {
                     Section {
                         HStack(spacing: 16) {
-                            Helmet(rider: rider.id, size: 84)
+                            RiderPicture(rider: rider.id, photo: rider.photoId, size: 84)
                             VStack(alignment: .leading) {
                                 Text("\(rider.rides) rides").font(.title2.bold())
                                 Text("\(rider.hosted) hosted").foregroundStyle(.secondary)
@@ -94,7 +94,7 @@ struct RiderListView: View {
             ForEach(riders ?? []) { rider in
                 Button { showing = rider } label: {
                     HStack(spacing: 14) {
-                        Helmet(rider: rider.userId)
+                        RiderPicture(rider: rider.userId, photo: rider.photoId)
                         Text(rider.displayName)
                     }
                 }

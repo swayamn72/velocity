@@ -4,6 +4,7 @@ import Foundation
 struct Rider: Decodable, Identifiable, Equatable {
     let id: UUID
     let name: String?
+    var photoId: UUID?
     let rides: Int
     let hosted: Int
     let followers: Int
@@ -16,6 +17,7 @@ struct Rider: Decodable, Identifiable, Equatable {
 struct RiderName: Decodable, Identifiable, Equatable {
     let userId: UUID
     let name: String?
+    var photoId: UUID?
 
     var id: UUID { userId }
     var displayName: String { name ?? "Deleted rider" }

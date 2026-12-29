@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 
 @testable import Velocity
 
@@ -151,6 +152,31 @@ struct RideTests {
         ])
         #expect(!JoinAnswers(for: JoinForm(licence: true), phone: "")
             .isComplete(for: JoinForm(licence: true)))
+    }
+
+    @Test func postsAskForTheNextPage() async throws {
+        let backend = Recorder(reply: "[]")
+        _ = try await backend.api.posts(following: true, before: id)
+        let url = try #require(backend.last?.url)
+        #expect(url.path == "/posts")
+        #expect(url.query == "following=true&before=\(id)")
+    }
+
+    @Test func photosAreMadeSmallAndSentAsTheyAre() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let big = UIGraphicsImageRenderer(size: CGSize(width: 3000, height: 2000), format: format)
+            .image { $0.fill(CGRect(x: 0, y: 0, width: 1500, height: 2000)) }
+        let small = try #require(JPEG.shrink(try #require(big.pngData())))
+        let size = try #require(UIImage(data: small)).size
+        #expect(size == CGSize(width: 1600, height: 1067))
+        #expect(small.starts(with: [0xff, 0xd8]))
+        #expect(JPEG.shrink(Data("not a photo".utf8)) == nil)
+
+        let backend = Recorder(reply: "{\"id\": \"\(id)\"}")
+        #expect(try await backend.api.upload(JPEG(data: small)) == id)
+        #expect(backend.last?.httpBody == small)
+        #expect(backend.last?.value(forHTTPHeaderField: "Content-Type") == "image/jpeg")
     }
 
     @Test func hostDecisionsMatchWhatTheBackendExpects() async throws {
