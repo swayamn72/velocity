@@ -16,28 +16,38 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
-                section("Live now", rides?.filter { $0.status == .live })
-                section("Upcoming", rides?.filter { $0.status == .scheduled }.reversed())
-                section("Past", rides?.filter(\.isOver))
-            }
-            .overlay {
-                if let rides, rides.isEmpty {
-                    ContentUnavailableView(
-                        "No rides yet", systemImage: "map",
-                        description: Text("Create a ride, or join one with an invite code."))
-                } else if rides == nil, error == nil {
-                    ProgressView()
+            GlassList {
+                Section {
+                    WeekStrip(rides: rides ?? []).cardRow()
+                    if let next {
+                        Button { path.append(.ride(next.id)) } label: { NextRideCard(ride: next) }
+                            .buttonStyle(.plain)
+                            .cardRow()
+                    }
+                    HStack(spacing: 12) {
+                        Button("New ride", systemImage: "plus") { isCreating = true }
+                            .buttonStyle(.pill(.solid))
+                        Button("Use a code", systemImage: "number") { isEnteringCode = true }
+                            .buttonStyle(.pill(.glass))
+                    }
+                    .cardRow()
+                    if let rides, rides.isEmpty {
+                        ContentUnavailableView(
+                            "No rides yet", systemImage: "map",
+                            description: Text("Create a ride, or join one with an invite code.")
+                        )
+                        .cardRow()
+                    } else if rides == nil, error == nil {
+                        ProgressView().frame(maxWidth: .infinity).cardRow()
+                    }
                 }
+                Section { TotalsCard().cardRow() }
+                section("Also live", others.filter { $0.status == .live })
+                section("Upcoming", others.filter { $0.status == .scheduled }.reversed())
+                section("Past", others.filter(\.isOver))
             }
-            .navigationTitle("My rides")
+            .navigationTitle(greeting)
             .navigationDestination(for: RideView.Source.self) { RideView(source: $0) }
-            .toolbar {
-                Menu("Add", systemImage: "plus") {
-                    Button("New ride", systemImage: "map") { isCreating = true }
-                    Button("Join with a code", systemImage: "number") { isEnteringCode = true }
-                }
-            }
             .sheet(isPresented: $isCreating) {
                 RideFormView {
                     path.append(.ride($0.summary.id))
@@ -64,9 +74,23 @@ struct HomeView: View {
         }
     }
 
+    private var greeting: String {
+        let name = session.profile?.name?.split(separator: " ").first
+        return name.map { "Hi, \($0)" } ?? "My rides"
+    }
+
+    /// A live ride, or else the first one that this rider is really in.
+    private var next: RideSummary? {
+        let mine = (rides ?? []).filter { $0.myStatus == .approved }
+        return mine.first { $0.status == .live }
+            ?? mine.filter { $0.status == .scheduled }.min { $0.startsAt < $1.startsAt }
+    }
+
+    private var others: [RideSummary] { (rides ?? []).filter { $0.id != next?.id } }
+
     @ViewBuilder
-    private func section(_ title: String, _ rides: [RideSummary]?) -> some View {
-        if let rides, !rides.isEmpty {
+    private func section(_ title: String, _ rides: [RideSummary]) -> some View {
+        if !rides.isEmpty {
             Section(title) {
                 ForEach(rides) { ride in
                     NavigationLink(value: RideView.Source.ride(ride.id)) { RideRow(ride: ride) }

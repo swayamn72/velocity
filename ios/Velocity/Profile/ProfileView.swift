@@ -15,17 +15,17 @@ struct ProfileView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            GlassList {
                 if let profile = session.profile {
-                    Section("About you") {
-                        Button { sheet = .name } label: {
-                            LabeledContent("Name", value: profile.name ?? "")
-                        }
-                        .foregroundStyle(.primary)
-                        LabeledContent("Email", value: profile.email ?? "")
+                    Section {
+                        header(profile)
+                        TotalsCard().cardRow()
                     }
-                    TotalsSection()
-                    Section { NavigationLink("Badges") { BadgesView() } }
+                    Section {
+                        NavigationLink { BadgesView() } label: {
+                            Label("Badges", systemImage: "medal.fill")
+                        }
+                    }
                     bikes(profile.bikes)
                     contacts(profile.emergencyContacts)
                 }
@@ -70,8 +70,23 @@ struct ProfileView: View {
         }
     }
 
+    private func header(_ profile: Profile) -> some View {
+        HStack(spacing: 16) {
+            Helmet(rider: profile.id, size: 76)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(profile.name ?? "").font(.title2.bold())
+                Text(profile.email ?? "").font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Change name", systemImage: "pencil") { sheet = .name }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.pill(.glass, isWide: false, height: 48))
+        }
+        .cardRow()
+    }
+
     private func bikes(_ bikes: [Bike]) -> some View {
-        Section("Bikes") {
+        Section("Garage") {
             ForEach(bikes) { bike in
                 NavigationLink {
                     BikeView(bike: bike)

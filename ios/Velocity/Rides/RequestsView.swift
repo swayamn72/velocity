@@ -9,18 +9,24 @@ struct RequestsView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        List(waiting ?? []) { rider in
-            VStack(alignment: .leading, spacing: 8) {
-                Text(rider.displayName).font(.headline)
-                if let bike = rider.bike {
-                    Text(bike).foregroundStyle(.secondary)
+        GlassList {
+            ForEach(waiting ?? []) { rider in
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 14) {
+                        Helmet(rider: rider.userId, size: 58)
+                        VStack(alignment: .leading) {
+                            Text(rider.displayName).font(.title3.bold())
+                            if let bike = rider.bike { Text(bike).foregroundStyle(.secondary) }
+                        }
+                    }
+                    HStack(spacing: 12) {
+                        answer("Approve", .approved, rider).buttonStyle(.pill(.gradient))
+                        answer("Decline", .declined, rider).buttonStyle(.pill(.glass))
+                    }
                 }
-                HStack {
-                    answer("Approve", .approved, rider).buttonStyle(.borderedProminent)
-                    answer("Decline", .declined, rider).buttonStyle(.bordered)
-                }
+                .glassCard()
+                .cardRow()
             }
-            .padding(.vertical, 4)
         }
         .overlay {
             if let waiting, waiting.isEmpty {

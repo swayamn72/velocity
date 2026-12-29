@@ -45,14 +45,7 @@ struct LiveMapView: View {
         .sensoryFeedback(.success, trigger: live.outgoing.last { $0.state == .sent }?.id) {
             $1 != nil
         }
-        .confirmationDialog(
-            "Ask the group for help?", isPresented: $isAskingHelp, titleVisibility: .visible
-        ) {
-            Button("Send help", role: .destructive) { live.send(.help) }
-        } message: {
-            Text("Everyone in the ride is told where you are, "
-                + "and the host can see your emergency contacts.")
-        }
+        .sheet(isPresented: $isAskingHelp) { HelpSheet { live.send(.help) } }
         .confirmationDialog(
             "Stop sharing your location?", isPresented: $isStopping, titleVisibility: .visible
         ) {
@@ -85,7 +78,7 @@ struct LiveMapView: View {
         TimelineView(.periodic(from: .now, by: 15)) { time in
             Map(position: $camera) {
                 if let route {
-                    MapPolyline(coordinates: route.line).stroke(.blue.opacity(0.7), lineWidth: 5)
+                    MapPolyline(coordinates: route.line).stroke(Color.accentColor.opacity(0.85), lineWidth: 6)
                 }
                 StopMarkers(stops: live.ride?.details?.stops ?? [])
                 UserAnnotation()
@@ -94,7 +87,7 @@ struct LiveMapView: View {
                         live.name(of: location.userId), coordinate: location.point.coordinate
                     ) {
                         RiderMarker(
-                            name: live.name(of: location.userId), heading: location.heading,
+                            rider: location.userId, name: live.name(of: location.userId), heading: location.heading,
                             isOld: location.isOld(at: time.date))
                     }
                 }
@@ -154,7 +147,7 @@ struct LiveMapView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: signal.kind.symbol)
-                    .foregroundStyle(signal.kind == .help ? .red : .primary)
+                    .foregroundStyle(signal.kind == .help ? Theme.help : .primary)
                 VStack(alignment: .leading) {
                     Text(signal.kind.message(from: live.name(of: signal.userId))).bold()
                     Text(signal.createdAt, format: .relative(presentation: .named))
@@ -179,7 +172,7 @@ struct LiveMapView: View {
                     Button("Emergency contacts") { contactsOf = signal }
                 }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.pill(.glass, height: 46))
         }
         .noticeStyle()
     }
@@ -224,28 +217,37 @@ struct LiveMapView: View {
                     }
                 }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.pill(.glass, height: 46))
             // Large, because riders wear gloves.
             HStack(spacing: 12) {
                 signalButton(.fuel) { live.send(.fuel) }
                 signalButton(.stop) { live.send(.stop) }
-                signalButton(.help) { isAskingHelp = true }.tint(.red)
+                signalButton(.help) { isAskingHelp = true }
             }
         }
         .padding()
         .frame(maxWidth: .infinity)
-        .background(.background)
+        .background {
+            Glow(base: Theme.panel)
+                .clipShape(.rect(topLeadingRadius: 32, topTrailingRadius: 32))
+                .ignoresSafeArea(edges: .bottom)
+        }
     }
 
     private func signalButton(_ kind: SignalKind, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                Image(systemName: kind.symbol).font(.title2)
+                Image(systemName: kind.symbol).font(.title)
                 Text(kind.label).font(.headline)
             }
-            .frame(maxWidth: .infinity, minHeight: 64)
+            .frame(maxWidth: .infinity, minHeight: 92)
+            .foregroundStyle(
+                kind == .help ? AnyShapeStyle(.white) : AnyShapeStyle(Theme.onSolid))
+            .background(
+                kind == .help ? AnyShapeStyle(Theme.help) : AnyShapeStyle(Theme.solid),
+                in: .rect(cornerRadius: 26))
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.plain)
     }
 
     private func goodbye(_ reason: LiveRide.Reason) -> some View {
@@ -280,27 +282,26 @@ private extension LiveRide.Outgoing {
 }
 
 private struct RiderMarker: View {
+    let rider: UUID
     let name: String
     let heading: Int?
     let isOld: Bool
 
     var body: some View {
-        Text(name.prefix(1).uppercased())
-            .font(.headline)
-            .foregroundStyle(.white)
-            .frame(width: 36, height: 36)
-            .background(isOld ? Color.gray : .blue, in: .circle)
-            .overlay { Circle().stroke(.white, lineWidth: 2) }
+        Helmet(rider: rider, size: 46)
+            .grayscale(isOld ? 1 : 0)
+            .overlay { Circle().stroke(.white, lineWidth: 3) }
             .overlay {
                 if let heading, !isOld {
                     Image(systemName: "arrowtriangle.up.fill")
                         .font(.caption)
-                        .foregroundStyle(.blue)
-                        .offset(y: -26)
+                        .foregroundStyle(Color.accentColor)
+                        .offset(y: -33)
                         .rotationEffect(.degrees(Double(heading)))
                 }
             }
             .opacity(isOld ? 0.7 : 1)
+            .accessibilityElement()
             .accessibilityLabel(isOld ? "\(name), no signal" : name)
     }
 }
@@ -323,7 +324,7 @@ private struct Notice: View {
 
 private extension View {
     func noticeStyle() -> some View {
-        padding(12).background(.background, in: .rect(cornerRadius: 12))
+        padding(14).background(Theme.panel.opacity(0.94), in: .rect(cornerRadius: 22))
     }
 }
 
@@ -339,10 +340,12 @@ struct EmergencyContactsView: View {
 
     var body: some View {
         NavigationStack {
-            List(contacts ?? []) { contact in
-                if let url = URL(string: "tel:\(contact.phone)") {
-                    Link(destination: url) {
-                        LabeledContent(contact.name, value: contact.phone)
+            GlassList {
+                ForEach(contacts ?? []) { contact in
+                    if let url = URL(string: "tel:\(contact.phone)") {
+                        Link(destination: url) {
+                            LabeledContent(contact.name, value: contact.phone)
+                        }
                     }
                 }
             }

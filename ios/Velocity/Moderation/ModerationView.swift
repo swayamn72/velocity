@@ -42,7 +42,7 @@ struct ModerationView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        List {
+        GlassList {
             if let reports {
                 Section("Open reports") {
                     if reports.isEmpty {

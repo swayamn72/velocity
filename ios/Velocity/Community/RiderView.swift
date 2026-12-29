@@ -11,13 +11,22 @@ struct RiderView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            GlassList {
                 if let rider {
                     Section {
-                        LabeledContent("Rides", value: "\(rider.rides)")
-                        LabeledContent("Hosted", value: "\(rider.hosted)")
-                        LabeledContent("Followers", value: "\(rider.followers)")
-                        LabeledContent("Following", value: "\(rider.following)")
+                        HStack(spacing: 16) {
+                            Helmet(rider: rider.id, size: 84)
+                            VStack(alignment: .leading) {
+                                Text("\(rider.rides) rides").font(.title2.bold())
+                                Text("\(rider.hosted) hosted").foregroundStyle(.secondary)
+                            }
+                        }
+                        .cardRow()
+                        Stats(items: [
+                            ("Followers", "\(rider.followers)"), ("Following", "\(rider.following)"),
+                        ])
+                        .glassCard()
+                        .cardRow()
                     }
                     if !rider.bikes.isEmpty {
                         Section("Bikes") {
@@ -32,6 +41,8 @@ struct RiderView: View {
                             } label: {
                                 Text(rider.iFollow ? "Unfollow" : "Follow")
                             }
+                            .buttonStyle(.pill(rider.iFollow ? .glass : .gradient))
+                            .cardRow()
                         } footer: {
                             Text("Following shows you their upcoming public rides. "
                                 + "They can see that you follow them.")
@@ -79,8 +90,16 @@ struct RiderListView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        List(riders ?? []) { rider in
-            Button(rider.displayName) { showing = rider }.foregroundStyle(.primary)
+        GlassList {
+            ForEach(riders ?? []) { rider in
+                Button { showing = rider } label: {
+                    HStack(spacing: 14) {
+                        Helmet(rider: rider.userId)
+                        Text(rider.displayName)
+                    }
+                }
+                .foregroundStyle(.primary)
+            }
         }
         .overlay {
             if let riders, riders.isEmpty {

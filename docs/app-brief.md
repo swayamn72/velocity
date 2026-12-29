@@ -109,4 +109,4 @@ They may be friends riding together, or solo riders looking for a group. Trust m
 
 ## Not decided yet
 
-Visual style (six early themes were all rejected), home screen focus, and the maps, push, voice and hosting providers.
+Voice and hosting providers.

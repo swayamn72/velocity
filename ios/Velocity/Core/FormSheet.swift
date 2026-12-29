@@ -10,7 +10,8 @@ struct FormSheet<Fields: View>: View {
 
     var body: some View {
         NavigationStack {
-            Form { fields }
+            Form { GlassRows { fields } }
+                .onGlow()
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

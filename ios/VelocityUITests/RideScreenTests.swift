@@ -16,7 +16,7 @@ final class RideScreenTests: XCTestCase {
 
             app.tabBars.buttons["Rides"].tap()
             ride("Sunday coffee run", in: app).tap()
-            XCTAssert(app.staticTexts["Destination"].waitForExistence(timeout: 10))
+            XCTAssert(app.buttons["Start ride"].waitForExistence(timeout: 10))
             // The route comes from Apple. Without it the picture has no line, but nothing fails.
             _ = app.staticTexts["By road"].waitForExistence(timeout: 10)
             Thread.sleep(forTimeInterval: 2)
@@ -35,7 +35,9 @@ final class RideScreenTests: XCTestCase {
     @MainActor func testFinishedRide() {
         inBothModes { mode in
             let app = launch("rider", mode)
-            XCTAssert(ride("Lavasa loop", in: app).waitForExistence(timeout: 20))
+            XCTAssert(ride("Sunday coffee run", in: app).waitForExistence(timeout: 20))
+            scroll(to: ride("Lavasa loop", in: app), in: app)
+            capture("26-past-rides-\(mode)")
             ride("Lavasa loop", in: app).tap()
             XCTAssert(app.staticTexts["You rode"].waitForExistence(timeout: 10))
             capture("13-finished-\(mode)")
@@ -54,7 +56,7 @@ final class RideScreenTests: XCTestCase {
     @MainActor func testNewRide() {
         inBothModes { mode in
             let app = launch("rider", mode)
-            app.buttons["Add"].tap()
+            XCTAssert(app.buttons["New ride"].waitForExistence(timeout: 20))
             app.buttons["New ride"].tap()
             let start = app.buttons.containing(
                 NSPredicate(format: "label BEGINSWITH 'Start,'")

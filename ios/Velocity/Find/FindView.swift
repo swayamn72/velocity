@@ -3,6 +3,7 @@ import SwiftUI
 /// Upcoming public rides near the rider, or near a place they choose.
 struct FindView: View {
     @Environment(Session.self) private var session
+    @State private var path: [RideView.Source] = []
     @State private var area = Area()
     @State private var here: Point?
     @State private var rides: [FoundRide]?
@@ -21,30 +22,12 @@ struct FindView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
+        NavigationStack(path: $path) {
+            GlassList {
                 Section {
-                    Button { isPicking = true } label: {
-                        LabeledContent("Near", value: area.place?.name ?? "My location")
-                    }
-                    .foregroundStyle(.primary)
-                    if area.place != nil {
-                        Button("Use my location") { area.place = nil }
-                    }
-                    Picker("Within", selection: $area.radiusKm) {
-                        ForEach([10, 25, 50, 100, 200], id: \.self) { Text("\($0) km").tag($0) }
-                    }
-                }
-                Section("What suits you") {
-                    Picker("Pace", selection: $area.match.pace) {
-                        Text("Any").tag(Pace?.none)
-                        ForEach(Pace.allCases) { Text($0.label).tag(Optional($0)) }
-                    }
-                    Picker("Your experience", selection: $area.match.experience) {
-                        Text("Not set").tag(Experience?.none)
-                        ForEach(Experience.allCases) { Text($0.ownLabel).tag(Optional($0)) }
-                    }
-                    BikePicker(selection: $area.match.bikeId, emptyLabel: "Any")
+                    ScrollView(.horizontal) { choices }
+                        .scrollIndicators(.hidden)
+                        .cardRow()
                 }
                 results
             }
@@ -65,14 +48,58 @@ struct FindView: View {
         }
     }
 
+    private var choices: some View {
+        HStack(spacing: 8) {
+            Menu {
+                Button("My location", systemImage: "location") { area.place = nil }
+                Button("Choose a place", systemImage: "map") { isPicking = true }
+            } label: {
+                Chip(text: area.place?.name ?? "My location", symbol: "location.fill")
+            }
+            Menu {
+                Picker("Within", selection: $area.radiusKm) {
+                    ForEach([10, 25, 50, 100, 200], id: \.self) { Text("\($0) km").tag($0) }
+                }
+            } label: {
+                Chip(text: "\(area.radiusKm) km")
+            }
+            Menu {
+                Picker("Pace", selection: $area.match.pace) {
+                    Text("Any pace").tag(Pace?.none)
+                    ForEach(Pace.allCases) { Text($0.label).tag(Optional($0)) }
+                }
+            } label: {
+                Chip(text: area.match.pace?.name ?? "Any pace")
+            }
+            Menu {
+                Picker("Your experience", selection: $area.match.experience) {
+                    Text("Any experience").tag(Experience?.none)
+                    ForEach(Experience.allCases) { Text($0.ownLabel).tag(Optional($0)) }
+                }
+            } label: {
+                Chip(text: area.match.experience?.ownLabel ?? "Any experience")
+            }
+            if let bikes = session.profile?.bikes, !bikes.isEmpty {
+                Menu {
+                    BikePicker(selection: $area.match.bikeId, emptyLabel: "Any bike")
+                } label: {
+                    Chip(text: bikes.first { $0.id == area.match.bikeId }?.model ?? "Any bike")
+                }
+            }
+        }
+        .pickerStyle(.inline)
+    }
+
     @ViewBuilder
     private var results: some View {
         if let rides, !rides.isEmpty {
             Section {
                 ForEach(rides) { ride in
-                    NavigationLink(value: RideView.Source.ride(ride.id)) {
-                        RideRow(ride: ride.summary, distanceKm: ride.distanceKm)
+                    Button { path.append(.ride(ride.id)) } label: {
+                        RideCard(ride: ride.summary, distanceKm: ride.distanceKm)
                     }
+                    .buttonStyle(.plain)
+                    .cardRow()
                     .onAppear {
                         if ride.id == rides.last?.id { Task { await loadMore() } }
                     }

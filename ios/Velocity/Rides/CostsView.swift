@@ -7,6 +7,13 @@ struct Costs: Decodable, Equatable {
     /// What still has to be paid so that everyone is even.
     let payments: [Payment]
 
+    /// What this rider still gets, or has to pay when it is below zero.
+    func balance(of rider: UUID?) -> Int {
+        payments.reduce(0) {
+            $0 + ($1.to == rider ? $1.amount : 0) - ($1.from == rider ? $1.amount : 0)
+        }
+    }
+
     struct Expense: Decodable, Equatable, Identifiable {
         let id: UUID
         let title: String
@@ -70,16 +77,30 @@ struct CostsView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        List {
+        GlassList {
             if let costs {
                 Section {
-                    LabeledContent("Total", value: Rupees.text(costs.total))
+                    VStack(alignment: .leading, spacing: 4) {
+                        let mine = costs.balance(of: session.profile?.id)
+                        DottedLabel(mine > 0 ? "You get back" : mine < 0 ? "You pay" : "You're even")
+                        Text(Rupees.text(abs(mine)))
+                            .font(.system(size: 46, weight: .bold))
+                            .minimumScaleFactor(0.5)
+                            .lineLimit(1)
+                        Text("\(Rupees.text(costs.total)) spent in total").font(.subheadline)
+                    }
+                    .gradientCard()
+                    .accessibilityElement(children: .combine)
+                    .cardRow()
                 }
                 if !costs.payments.isEmpty {
                     Section {
                         ForEach(Array(costs.payments.enumerated()), id: \.offset) { _, payment in
-                            LabeledContent(
-                                sentence(payment), value: Rupees.text(payment.amount))
+                            HStack(spacing: 14) {
+                                Helmet(rider: payment.from, size: 40)
+                                LabeledContent(
+                                    sentence(payment), value: Rupees.text(payment.amount))
+                            }
                         }
                     } header: {
                         Text("To get even")
@@ -91,6 +112,8 @@ struct CostsView: View {
                 Section("Costs") {
                     ForEach(costs.expenses) { row($0) }
                     Button("Add what you paid") { isAdding = true }
+                        .buttonStyle(.pill(.solid))
+                        .cardRow()
                 }
             }
         }

@@ -16,9 +16,10 @@ struct MemberList: View {
     var body: some View {
         Section("Riders") {
             ForEach(members) { member in
-                HStack {
+                HStack(spacing: 14) {
+                    Helmet(rider: member.userId)
                     VStack(alignment: .leading) {
-                        Text(member.displayName)
+                        Text(member.displayName).font(.headline)
                         if let bike = member.bike {
                             Text(bike).font(.subheadline).foregroundStyle(.secondary)
                         }

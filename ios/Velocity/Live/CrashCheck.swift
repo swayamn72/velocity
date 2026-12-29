@@ -28,18 +28,16 @@ private struct CrashCheck: View {
             Spacer()
             // Very large, because hands may be shaking or in gloves.
             Button { live.imOK() } label: {
-                Text("I'm OK").font(.title.bold()).frame(maxWidth: .infinity, minHeight: 90)
+                Text("I'm OK").font(.title.bold())
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.pill(.solid, height: 96))
             Button { live.helpNow() } label: {
                 Text("Ask for help now").font(.title3.bold())
-                    .frame(maxWidth: .infinity, minHeight: 56)
             }
-            .buttonStyle(.bordered)
-            .tint(.red)
+            .buttonStyle(.pill(.help, height: 72))
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.background)
+        .background { Rectangle().fill(Theme.panel).ignoresSafeArea() }
     }
 }

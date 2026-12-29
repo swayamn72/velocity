@@ -72,7 +72,7 @@ struct PlacePicker: View {
     private var pin: some View {
         Image(systemName: "mappin")
             .font(.largeTitle)
-            .foregroundStyle(.red)
+            .foregroundStyle(Color.accentColor)
             // The tip of the pin marks the spot, not its middle.
             .alignmentGuide(VerticalAlignment.center) { $0[.bottom] }
             .allowsHitTesting(false)
@@ -97,15 +97,14 @@ struct PlacePicker: View {
                 if let place { onPick(place) }
                 dismiss()
             } label: {
-                Text("Use this place").frame(maxWidth: .infinity)
+                Text("Use this place")
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(.pill(.gradient))
             .disabled(place == nil)
         }
         .padding()
         .frame(maxWidth: .infinity)
-        .background(.background)
+        .background { Glow(base: Theme.panel).ignoresSafeArea() }
     }
 
     private var resultList: some View {

@@ -20,7 +20,9 @@ struct RecapView: View {
                     card.clipShape(.rect(cornerRadius: 16))
                     PhotosPicker(
                         photo == nil ? "Add a photo" : "Change photo", selection: $item,
-                        matching: .images)
+                        matching: .images
+                    )
+                    .buttonStyle(.pill(.glass))
                     if photo != nil {
                         Button("Remove photo") {
                             item = nil
@@ -32,14 +34,13 @@ struct RecapView: View {
                             item: picture, preview: SharePreview(ride.title, image: picture)
                         ) {
                             Label("Share", systemImage: "square.and.arrow.up")
-                                .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
+                        .buttonStyle(.pill(.gradient))
                     }
                 }
                 .padding()
             }
+            .background { Glow().ignoresSafeArea() }
             .navigationTitle("Ride recap")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
@@ -111,7 +112,7 @@ struct RecapCard: View {
             if let photo {
                 Image(uiImage: photo).resizable().scaledToFill()
             } else {
-                Color(white: 0.2)
+                Scenery(ride: ride)
             }
         }
         .clipped()

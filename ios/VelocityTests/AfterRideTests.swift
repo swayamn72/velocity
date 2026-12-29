@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 
 @testable import Velocity
 
@@ -37,6 +38,22 @@ struct AfterRideTests {
             let date = try #require(due.date(calendar: calendar))
             #expect(BikeReminder.text(date, calendar: calendar) == "2027-03-01")
         }
+    }
+
+    @Test func aRiderAlwaysHasTheSameHelmet() throws {
+        let rider = try #require(UUID(uuidString: "6F9619FF-8B86-4D01-B42D-00CF4FC964E1"))
+        #expect(Helmet.number(for: rider) == Helmet.number(for: rider))
+        #expect((0..<50).allSatisfy { _ in (0..<6).contains(Helmet.number(for: UUID())) })
+        for number in 0..<6 { #expect(UIImage(named: "helmet-\(number)") != nil) }
+        for hour in [2, 5, 12, 22] {
+            #expect(UIImage(named: Scenery.name(id: rider, hour: hour)) != nil)
+        }
+        #expect(UIFont(name: "Doto-Black", size: 20) != nil)
+        let costs = Costs(
+            total: 900, expenses: [],
+            payments: [.init(from: rider, fromName: nil, to: UUID(), toName: nil, amount: 300)])
+        #expect(costs.balance(of: rider) == -300)
+        #expect(costs.balance(of: costs.payments[0].to) == 300)
     }
 
     @Test func theRecapHasNoSpeed() throws {

@@ -63,12 +63,13 @@ struct NearbyView: View {
     @State private var finder = LocationFinder()
 
     var body: some View {
-        List {
+        GlassList {
             Section {
                 Picker("What", selection: $kind) {
                     ForEach(NearbyKind.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .cardRow()
             } footer: {
                 Text("From Apple Maps. Call first, because a place may be closed.")
             }
@@ -92,16 +93,16 @@ struct NearbyView: View {
     private func row(_ found: NearbyPlace) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(found.place.name).font(.headline)
-            Text(found.meters.asDistance).foregroundStyle(.secondary)
+            Text(found.meters.asDistance).font(.title.bold())
             HStack {
-                Button("Directions") { found.place.openDirections() }
+                Button("Directions") { found.place.openDirections() }.buttonStyle(.pill(.solid))
                 if let phone = found.phone, let url = Self.callLink(phone) {
-                    Link("Call", destination: url)
+                    Link("Call", destination: url).buttonStyle(.pill(.glass))
                 }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
         }
+        .glassCard()
+        .cardRow()
     }
 
     static func callLink(_ phone: String) -> URL? {

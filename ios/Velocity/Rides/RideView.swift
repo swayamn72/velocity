@@ -36,10 +36,15 @@ struct RideView: View {
     }
 
     var body: some View {
-        List {
+        GlassList {
             if let ride {
                 RideHeader(ride: ride.summary)
                 if ride.summary.status == .live, ride.details != nil { liveMap(ride.summary) }
+                if ride.summary.status == .scheduled, isHost(ride.summary) {
+                    Button("Start ride") { confirming = .start }
+                        .buttonStyle(.pill(.gradient, height: 60))
+                        .cardRow()
+                }
                 if let details = ride.details {
                     if ride.summary.status == .ended {
                         RideResults(
@@ -108,6 +113,8 @@ struct RideView: View {
             Button("Open live map", systemImage: "location.fill") {
                 live = session.goLive(ride.id)
             }
+            .buttonStyle(.pill(.gradient, height: 60))
+            .cardRow()
         } footer: {
             Text("Shares your location with this group, also when the screen is off. "
                 + "It stops when the ride ends or when you choose Stop sharing.")
@@ -140,7 +147,6 @@ struct RideView: View {
         if isHost(ride) {
             Section {
                 if ride.status == .scheduled {
-                    Button("Start ride") { confirming = .start }
                     Button("Cancel ride", role: .destructive) { confirming = .cancel }
                 } else if ride.status == .live {
                     Button("End ride", role: .destructive) { confirming = .end }
@@ -173,6 +179,8 @@ struct RideView: View {
                         } label: {
                             Text("Ask to join")
                         }
+                        .buttonStyle(.pill(.gradient))
+                        .cardRow()
                     }
                 } footer: {
                     Text("If the host approves, you'll see the exact places and the riders.")
@@ -249,24 +257,35 @@ private struct RideHeader: View {
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 4) {
-                Text(ride.title).font(.title2.bold())
                 if let label = ride.statusLabel {
-                    Text(label).foregroundStyle(.secondary)
+                    Text(label).font(.subheadline.bold()).foregroundStyle(Color.accentColor)
+                }
+                Text(ride.title).font(.largeTitle.bold())
+                Text(ride.startsAt, format: .dateTime.weekday().day().month().hour().minute())
+                    .font(.headline)
+                if let areas = ride.areas { Text(areas) }
+                Text(host).foregroundStyle(.secondary)
+            }
+            .cardRow()
+            VStack(alignment: .leading, spacing: 12) {
+                Stats(items: [
+                    ("Riders", ride.isOver ? "\(ride.riderCount)" : "\(ride.riderCount) of \(ride.maxRiders)"),
+                    ("Pace", (ride.pace ?? .relaxed).name),
+                    ("Bikes", (ride.minEngineCc ?? 0) == 0 ? "Any" : "\(ride.minEngineCc ?? 0)+ cc"),
+                ])
+                if let experience = ride.experience, experience != .anyone {
+                    Text("Good for: \(experience.label)")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
-            LabeledContent("Starts") {
-                Text(ride.startsAt, format: .dateTime.weekday().day().month().hour().minute())
-            }
-            if let areas = ride.areas {
-                LabeledContent("Route", value: areas)
-            }
-            LabeledContent("Host", value: ride.hostName ?? "Deleted rider")
-            if let club = ride.clubName { LabeledContent("Club", value: club) }
-            LabeledContent("Riders", value: "\(ride.riderCount) of \(ride.maxRiders)")
-            if let requirements = ride.requirements {
-                Text(requirements).foregroundStyle(.secondary)
-            }
+            .glassCard()
+            .cardRow()
         }
+    }
+
+    private var host: String {
+        let name = "Hosted by \(ride.hostName ?? "a deleted rider")"
+        return ride.clubName.map { "\(name) · \($0)" } ?? name
     }
 }
 
@@ -279,7 +298,7 @@ private struct RidePlaces: View {
         Section {
             Map(interactionModes: []) {
                 if let route {
-                    MapPolyline(coordinates: route.line).stroke(.blue, lineWidth: 4)
+                    MapPolyline(coordinates: route.line).stroke(Color.accentColor, lineWidth: 5)
                 }
                 Marker("Start", systemImage: "flag", coordinate: details.start.point.coordinate)
                 StopMarkers(stops: details.stops ?? [])
@@ -289,28 +308,35 @@ private struct RidePlaces: View {
             }
             // A map in a list can miss a line that is added later, so it is made again.
             .id(route == nil)
-            .frame(height: 180)
+            .frame(height: 220)
             .listRowInsets(EdgeInsets())
             if let route {
                 LabeledContent(
                     "By road", value: "\(route.meters.asDistance), \(route.seconds.asRideTime)")
             }
-            row("Start", details.start)
+            row("Start", "mappin", details.start)
             ForEach(Array((details.stops ?? []).enumerated()), id: \.offset) { index, stop in
-                row("Stop \(index + 1)", stop)
+                row("Stop \(index + 1)", "cup.and.saucer.fill", stop)
             }
-            row("Destination", details.end)
+            row("Destination", "flag.checkered", details.end)
         } footer: {
             Text("Tap a place for directions.")
         }
         .task(id: details.route) { route = await RouteFinder.route(through: details.route) }
     }
 
-    private func row(_ label: String, _ place: Place) -> some View {
+    private func row(_ label: String, _ symbol: String, _ place: Place) -> some View {
         Button {
             place.openDirections()
         } label: {
-            LabeledContent(label, value: place.name)
+            HStack(spacing: 14) {
+                IconTile(symbol)
+                VStack(alignment: .leading) {
+                    Text(place.name).font(.headline)
+                    Text(label).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
         }
         .foregroundStyle(.primary)
     }

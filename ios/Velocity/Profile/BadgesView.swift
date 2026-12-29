@@ -35,9 +35,19 @@ struct BadgesView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        List {
+        GlassList {
             if let badges {
-                section("Earned", badges.filter(\.isEarned))
+                let earned = badges.filter(\.isEarned)
+                if !earned.isEmpty {
+                    Section("Earned") {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3)) {
+                            ForEach(Array(earned.enumerated()), id: \.offset) { _, badge in
+                                if let title = badge.title { medal(title, badge.symbol) }
+                            }
+                        }
+                        .cardRow()
+                    }
+                }
                 section("Next", badges.filter { !$0.isEarned })
             }
         }
@@ -49,6 +59,19 @@ struct BadgesView: View {
         .errorAlert($error)
     }
 
+    private func medal(_ title: String, _ symbol: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.title.bold())
+                .foregroundStyle(Theme.onGradient)
+                .frame(width: 76, height: 76)
+                .background(Theme.gradient, in: .rect(cornerRadius: 26))
+                .accessibilityHidden(true)
+            Text(title).font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
+        }
+        .padding(.vertical, 6)
+    }
+
     @ViewBuilder
     private func section(_ name: String, _ badges: [Badge]) -> some View {
         if !badges.isEmpty {
@@ -57,9 +80,7 @@ struct BadgesView: View {
                     if let title = badge.title {
                         VStack(alignment: .leading, spacing: 8) {
                             Label(title, systemImage: badge.symbol)
-                            if !badge.isEarned {
-                                ProgressView(value: Double(badge.progress), total: Double(badge.goal))
-                            }
+                            ProgressView(value: Double(badge.progress), total: Double(badge.goal))
                         }
                         .accessibilityElement(children: .combine)
                     }

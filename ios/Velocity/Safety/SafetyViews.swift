@@ -28,17 +28,19 @@ struct BlockedRidersView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        List(riders ?? []) { rider in
-            HStack {
-                Text(rider.name ?? "Deleted rider")
-                Spacer()
-                AsyncButton {
-                    try await session.api.unblock(rider.userId)
-                    riders?.removeAll { $0.id == rider.id }
-                } label: {
-                    Text("Unblock")
+        GlassList {
+            ForEach(riders ?? []) { rider in
+                HStack {
+                    Text(rider.name ?? "Deleted rider")
+                    Spacer()
+                    AsyncButton {
+                        try await session.api.unblock(rider.userId)
+                        riders?.removeAll { $0.id == rider.id }
+                    } label: {
+                        Text("Unblock")
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
             }
         }
         .overlay {

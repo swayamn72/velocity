@@ -16,8 +16,9 @@ struct RootView: View {
                 Text("Check your internet connection.")
             } actions: {
                 Button("Try again") { Task { await session.start() } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.pill(.solid, isWide: false))
             }
+            .background { Glow().ignoresSafeArea() }
         case .loggedOut:
             LoginView()
         case .loggedIn(let profile):

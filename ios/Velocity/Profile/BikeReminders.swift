@@ -120,7 +120,7 @@ struct BikeView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        List {
+        GlassList {
             if let reminders {
                 Section {
                     ForEach(BikeReminder.Kind.allCases) { kind in

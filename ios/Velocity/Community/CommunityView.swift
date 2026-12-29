@@ -13,7 +13,7 @@ struct CommunityView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
+            GlassList {
                 if let found {
                     Section("Search results") {
                         if found.isEmpty {
@@ -27,7 +27,7 @@ struct CommunityView: View {
                             Text("Search for a club, or create your own.")
                                 .foregroundStyle(.secondary)
                         }
-                        rows(clubs ?? [])
+                        ForEach(clubs ?? []) { card($0) }
                     }
                     Section("Rides from riders you follow") {
                         if rides.isEmpty {
@@ -65,11 +65,34 @@ struct CommunityView: View {
     private func rows(_ clubs: [Club]) -> some View {
         ForEach(clubs) { club in
             NavigationLink(value: club.id) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(club.name).font(.headline)
-                    Text(club.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                HStack(spacing: 14) {
+                    IconTile("person.3.fill")
+                    names(club)
                 }
             }
+        }
+    }
+
+    private func card(_ club: Club) -> some View {
+        Button { path.append(club.id) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Scenery(club: club).frame(height: 140)
+                names(club).padding(16)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.glass)
+            .clipShape(.rect(cornerRadius: 26))
+            .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(Theme.line) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .cardRow()
+    }
+
+    private func names(_ club: Club) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(club.name).font(.headline)
+            Text(club.subtitle).font(.subheadline).foregroundStyle(.secondary)
         }
     }
 

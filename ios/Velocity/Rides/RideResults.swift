@@ -17,7 +17,7 @@ struct RideResults: View {
                     LabeledContent("Average, with breaks", value: speed)
                 }
             }
-            Button("Share recap", action: onRecap)
+            Button("Share recap", action: onRecap).buttonStyle(.pill(.gradient)).cardRow()
         } header: {
             Text("Summary")
         } footer: {
@@ -36,23 +36,6 @@ struct RideResults: View {
                 .measurement(
                     width: .abbreviated, usage: .asProvided,
                     numberFormatStyle: .number.precision(.fractionLength(0))))
-    }
-}
-
-/// A rider's totals, on the profile.
-struct TotalsSection: View {
-    @Environment(Session.self) private var session
-    @State private var totals: Totals?
-
-    var body: some View {
-        Section("Your riding") {
-            LabeledContent("Rides", value: totals.map { "\($0.rides)" } ?? "–")
-            LabeledContent("Hosted", value: totals.map { "\($0.hosted)" } ?? "–")
-            LabeledContent("Distance", value: totals?.distanceM.asDistance ?? "–")
-            LabeledContent("Longest ride", value: totals?.longestM.asDistance ?? "–")
-        }
-        // Without signal the old numbers stay. They aren't worth an error message.
-        .task { if let new = try? await session.api.totals() { totals = new } }
     }
 }
 

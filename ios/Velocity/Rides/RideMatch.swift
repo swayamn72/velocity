@@ -5,6 +5,7 @@ enum Pace: String, Codable, CaseIterable, Identifiable {
     case relaxed, steady
 
     var id: Self { self }
+    var name: String { self == .relaxed ? "Relaxed" : "Steady" }
     var label: String {
         switch self {
         case .relaxed: "Relaxed, many breaks"

@@ -15,9 +15,13 @@ struct ClubView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        List {
+        GlassList {
             if let club {
                 Section {
+                    Scenery(club: club)
+                        .frame(height: 170)
+                        .clipShape(.rect(cornerRadius: 26))
+                        .cardRow()
                     if let about = club.about { Text(about) }
                     if let area = club.area { LabeledContent("Area", value: area) }
                     LabeledContent("Owner", value: club.ownerName ?? "Deleted rider")
@@ -71,19 +75,26 @@ struct ClubView: View {
 
     private func requestRow(_ rider: ClubMember) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(rider.displayName).font(.headline)
-            HStack {
+            HStack(spacing: 14) {
+                Helmet(rider: rider.userId)
+                Text(rider.displayName).font(.headline)
+            }
+            HStack(spacing: 12) {
                 AsyncButton { try await set(.approved, rider) } label: { Text("Approve") }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.pill(.gradient))
                 AsyncButton { try await set(.removed, rider) } label: { Text("Decline") }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.pill(.glass))
             }
         }
     }
 
     private func memberRow(_ rider: ClubMember, _ club: Club) -> some View {
         Button { showing = rider } label: {
-            LabeledContent(rider.displayName, value: rider.userId == club.ownerId ? "Owner" : "")
+            HStack(spacing: 14) {
+                Helmet(rider: rider.userId)
+                LabeledContent(
+                    rider.displayName, value: rider.userId == club.ownerId ? "Owner" : "")
+            }
         }
         .foregroundStyle(.primary)
         .swipeActions {
@@ -119,6 +130,8 @@ struct ClubView: View {
                 AsyncButton { self.club = try await session.api.joinClub(id) } label: {
                     Text("Ask to join")
                 }
+                .buttonStyle(.pill(.gradient))
+                .cardRow()
             }
         }
     }

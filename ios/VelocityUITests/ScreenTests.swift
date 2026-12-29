@@ -59,12 +59,13 @@ final class ScreenTests: XCTestCase {
     @MainActor func testRidesAndProfile() {
         inBothModes { mode in
             let app = launch("rider", mode)
-            XCTAssert(app.navigationBars["My rides"].waitForExistence(timeout: 20))
+            XCTAssert(app.navigationBars["Hi, Asha"].waitForExistence(timeout: 20))
             XCTAssert(ride("Sunday coffee run", in: app).waitForExistence(timeout: 10))
             capture("3-rides-\(mode)")
             app.tabBars.buttons["Profile"].tap()
-            XCTAssert(app.buttons["Add a bike"].waitForExistence(timeout: 10))
+            XCTAssert(app.navigationBars["Profile"].waitForExistence(timeout: 10))
             capture("4-profile-\(mode)")
+            scroll(to: app.buttons["Add a bike"], in: app)
             app.buttons["Add a bike"].tap()
             XCTAssert(app.navigationBars["Add a bike"].waitForExistence(timeout: 10))
             capture("5-add-bike-\(mode)")
