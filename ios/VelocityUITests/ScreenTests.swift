@@ -12,6 +12,25 @@ final class ScreenTests: XCTestCase {
         }
     }
 
+    /// The real app, up to Google's own page. Logging in needs a person.
+    @MainActor func testGoogleLoginOpens() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let google = app.buttons["Continue with Google"]
+        XCTAssert(google.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Continue with Apple"].exists, "needs a paid account first")
+        google.tap()
+        // iOS asks whether Velocity may use google.com.
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = system.alerts.buttons["Continue"]
+        XCTAssert(allow.waitForExistence(timeout: 20))
+        allow.tap()
+        // The page comes from Google, so the test doesn't depend on it.
+        _ = app.webViews.textFields.firstMatch.waitForExistence(timeout: 20)
+        capture("23-google-light")
+    }
+
     @MainActor func testSetup() {
         inBothModes { mode in
             let app = launch("setup", mode)

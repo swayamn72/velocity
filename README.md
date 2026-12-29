@@ -12,7 +12,7 @@ Plan rides, ride together and find your riding community.
 ## Status
 
 - **Backend:** Google and Apple login, profiles, rides, search, blocking, reporting, the live map, signals, clubs, following and notifications work. Sending notifications needs a key from a paid Apple Developer account.
-- **iPhone app:** everything the backend can do, plus ride recaps, bike reminders and nearby fuel and repair. It has only run with made-up data in a simulator. Google login still needs a Google Cloud project, and the live map needs testing on a real iPhone.
+- **iPhone app:** everything the backend can do, plus ride recaps, bike reminders and nearby fuel and repair. It has only run with made-up data in a simulator. Google login is set up but nobody has logged in for real yet, and the live map needs testing on a real iPhone.
 - **Android app:** not started.
 
 ## Run the backend

@@ -22,10 +22,10 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     # From Google Cloud. These are public IDs, not secrets.
-    GOOGLE_IOS_CLIENT_ID: not-set-up-yet
-    GOOGLE_IOS_URL_SCHEME: not-set-up-yet
+    GOOGLE_IOS_CLIENT_ID: 1036663808533-e2eumebrjaldn1rdbpkeuq1fbd8lgtct.apps.googleusercontent.com
+    GOOGLE_IOS_URL_SCHEME: com.googleusercontent.apps.1036663808533-e2eumebrjaldn1rdbpkeuq1fbd8lgtct
     # The same value as GOOGLE_CLIENT_ID on the backend.
-    GOOGLE_SERVER_CLIENT_ID: not-set-up-yet
+    GOOGLE_SERVER_CLIENT_ID: 1036663808533-gfov7murpv2dhpa0hsh4femv0i0n2bpd.apps.googleusercontent.com
     # Apple login and notifications need a paid Apple Developer account. A real iPhone refuses
     # the app if they are on without one. When there is one, change this to "YES" and add:
     # CODE_SIGN_ENTITLEMENTS: Velocity.entitlements
