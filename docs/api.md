@@ -112,7 +112,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `POST /invites/{code}/join` | Ask to join through an invite link |
 | `POST /rides/{id}/join` | Ask to join a public ride |
 | `GET /rides/{id}/requests` | Host sees who is waiting, first 100, longest wait first |
-| `PATCH /rides/{id}/members/{userId}` | Host approves, declines or removes someone, or sets a role |
+| `PATCH /rides/{id}/members/{userId}` | Host approves, declines or removes someone, sets a role, or sends `{"closed_channel": true}` for the walkie-talkie |
 | `POST /rides/search` | Find upcoming public rides near a point. The location is in the body, not the URL |
 | `POST /rides/{id}/leave` | Leave the ride, or take back a request |
 | `POST /rides/{id}/start`, `/end`, `/cancel` | Host controls the ride |
@@ -312,3 +312,29 @@ Send `{"id": "...", "type": "help", "lat": 19.05, "lng": 72.82}`. The type is `f
 
 - Locations are kept only in memory, so they are gone when the ride ends or the server restarts. Phones send them again after reconnecting.
 - All phones must be connected to the same server. Using several servers needs a way to pass messages between them.
+
+## Walkie-talkie
+
+It uses the live map's WebSocket. Voice is passed on and never stored. The phone sends:
+
+| Message | Meaning |
+|---|---|
+| `{"type": "listen", "on": true}` | Turns it on. Until then this phone gets no voice |
+| `{"type": "talk", "channel": "group"}` | Asks for a turn, in `group` or `closed` |
+| a binary message, at most 800 bytes | Sound. It counts only during this phone's turn |
+| `{"type": "talk_end"}` | Ends the turn |
+
+The backend sends:
+
+| Message | Meaning |
+|---|---|
+| `talk_allowed` with `channel` | This phone may talk |
+| `talk_refused` with `channel` and `by` | `by` is talking now. If it is empty, this rider isn't in the channel |
+| `talk_over` | This phone's turn ended, such as after a minute |
+| `talking` and `talk_ended` with `channel` and `user_id` | Someone else starts or stops |
+| a binary message | 1 byte for the channel (0 group, 1 closed), 16 bytes for the rider's ID, then the sound |
+
+- A turn also ends when the connection is lost, or for whoever asks next after 3 seconds without sound.
+- Sound is about 10 messages a second. Each has five frames of 20 ms (Opus, 16 kHz, mono), with one byte for the length before every frame. The backend doesn't look inside.
+- The host is always in the closed channel. `in_closed_channel` of each member is empty for riders who aren't in it.
+- Leaving or being removed also ends being in the closed channel.
