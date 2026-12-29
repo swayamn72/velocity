@@ -122,6 +122,37 @@ struct RideTests {
         ])
     }
 
+    @Test func theJoinFormSendsOnlyWhatTheHostAsks() async throws {
+        let backend = Recorder(reply: "{\(Self.summary), \"details\": null}")
+        var draft = RideDraft()
+        #expect(draft.joinForm.label == "Off")
+        draft.joinForm.phone = true
+        draft.joinForm[question: 2] = " Where will you meet us? "
+        #expect(draft.joinForm.label == "Phone, 1 question")
+        _ = try await backend.api.edit(id, draft.changes(from: RideDraft()))
+        let sent = try #require(try backend.sent()["join_form"] as? NSDictionary)
+        #expect(sent == [
+            "phone": true, "licence": false, "questions": ["Where will you meet us?"],
+        ])
+
+        let form = draft.joinForm.cleaned
+        var answers = JoinAnswers(for: form, phone: "+91 ")
+        #expect(!answers.isComplete(for: form))
+        answers.phone = "+91 98765-43210"
+        #expect(!answers.isComplete(for: form))
+        answers.questions[0].answer = "Panvel"
+        #expect(answers.isComplete(for: form))
+        _ = try await backend.api.askToJoin(
+            id, code: nil, bikeId: nil, answers: answers.forBackend)
+        let answered = try #require(try backend.sent()["answers"] as? NSDictionary)
+        #expect(answered == [
+            "phone": "+919876543210", "has_licence": false,
+            "questions": [["question": "Where will you meet us?", "answer": "Panvel"]],
+        ])
+        #expect(!JoinAnswers(for: JoinForm(licence: true), phone: "")
+            .isComplete(for: JoinForm(licence: true)))
+    }
+
     @Test func hostDecisionsMatchWhatTheBackendExpects() async throws {
         let backend = Recorder(reply: "{\(Self.summary), \"details\": null}")
         _ = try await backend.api.setStatus(.approved, of: id, in: id)

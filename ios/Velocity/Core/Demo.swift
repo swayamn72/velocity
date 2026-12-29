@@ -38,6 +38,12 @@ enum Demo {
             }
         case "/me/badges":
             badges
+        case "/me/level":
+            """
+            {"level": 7, "xp": 2456, "from_xp": 2100, "next_xp": 2800,
+             "last_ride": {"title": "Lavasa loop", "end_area": "Lavasa", "distance": 128,
+                           "hosting": 0, "new_place": 25}}
+            """
         case "/me/reminders":
             reminders
         case "/moderation/reports":
@@ -63,13 +69,17 @@ enum Demo {
         case "/me/totals":
             #"{"rides": 14, "hosted": 5, "distance_m": 1284000, "longest_m": 212000}"#
         case "/rides/search":
-            "{\"rides\": [\(joinedRide)], \"next\": null}"
+            "{\"rides\": [\(joinedRide), \(openRide)], \"next\": null}"
         case let path where path.hasSuffix("/requests"):
             requests
         case let path where path.hasSuffix("/signals"):
             request.httpMethod == "GET" ? "[]" : "{}"
         case let path where path.hasSuffix("/contacts"):
             #"[{"slot": 1, "name": "Father", "phone": "+919876500000"}]"#
+        case let path where path.hasSuffix("F6/join"):
+            openRide.replacing("\"my_status\": null", with: "\"my_status\": \"requested\"")
+        case let path where path.hasSuffix("F6"):
+            openRide
         case let path where path.hasSuffix("F5"):
             finishedRide
         case let path where path.hasSuffix("F4"):
@@ -133,6 +143,17 @@ enum Demo {
          "pace": "steady", "experience": "some", "min_engine_cc": 250,
          "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "host_name": "Kabir",
          "my_status": "requested", "distance_km": 34, "details": null}
+        """
+
+    private static let openRide = """
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F6", "title": "Matheran morning",
+         "status": "scheduled", "visibility": "public",
+         "start_area": "Panvel", "end_area": "Matheran",
+         "starts_at": "2027-01-17T00:30:00Z", "max_riders": 8, "rider_count": 4,
+         "pace": "relaxed", "experience": "anyone", "min_engine_cc": 0,
+         "join_form": {"phone": true, "licence": true, "questions": ["Where will you meet us?"]},
+         "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "host_name": "Meera",
+         "my_status": null, "distance_km": 41, "details": null}
         """
 
     private static let finishedRide = """
@@ -209,7 +230,9 @@ enum Demo {
 
     private static let requests = """
         [{"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E3", "name": "Rohan", "role": "rider",
-          "bike_make": "Triumph", "bike_model": "Speed 400"},
+          "bike_make": "Triumph", "bike_model": "Speed 400",
+          "answers": {"phone": "+919876511111", "has_licence": true, "questions": [
+            {"question": "Where will you meet us?", "answer": "At the Panvel fuel station"}]}},
          {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E4", "name": "Zoya", "role": "rider",
           "bike_make": null, "bike_model": null}]
         """

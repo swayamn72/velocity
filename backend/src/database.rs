@@ -41,6 +41,7 @@ async fn clean_up(state: &AppState) -> sqlx::Result<()> {
         .execute(&state.database)
         .await?;
     rides::status::close_old_rides(state).await?;
+    rides::join_form::delete_old_answers(&state.database).await?;
     state.live.tidy();
     Ok(())
 }

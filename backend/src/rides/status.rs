@@ -153,6 +153,8 @@ pub async fn leave_everything(
     for sql in [
         "UPDATE rides SET status = 'cancelled' WHERE host_id = $1 AND status = 'scheduled'",
         "UPDATE ride_signals SET location = NULL WHERE user_id = $1",
+        "UPDATE ride_members SET answers = NULL WHERE answers IS NOT NULL
+             AND (user_id = $1 OR ride_id IN (SELECT id FROM rides WHERE host_id = $1))",
     ] {
         sqlx::query(sql)
             .bind(user_id)

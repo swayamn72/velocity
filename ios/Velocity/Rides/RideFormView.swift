@@ -91,6 +91,11 @@ struct RideFormView: View {
                     Text("Only people I invite").tag(Visibility.inviteOnly)
                     Text("Everyone nearby").tag(Visibility.everyone)
                 }
+                NavigationLink {
+                    JoinFormEditor(form: $draft.joinForm)
+                } label: {
+                    LabeledContent("Join form", value: draft.joinForm.label)
+                }
             } footer: {
                 Text(
                     draft.clubId == nil

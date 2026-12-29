@@ -1,8 +1,10 @@
+use super::join_form::{Answers, JoinForm};
 use super::{Place, stops};
 use crate::error::ApiError;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::PgPool;
+use sqlx::types::Json;
 use uuid::Uuid;
 
 /// What anyone who may see the ride can know. It has no exact places.
@@ -21,6 +23,8 @@ pub struct Summary {
     pace: String,
     experience: String,
     min_engine_cc: i32,
+    /// What the host asks riders who want to join. Empty if nothing.
+    join_form: Option<Json<JoinForm>>,
     rider_count: i64,
     host_id: Uuid,
     /// Empty if the host deleted their account.
@@ -74,6 +78,8 @@ pub struct Member {
     distance_m: Option<i32>,
     /// Only for riders who are in the closed channel themselves.
     in_closed_channel: Option<bool>,
+    /// What they filled in when they asked to join. Only for the host.
+    answers: Option<Json<Answers>>,
 }
 
 /// The start of every summary query. `$1` is always the person looking.
@@ -82,7 +88,7 @@ macro_rules! select_summary {
         concat!(
             "SELECT r.id, r.title, r.status, r.visibility, r.start_area, r.end_area,
                  r.starts_at, r.started_at, r.ended_at, r.max_riders,
-                 r.pace, r.experience, r.min_engine_cc,
+                 r.pace, r.experience, r.min_engine_cc, r.join_form,
                  (SELECT count(*) FROM ride_members m
                   WHERE m.ride_id = r.id AND m.status = 'approved') AS rider_count,
                  host.id AS host_id, host.name AS host_name, host.photo_url AS host_photo_url,
@@ -245,6 +251,7 @@ async fn load_details(
     .fetch_one(database)
     .await?;
 
+    let is_host = summary.host_id == viewer;
     let members = sqlx::query_as(
         "SELECT m.user_id, u.name, u.photo_url, m.role,
              b.make AS bike_make, b.model AS bike_model, m.distance_m,
@@ -252,7 +259,8 @@ async fn load_details(
                  SELECT FROM ride_members me
                  WHERE me.ride_id = $1 AND me.user_id = $2
                    AND (me.role = 'host' OR me.in_closed_channel))
-             THEN m.role = 'host' OR m.in_closed_channel END AS in_closed_channel
+             THEN m.role = 'host' OR m.in_closed_channel END AS in_closed_channel,
+             CASE WHEN $3 THEN m.answers END AS answers
          FROM ride_members m
          JOIN users u ON u.id = m.user_id
          LEFT JOIN bikes b ON b.id = m.bike_id
@@ -261,10 +269,10 @@ async fn load_details(
     )
     .bind(summary.id)
     .bind(viewer)
+    .bind(is_host)
     .fetch_all(database)
     .await?;
 
-    let is_host = summary.host_id == viewer;
     let regroup = match (row.regroup_lat, row.regroup_lng, row.regroup_name) {
         (Some(lat), Some(lng), Some(name)) if summary.status == "live" => Some(Place {
             lat,
@@ -313,7 +321,7 @@ pub async fn list_requests(
     let requests = sqlx::query_as(
         "SELECT m.user_id, u.name, u.photo_url, m.role,
              b.make AS bike_make, b.model AS bike_model, m.distance_m,
-             NULL::boolean AS in_closed_channel
+             NULL::boolean AS in_closed_channel, m.answers
          FROM ride_members m
          JOIN users u ON u.id = m.user_id
          LEFT JOIN bikes b ON b.id = m.bike_id

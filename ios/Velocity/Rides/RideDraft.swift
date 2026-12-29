@@ -14,6 +14,7 @@ struct RideDraft: Equatable {
     var pace = Pace.relaxed
     var experience = Experience.anyone
     var minEngineCc = 0
+    var joinForm = JoinForm()
 
     /// The backend changes only the fields it gets. Empty fields are left out.
     struct Request: Encodable, Equatable {
@@ -29,6 +30,7 @@ struct RideDraft: Equatable {
         var pace: Pace?
         var experience: Experience?
         var minEngineCc: Int?
+        var joinForm: JoinForm?
     }
 
     init() {}
@@ -44,6 +46,7 @@ struct RideDraft: Equatable {
         pace = ride.pace ?? .relaxed
         experience = ride.experience ?? .anyone
         minEngineCc = ride.minEngineCc ?? 0
+        joinForm = ride.joinForm ?? JoinForm()
     }
 
     var isComplete: Bool {
@@ -55,7 +58,8 @@ struct RideDraft: Equatable {
         Request(
             title: title, start: start, end: end, stops: stops, startsAt: startsAt,
             maxRiders: maxRiders, visibility: visibility, bikeId: bikeId, clubId: clubId,
-            pace: pace, experience: experience, minEngineCc: minEngineCc)
+            pace: pace, experience: experience, minEngineCc: minEngineCc,
+            joinForm: joinForm.isEmpty ? nil : joinForm.cleaned)
     }
 
     /// Only what is different, for an existing ride.
@@ -70,7 +74,8 @@ struct RideDraft: Equatable {
             visibility: visibility == old.visibility ? nil : visibility,
             pace: pace == old.pace ? nil : pace,
             experience: experience == old.experience ? nil : experience,
-            minEngineCc: minEngineCc == old.minEngineCc ? nil : minEngineCc)
+            minEngineCc: minEngineCc == old.minEngineCc ? nil : minEngineCc,
+            joinForm: joinForm.cleaned == old.joinForm.cleaned ? nil : joinForm.cleaned)
     }
 
     private static func tomorrowMorning() -> Date {

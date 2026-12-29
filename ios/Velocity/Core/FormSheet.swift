@@ -5,6 +5,7 @@ struct FormSheet<Fields: View>: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
     let canSave: Bool
+    var saveLabel = "Save"
     let save: () async throws -> Void
     @ViewBuilder let fields: Fields
 
@@ -23,7 +24,7 @@ struct FormSheet<Fields: View>: View {
                             try await save()
                             dismiss()
                         } label: {
-                            Text("Save")
+                            Text(saveLabel)
                         }
                         .disabled(!canSave)
                     }

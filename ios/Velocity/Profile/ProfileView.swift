@@ -22,6 +22,9 @@ struct ProfileView: View {
                         TotalsCard().cardRow()
                     }
                     Section {
+                        NavigationLink { LevelView() } label: {
+                            Label("Level and XP", systemImage: "star.fill")
+                        }
                         NavigationLink { BadgesView() } label: {
                             Label("Badges", systemImage: "medal.fill")
                         }

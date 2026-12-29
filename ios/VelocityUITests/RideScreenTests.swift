@@ -39,6 +39,52 @@ final class RideScreenTests: XCTestCase {
         }
     }
 
+    @MainActor func testJoinForm() {
+        inBothModes { mode in
+            var app = launch("rider", mode)
+            app.tabBars.buttons["Find"].tap()
+            let found = ride("Matheran morning", in: app)
+            XCTAssert(found.waitForExistence(timeout: 20))
+            scroll(to: found, in: app)
+            found.tap()
+            let ask = app.buttons["Ask to join"]
+            XCTAssert(app.staticTexts["Matheran morning"].waitForExistence(timeout: 10))
+            scroll(to: ask, in: app)
+            ask.tap()
+            let send = app.buttons["Send"]
+            XCTAssert(send.waitForExistence(timeout: 10))
+            XCTAssertFalse(send.isEnabled)
+            app.switches["I have a valid licence"].switches.firstMatch.tap()
+            let phone = app.textFields["Phone with country code"]
+            phone.tap()
+            phone.typeText("9876543210")
+            // A text field with several lines is a text view for the test.
+            let answer = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "placeholderValue == 'Your answer'")).firstMatch
+            answer.tap()
+            answer.typeText("Panvel")
+            capture("31-join-form-\(mode)")
+            waitUntilEnabled(send)
+            send.tap()
+            let waiting = app.staticTexts["Waiting for the host to answer"]
+            XCTAssert(waiting.waitForExistence(timeout: 10))
+
+            // The host chooses what to ask.
+            app = launch("rider", mode)
+            XCTAssert(app.buttons["New ride"].waitForExistence(timeout: 20))
+            app.buttons["New ride"].tap()
+            XCTAssert(app.navigationBars["New ride"].waitForExistence(timeout: 10))
+            let form = ride("Join form", in: app)
+            scroll(to: form, in: app)
+            form.tap()
+            XCTAssert(app.navigationBars["Join form"].waitForExistence(timeout: 10))
+            app.switches["Phone number"].switches.firstMatch.tap()
+            capture("32-join-form-host-\(mode)")
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssert(ride("Phone", in: app).waitForExistence(timeout: 10))
+        }
+    }
+
     @MainActor func testFinishedRide() {
         inBothModes { mode in
             let app = launch("rider", mode)

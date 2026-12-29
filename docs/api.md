@@ -66,6 +66,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `age_not_confirmed` | 403 | Confirm being 18 or older first |
 | `cannot_join` | 403 | The host declined or removed this rider |
 | `host_cannot_leave` | 409 | End or cancel the ride instead |
+| `join_form_changed` | 409 | The answers don't fit the ride's join form. Load the ride again |
 | `ride_full` | 409 | No places left, or the new limit is below the number of riders |
 | `wrong_ride_state` | 409 | Not possible now, such as editing a ride that has started |
 | `not_logged_in` | 401 | The token is missing, wrong or expired |
@@ -145,6 +146,20 @@ To decide about someone, the host sends one of:
 - `{"status": "approved"}`, `"declined"` or `"removed"`
 - `{"role": "lead"}`, `"sweep"` or `"rider"`
 
+### Join form
+
+The host can ask riders something first. `join_form` is part of a new ride, of an edit and of every ride people may see:
+
+```json
+{ "phone": true, "licence": true, "questions": ["Where will you meet us?"] }
+```
+
+- There are 3 questions at most, of 1 to 120 characters. An edit replaces the whole form, and `{}` turns it off.
+- To join such a ride, also send `"answers": {"phone": "+919876543210", "has_licence": true, "questions": [{"question": "Where will you meet us?", "answer": "Panvel"}]}`, with the same questions in the same order.
+- `has_licence` is only a yes. Velocity never asks for the licence number.
+- Only the host gets `answers`, in the requests and in `members`.
+- They are deleted when the rider leaves, is declined, removed or blocked, or deletes their account, and 30 days after the ride.
+
 ### Search
 
 Send `{"lat": 19.06, "lng": 72.83, "radius_km": 50}`. The radius is 1 to 200. Optional:
@@ -185,11 +200,13 @@ The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first
 | `GET /rides/{id}/expenses` | Costs of the ride, the total, and who should pay whom to get even |
 | `POST /rides/{id}/expenses` | Add something I paid: `{"title": "Fuel", "amount": 120000, "split_between": ["..."]}`. Everyone shares it if `split_between` is left out. 201 |
 | `DELETE /rides/{id}/expenses/{expenseId}` | Remove a cost. Only the rider who paid it, or the host |
+| `GET /me/level` | My `level` and `xp`, where this level started (`from_xp`), where the next one starts (`next_xp`), and what the last ride gave |
 | `GET /me/badges` | Every badge with its `goal` and my `progress` |
 
 - Amounts are whole **paise**, so ₹1,200 is `120000`. No money moves through Velocity.
 - Only approved riders of the ride can see or add costs. All three cost requests reply with the full, new list.
 - Badges are counted from finished rides: distance, rides, hosted rides and different destinations. **Never speed.**
+- XP comes from finished rides of at least 5 km: 1 for each kilometre up to 300 a ride, 40 for hosting someone else, and 25 for a new destination. Each level takes 100 XP more than the one before.
 
 ## Bike reminders
 

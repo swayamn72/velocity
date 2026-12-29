@@ -1,16 +1,20 @@
 //! Rides. This file creates, shows and edits them. The rest live in:
 //! - `view`: what a ride looks like to each person, and who may see the exact details
 //! - `members`: asking to join, the host's decisions, roles and leaving
+//! - `join_form`: what the host asks riders before they join
 //! - `search`: finding public rides nearby
 //! - `status`: starting, ending and cancelling
 //! - `on_the_road`: the regroup point and the distance of each rider
 //! - `stops`: planned stops on the way
 //! - `totals`: how much someone has ridden, and `badges` for it
+//! - `level`: XP and levels
 //! - `expenses`: splitting what the ride cost
 //! - `matching`: pace, experience and engine size
 
 pub mod badges;
 pub mod expenses;
+pub mod join_form;
+pub mod level;
 mod matching;
 pub mod members;
 pub mod on_the_road;
@@ -31,9 +35,11 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::{DateTime, TimeDelta, Utc};
+use join_form::JoinForm;
 use matching::{Experience, Pace};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
+use sqlx::types::Json as DbJson;
 use uuid::Uuid;
 use view::{Ride, Summary};
 
@@ -79,6 +85,8 @@ pub struct NewRide {
     /// 0 means any bike.
     #[serde(default)]
     min_engine_cc: i32,
+    #[serde(default)]
+    join_form: JoinForm,
 }
 
 /// Only the fields the app sends are changed.
@@ -95,6 +103,8 @@ pub struct RideChanges {
     pace: Option<Pace>,
     experience: Option<Experience>,
     min_engine_cc: Option<i32>,
+    /// Replaces the whole form. One that asks nothing turns it off.
+    join_form: Option<JoinForm>,
 }
 
 /// `POST /rides`
@@ -110,6 +120,7 @@ pub async fn create(
     check_start_time(ride.starts_at)?;
     check_max_riders(ride.max_riders)?;
     matching::check_engine(ride.min_engine_cc)?;
+    let join_form = ride.join_form.check()?;
 
     let mut transaction = state.database.begin().await?;
     profile::require_adult(&mut transaction, user.user_id).await?;
@@ -130,10 +141,10 @@ pub async fn create(
     let ride_id: Uuid = sqlx::query_scalar(
         "INSERT INTO rides (host_id, title, start_point, start_name, start_area,
              end_point, end_name, end_area, starts_at, max_riders, visibility, invite_code,
-             club_id, pace, experience, min_engine_cc)
+             club_id, pace, experience, min_engine_cc, join_form)
          VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, $5, $6,
              ST_SetSRID(ST_MakePoint($7, $8), 4326)::geography, $9, $10, $11, $12, $13, $14, $15,
-             $16, $17, $18)
+             $16, $17, $18, $19)
          RETURNING id",
     )
     .bind(user.user_id)
@@ -155,6 +166,7 @@ pub async fn create(
     .bind(ride.pace.as_str())
     .bind(ride.experience.as_str())
     .bind(ride.min_engine_cc)
+    .bind(join_form.map(DbJson))
     .fetch_one(&mut *transaction)
     .await?;
 
@@ -211,6 +223,7 @@ pub async fn edit(
         .min_engine_cc
         .map(matching::check_engine)
         .transpose()?;
+    let join_form = changes.join_form.map(JoinForm::check).transpose()?;
 
     let mut transaction = state.database.begin().await?;
     let (status, _) = status::lock_as_host(&mut transaction, ride_id, user.user_id).await?;
@@ -260,6 +273,13 @@ pub async fn edit(
     .bind(changes.min_engine_cc)
     .execute(&mut *transaction)
     .await?;
+    if let Some(join_form) = join_form {
+        sqlx::query("UPDATE rides SET join_form = $2 WHERE id = $1")
+            .bind(ride_id)
+            .bind(join_form.map(DbJson))
+            .execute(&mut *transaction)
+            .await?;
+    }
     if let Some(stops) = stops {
         stops::save(&mut transaction, ride_id, &stops).await?;
     }

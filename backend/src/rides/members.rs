@@ -2,6 +2,7 @@
 //! create a request, and the host approves or declines it.
 
 use super::check_bike;
+use super::join_form::{Answers, JoinForm};
 use super::status::lock_as_host;
 use super::view::{self, Member, Ride, Summary, not_blocked_by_host, open_to_viewer};
 use crate::app::AppState;
@@ -14,11 +15,15 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use serde::Deserialize;
 use sqlx::PgConnection;
+use sqlx::types::Json as DbJson;
 use uuid::Uuid;
 
 #[derive(Deserialize)]
 pub struct Join {
     bike_id: Option<Uuid>,
+    /// Needed if the ride has a join form.
+    #[serde(default)]
+    answers: Answers,
 }
 
 /// The host sends one of these: `{"status": "approved"}`, `{"role": "sweep"}` or
@@ -54,6 +59,7 @@ struct RideToJoin {
     id: Uuid,
     status: String,
     max_riders: i32,
+    join_form: Option<DbJson<JoinForm>>,
 }
 
 /// `GET /invites/{code}`: what someone sees after opening a link, before they ask to join.
@@ -76,7 +82,7 @@ pub async fn join_by_invite(
     let mut transaction = state.database.begin().await?;
     // FOR SHARE: many people can ask at once, but the ride can't be cancelled meanwhile.
     let ride: RideToJoin = sqlx::query_as(concat!(
-        "SELECT r.id, r.status, r.max_riders FROM rides r WHERE r.invite_code = $2 AND ",
+        "SELECT r.id, r.status, r.max_riders, r.join_form FROM rides r WHERE r.invite_code = $2 AND ",
         not_blocked_by_host!(),
         " FOR SHARE"
     ))
@@ -85,7 +91,7 @@ pub async fn join_by_invite(
     .fetch_optional(&mut *transaction)
     .await?
     .ok_or(ApiError::NotFound)?;
-    let is_new = ask_to_join(&mut transaction, &ride, user.user_id, join.bike_id).await?;
+    let is_new = ask_to_join(&mut transaction, &ride, user.user_id, join).await?;
     transaction.commit().await?;
     if is_new {
         tell_host(&state, ride.id, user.user_id).await?;
@@ -104,7 +110,7 @@ pub async fn join(
 ) -> Result<Json<Ride>, ApiError> {
     let mut transaction = state.database.begin().await?;
     let ride: RideToJoin = sqlx::query_as(concat!(
-        "SELECT r.id, r.status, r.max_riders FROM rides r
+        "SELECT r.id, r.status, r.max_riders, r.join_form FROM rides r
          WHERE r.id = $2 AND ",
         open_to_viewer!(),
         " AND ",
@@ -116,7 +122,7 @@ pub async fn join(
     .fetch_optional(&mut *transaction)
     .await?
     .ok_or(ApiError::NotFound)?;
-    let is_new = ask_to_join(&mut transaction, &ride, user.user_id, join.bike_id).await?;
+    let is_new = ask_to_join(&mut transaction, &ride, user.user_id, join).await?;
     transaction.commit().await?;
     if is_new {
         tell_host(&state, ride.id, user.user_id).await?;
@@ -132,7 +138,7 @@ async fn ask_to_join(
     connection: &mut PgConnection,
     ride: &RideToJoin,
     user_id: Uuid,
-    bike_id: Option<Uuid>,
+    join: Join,
 ) -> Result<bool, ApiError> {
     let my_status: Option<String> =
         sqlx::query_scalar("SELECT status FROM ride_members WHERE ride_id = $1 AND user_id = $2")
@@ -149,22 +155,28 @@ async fn ask_to_join(
 
     check_open(&ride.status)?;
     profile::require_adult(connection, user_id).await?;
-    check_bike(connection, user_id, bike_id).await?;
+    check_bike(connection, user_id, join.bike_id).await?;
     if count(connection, ride.id).await? >= i64::from(ride.max_riders) {
         return Err(ApiError::RideFull);
     }
 
+    let answers = match &ride.join_form {
+        Some(DbJson(form)) => Some(form.check_answers(join.answers)?),
+        None => None,
+    };
+
     // The last line matters if the same person asks twice at the same moment.
     let added = sqlx::query(
-        "INSERT INTO ride_members (ride_id, user_id, bike_id) VALUES ($1, $2, $3)
+        "INSERT INTO ride_members (ride_id, user_id, bike_id, answers) VALUES ($1, $2, $3, $4)
          ON CONFLICT (ride_id, user_id) DO UPDATE SET
-             bike_id = excluded.bike_id, status = 'requested',
+             bike_id = excluded.bike_id, answers = excluded.answers, status = 'requested',
              created_at = now(), joined_at = NULL
          WHERE ride_members.status = 'left'",
     )
     .bind(ride.id)
     .bind(user_id)
-    .bind(bike_id)
+    .bind(join.bike_id)
+    .bind(answers.map(DbJson))
     .execute(connection)
     .await?;
     Ok(added.rows_affected() > 0)
@@ -305,6 +317,7 @@ async fn set_status(
 
     sqlx::query(
         "UPDATE ride_members SET status = $3, role = 'rider', in_closed_channel = false,
+             answers = CASE WHEN $3 = 'approved' THEN answers END,
              joined_at = CASE WHEN $3 = 'approved' THEN now() ELSE joined_at END
          WHERE ride_id = $1 AND user_id = $2",
     )
@@ -378,7 +391,7 @@ pub async fn leave(
     }
     check_open(&ride_status)?;
     sqlx::query(
-        "UPDATE ride_members SET status = 'left', role = 'rider'
+        "UPDATE ride_members SET status = 'left', role = 'rider', answers = NULL
          WHERE ride_id = $1 AND user_id = $2",
     )
     .bind(ride_id)

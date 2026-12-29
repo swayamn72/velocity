@@ -23,3 +23,5 @@
 21. **The walkie-talkie uses the live map's connection.** It needs no other company or server, and works wherever the live map works. One rider talks at a time in a channel, for at most a minute. Voice is passed on and never stored. It uses about 2.5 kB a second. When the signal is bad, voice comes late rather than broken.
 22. **The host chooses who is in the closed channel,** and is always in it. Only riders in it can see who else is.
 23. **Payments and weather come later.** Weather waits for the paid Apple account.
+24. **Join forms are small and private.** A host can ask for a phone number, a yes to "I have a valid licence" and three questions of their own. Only the host sees the answers, and they are deleted 30 days after the ride.
+25. **Everyone earns XP equally fast.** Paying never makes it faster. A ride gives at most 300 XP for distance, so that nobody rides on when they are tired.

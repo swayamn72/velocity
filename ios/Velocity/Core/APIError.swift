@@ -31,6 +31,8 @@ enum APIError: Error, Equatable {
             "This ride is full."
         case .refused("cannot_join"):
             "Your request was declined, so you can't ask again."
+        case .refused("join_form_changed"):
+            "The host changed the questions. Pull down to refresh the ride, then try again."
         case .refused("wrong_ride_state"):
             "The ride has changed in the meantime. Pull down to refresh."
         case .refused("too_many_rides"):

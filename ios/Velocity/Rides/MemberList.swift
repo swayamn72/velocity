@@ -9,6 +9,7 @@ struct MemberList: View {
     let onChange: (Ride) -> Void
 
     @State private var showing: Member?
+    @State private var reading: Member?
     @State private var reporting: Member?
     @State private var blocking: Member?
     @State private var error: (any Error)?
@@ -51,6 +52,17 @@ struct MemberList: View {
             }
         }
         .sheet(item: $showing) { RiderView(id: $0.userId) }
+        .sheet(item: $reading) { member in
+            NavigationStack {
+                GlassList {
+                    if let answers = member.answers { JoinAnswersView(answers: answers) }
+                }
+                .navigationTitle(member.displayName)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Done") { reading = nil } }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(item: $reporting) { ReportForm(member: $0, rideId: ride.id) }
         .confirmationDialog(
             "Block \(blocking?.displayName ?? "")?",
@@ -106,6 +118,9 @@ struct MemberList: View {
                 }
             }
             Button("View profile") { showing = member }
+            if member.answers != nil {
+                Button("View join answers") { reading = member }
+            }
             Button("Report") { reporting = member }
             Button("Block", role: .destructive) { blocking = member }
         } label: {

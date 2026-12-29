@@ -13,6 +13,7 @@ struct RideView: View {
     @State private var isEditing = false
     @State private var isSharingRecap = false
     @State private var isShowingQR = false
+    @State private var isAnswering = false
     @State private var live: LiveRide?
     @State private var confirming: Confirmation?
     @State private var error: (any Error)?
@@ -97,6 +98,13 @@ struct RideView: View {
                 InviteQR(title: ride.summary.title, code: code)
             }
         }
+        .sheet(isPresented: $isAnswering) {
+            if let ride = ride?.summary, let form = ride.joinForm {
+                JoinRequestForm(form: form, hostName: ride.hostName ?? "the host") {
+                    try await askToJoin(ride.id, $0)
+                }
+            }
+        }
         .fullScreenCover(item: $live, onDismiss: { Task { await load() } }) {
             LiveMapView(live: $0)
         }
@@ -179,10 +187,11 @@ struct RideView: View {
                     } else {
                         BikePicker(selection: $bikeId)
                         AsyncButton {
-                            self.ride = try await session.api.askToJoin(
-                                ride.id, code: code, bikeId: bikeId)
-                            // So the rider hears it when the host answers.
-                            Task { await Notifications.ask() }
+                            if ride.joinForm == nil {
+                                try await askToJoin(ride.id)
+                            } else {
+                                isAnswering = true
+                            }
                         } label: {
                             Text("Ask to join")
                         }
@@ -194,6 +203,12 @@ struct RideView: View {
                 }
             }
         }
+    }
+
+    private func askToJoin(_ id: UUID, _ answers: JoinAnswers? = nil) async throws {
+        ride = try await session.api.askToJoin(id, code: code, bikeId: bikeId, answers: answers)
+        // So the rider hears it when the host answers.
+        Task { await Notifications.ask() }
     }
 
     private func myDistance(_ details: Ride.Details) -> Int? {

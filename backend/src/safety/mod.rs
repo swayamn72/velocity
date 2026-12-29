@@ -59,7 +59,7 @@ pub async fn block(
     community::separate(&mut transaction, user.user_id, block.user_id).await?;
     // In my rides they are removed. In their rides I leave.
     let removed: Vec<(Uuid, Uuid)> = sqlx::query_as(
-        "UPDATE ride_members m SET role = 'rider',
+        "UPDATE ride_members m SET role = 'rider', answers = NULL,
              status = CASE WHEN r.host_id = $1 THEN 'removed' ELSE 'left' END
          FROM rides r
          WHERE r.id = m.ride_id AND r.status IN ('scheduled', 'live')

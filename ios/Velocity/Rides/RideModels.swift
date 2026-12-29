@@ -38,6 +38,8 @@ struct RideSummary: Codable, Equatable, Identifiable {
     var experience: Experience?
     /// 0 means any bike.
     var minEngineCc: Int?
+    /// What the host asks riders who want to join. Empty if nothing.
+    var joinForm: JoinForm?
     let myStatus: MemberStatus?
 
     var isOver: Bool { status == .ended || status == .cancelled }
@@ -89,6 +91,8 @@ struct Member: Decodable, Equatable, Identifiable {
     var distanceM: Int?
     /// Empty for riders who aren't in the closed channel themselves.
     var inClosedChannel: Bool?
+    /// What they filled in when they asked to join. Only for the host.
+    var answers: JoinAnswers?
 
     var id: UUID { userId }
     var displayName: String { name ?? "Deleted rider" }

@@ -82,7 +82,7 @@ pub async fn list(database: &PgPool, user_id: Uuid) -> sqlx::Result<Vec<Contact>
 }
 
 /// The same rule as in the database: `+`, then 8 to 15 digits, not starting with 0.
-fn is_valid_phone(phone: &str) -> bool {
+pub fn is_valid_phone(phone: &str) -> bool {
     phone.strip_prefix('+').is_some_and(|digits| {
         (8..=15).contains(&digits.len())
             && digits.bytes().all(|byte| byte.is_ascii_digit())

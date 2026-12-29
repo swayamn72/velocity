@@ -857,3 +857,181 @@ async fn riders_find_rides_that_suit_them(database: PgPool) {
     let page = search(&rider, json!({ "experience": "anyone", "engine_cc": 100 })).await;
     assert_eq!(titles(&page), ["Easy", "Hard"]);
 }
+
+#[sqlx::test]
+async fn only_the_host_sees_what_riders_fill_in(database: PgPool) {
+    let app = TestApp::new(database.clone());
+    let host = adult(&app, "host").await;
+    let rider = adult(&app, "rider").await;
+    let other = adult(&app, "other").await;
+    let (ride, invite) = create(&host, new_ride()).await;
+    add(&host, &other, &invite).await;
+
+    let form =
+        json!({ "phone": true, "licence": true, "questions": [" Where will you meet us? "] });
+    let (_, edited) = host.send(PATCH, &ride, json!({ "join_form": form })).await;
+    let question = "Where will you meet us?";
+    assert_eq!(
+        edited["join_form"],
+        json!({ "phone": true, "licence": true, "questions": [question] })
+    );
+    // Riders have to know the questions before they ask to join.
+    let (_, seen) = rider.send(GET, &invite, Value::Null).await;
+    assert_eq!(seen["join_form"], edited["join_form"]);
+
+    let answers = json!({
+        "phone": "+919876543210",
+        "has_licence": true,
+        "questions": [{ "question": question, "answer": "Panvel" }],
+    });
+    let path = format!("{invite}/join");
+    let changed = error(StatusCode::CONFLICT, "join_form_changed");
+    assert_eq!(join(&rider, &invite).await, changed);
+    for (field, value, expected) in [
+        ("phone", Value::Null, changed.clone()),
+        ("has_licence", json!(false), changed.clone()),
+        ("questions", json!([]), changed.clone()),
+        (
+            "questions",
+            json!([{ "question": "Another one?", "answer": "Yes" }]),
+            changed,
+        ),
+        (
+            "questions",
+            json!([{ "question": question, "answer": " " }]),
+            error(StatusCode::BAD_REQUEST, "invalid_request"),
+        ),
+        (
+            "phone",
+            json!("98765"),
+            error(StatusCode::BAD_REQUEST, "invalid_phone"),
+        ),
+    ] {
+        let mut bad = answers.clone();
+        bad[field] = value;
+        let reply = rider.send(POST, &path, json!({ "answers": bad })).await;
+        assert_eq!(reply, expected, "{field}");
+    }
+
+    let (status, _) = rider.send(POST, &path, json!({ "answers": answers })).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, requests) = host
+        .send(GET, &format!("{ride}/requests"), Value::Null)
+        .await;
+    assert_eq!(requests[0]["answers"], answers);
+    let (_, approved) = decide(&host, &ride, &rider, self::status("approved")).await;
+    assert_eq!(approved["details"]["members"][2]["answers"], answers);
+    // Not even the rider who wrote them, so no other rider can either.
+    for rider in [&rider, &other] {
+        let (_, seen) = rider.send(GET, &ride, Value::Null).await;
+        for member in seen["details"]["members"].as_array().unwrap() {
+            assert_eq!(member["answers"], Value::Null);
+        }
+    }
+
+    decide(&host, &ride, &rider, self::status("removed")).await;
+    assert_eq!(saved_answers(&database).await, 0);
+}
+
+#[sqlx::test]
+async fn answers_are_deleted_when_they_are_no_longer_needed(database: PgPool) {
+    let app = TestApp::new(database.clone());
+    let host = adult(&app, "host").await;
+    let mut asking = new_ride();
+    asking["join_form"] = json!({ "phone": true });
+    let (ride, invite) = create(&host, asking.clone()).await;
+    let path = format!("{invite}/join");
+    let answers = json!({ "answers": { "phone": "+919876543210" } });
+
+    let leaver = adult(&app, "leaver").await;
+    leaver.send(POST, &path, answers.clone()).await;
+    assert_eq!(saved_answers(&database).await, 1);
+    act(&leaver, &ride, "leave").await;
+    assert_eq!(saved_answers(&database).await, 0);
+
+    let deleted = adult(&app, "deleted").await;
+    deleted.send(POST, &path, answers.clone()).await;
+    assert_eq!(saved_answers(&database).await, 1);
+    deleted.send(DELETE, "/me", Value::Null).await;
+    assert_eq!(saved_answers(&database).await, 0);
+
+    let blocked = adult(&app, "blocked").await;
+    blocked.send(POST, &path, answers.clone()).await;
+    assert_eq!(saved_answers(&database).await, 1);
+    let block = json!({ "user_id": blocked.id().await });
+    host.send(POST, "/blocks", block).await;
+    assert_eq!(saved_answers(&database).await, 0);
+
+    let stays = adult(&app, "stays").await;
+    stays.send(POST, &path, answers).await;
+    act(&host, &ride, "start").await;
+    act(&host, &ride, "end").await;
+    for (days, expected) in [(29, 1), (31, 0)] {
+        sqlx::query("UPDATE rides SET ended_at = now() - make_interval(days => $1)")
+            .bind(days)
+            .execute(&database)
+            .await
+            .unwrap();
+        super::join_form::delete_old_answers(&database)
+            .await
+            .unwrap();
+        assert_eq!(saved_answers(&database).await, expected);
+    }
+
+    // A form that asks nothing is no form.
+    let (other, invite) = create(&host, asking).await;
+    let (_, edited) = host.send(PATCH, &other, json!({ "join_form": {} })).await;
+    assert_eq!(edited["join_form"], Value::Null);
+    let newcomer = adult(&app, "newcomer").await;
+    assert_eq!(join(&newcomer, &invite).await.0, StatusCode::OK);
+}
+
+async fn saved_answers(database: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM ride_members WHERE answers IS NOT NULL")
+        .fetch_one(database)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test]
+async fn xp_comes_from_distance_hosting_and_new_places(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    let rider = adult(&app, "rider").await;
+    let (_, nothing) = host.send(GET, "/me/level", Value::Null).await;
+    assert_eq!(
+        nothing,
+        json!({ "level": 1, "xp": 0, "from_xp": 0, "next_xp": 100, "last_ride": null })
+    );
+
+    // With someone else, alone, too short, and very long.
+    for (meters, with_rider) in [
+        (50_900, true),
+        (20_000, false),
+        (4_999, true),
+        (450_000, false),
+    ] {
+        let (ride, invite) = create(&host, new_ride()).await;
+        if with_rider {
+            add(&host, &rider, &invite).await;
+        }
+        act(&host, &ride, "start").await;
+        let distance = json!({ "distance_m": meters });
+        host.send(PUT, &format!("{ride}/my-distance"), distance)
+            .await;
+        act(&host, &ride, "end").await;
+    }
+    let (_, level) = host.send(GET, "/me/level", Value::Null).await;
+    // 50 + 40 + 25, then 20, nothing, and 300.
+    assert_eq!(level["xp"], 435);
+    assert_eq!(level["level"], 3);
+    assert_eq!(level["next_xp"], 600);
+    assert_eq!(
+        level["last_ride"],
+        json!({ "title": "Coffee run", "end_area": "Lonavala", "distance": 300, "hosting": 0,
+                "new_place": 0 })
+    );
+    // The rider's phone never sent a distance.
+    let (_, level) = rider.send(GET, "/me/level", Value::Null).await;
+    assert_eq!(level["xp"], 0);
+}

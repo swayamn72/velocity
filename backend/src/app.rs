@@ -4,7 +4,7 @@ use crate::limits::{LoginLimits, RequestLimits, limit_failed_logins};
 use crate::live::{Live, signals, socket};
 use crate::profile::{self, bikes, contacts, reminders};
 use crate::push::{self, Push};
-use crate::rides::{self, badges, expenses, members, on_the_road, search, status, totals};
+use crate::rides::{self, badges, expenses, level, members, on_the_road, search, status, totals};
 use crate::safety::{self, moderation};
 use axum::Router;
 use axum::extract::State;
@@ -59,6 +59,7 @@ pub fn router(state: AppState) -> Router {
         .route("/me/rides", get(rides::mine))
         .route("/me/totals", get(totals::show))
         .route("/me/badges", get(badges::list))
+        .route("/me/level", get(level::show))
         .route("/rides", post(rides::create))
         .route("/rides/{id}", get(rides::show).patch(rides::edit))
         .route("/rides/search", post(search::search))

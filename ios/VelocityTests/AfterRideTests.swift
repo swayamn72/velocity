@@ -80,6 +80,12 @@ struct AfterRideTests {
         #expect(NearbyView.callLink("none") == nil)
     }
 
+    @Test func theLevelBarFillsWithinALevel() throws {
+        let level = Level(level: 3, xp: 435, fromXp: 300, nextXp: 600, lastRide: nil)
+        #expect(level.progress == 0.45)
+        #expect(level.name == "Weekend rider")
+    }
+
     @Test func aBadgeIsEarnedAtItsGoal() {
         #expect(Badge(kind: "rides", goal: 10, progress: 10).isEarned)
         #expect(!Badge(kind: "rides", goal: 10, progress: 9).isEarned)

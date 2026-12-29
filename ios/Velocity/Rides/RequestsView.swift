@@ -19,6 +19,7 @@ struct RequestsView: View {
                             if let bike = rider.bike { Text(bike).foregroundStyle(.secondary) }
                         }
                     }
+                    if let answers = rider.answers { JoinAnswersView(answers: answers) }
                     HStack(spacing: 12) {
                         answer("Approve", .approved, rider).buttonStyle(.pill(.gradient))
                         answer("Decline", .declined, rider).buttonStyle(.pill(.glass))

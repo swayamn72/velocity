@@ -11,7 +11,7 @@ axum = { version = "0.8.9", features = ["macros", "ws"] }
 # Runs many tasks at once
 tokio = { version = "1.55", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 # Database: driver, connection pool, migrations
-sqlx = { version = "0.9.1", default-features = false, features = ["chrono", "macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 uuid = { version = "1.30", features = ["serde", "v4"] }
 # JSON

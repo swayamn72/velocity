@@ -57,10 +57,15 @@ extension APIClient {
     }
 
     /// With a code this also works for private rides.
-    func askToJoin(_ id: UUID, code: InviteCode?, bikeId: UUID?) async throws -> Ride {
-        struct Join: Encodable { let bikeId: UUID? }
+    func askToJoin(
+        _ id: UUID, code: InviteCode?, bikeId: UUID?, answers: JoinAnswers? = nil
+    ) async throws -> Ride {
+        struct Join: Encodable {
+            let bikeId: UUID?
+            let answers: JoinAnswers?
+        }
         let path = if let code { "/invites/\(code.text)" } else { "/rides/\(id)" }
-        return try await send("POST", "\(path)/join", Join(bikeId: bikeId))
+        return try await send("POST", "\(path)/join", Join(bikeId: bikeId, answers: answers))
     }
 
     func leave(_ id: UUID) async throws {
