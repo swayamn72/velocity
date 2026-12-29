@@ -8,6 +8,7 @@ struct LoginView: View {
             Spacer()
             Text("Velocity")
                 .font(.largeTitle.bold())
+                .changesServerWhenHeld()
             Text("Plan rides, ride together and find your riding community.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)

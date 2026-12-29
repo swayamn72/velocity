@@ -9,7 +9,8 @@ final class APIClient {
     /// Called when the backend no longer accepts this phone's login.
     var onLoggedOut: () -> Void = {}
 
-    private let baseURL: URL
+    /// Only a test version of the app changes it, see `ServerAddress`.
+    var baseURL: URL
     private let tokens: TokenStore
     private let transport: Transport
     /// Only kept in memory, because it lasts just 15 minutes.

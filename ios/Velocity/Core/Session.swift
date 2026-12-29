@@ -31,9 +31,12 @@ final class Session {
         if let demo = Demo.session() { return demo }
         #endif
         let address = Bundle.main.object(forInfoDictionaryKey: "APIBaseURL") as? String
-        guard let url = address.flatMap(URL.init(string:)) else {
+        guard var url = address.flatMap(URL.init(string:)) else {
             fatalError("API_BASE_URL in project.yml is not a web address")
         }
+        #if DEBUG
+        url = ServerAddress.saved ?? url
+        #endif
         return Session(
             api: APIClient(
                 baseURL: url,

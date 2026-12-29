@@ -12,6 +12,19 @@ final class ScreenTests: XCTestCase {
         }
     }
 
+    @MainActor func testServerAddress() {
+        continueAfterFailure = false
+        let app = launch("new", "light")
+        let title = app.staticTexts["Velocity"]
+        XCTAssert(title.waitForExistence(timeout: 20))
+        title.press(forDuration: 2)
+        XCTAssert(app.alerts["Test server"].waitForExistence(timeout: 10))
+        capture("24-server-light")
+        // Not saved, because the next tests need the normal address.
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssert(app.buttons["Continue with Google"].exists)
+    }
+
     /// The real app, up to Google's own page. Logging in needs a person.
     @MainActor func testGoogleLoginOpens() {
         continueAfterFailure = false

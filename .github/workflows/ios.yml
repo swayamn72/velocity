@@ -102,3 +102,46 @@ jobs:
             ios/screens
             ios/*.log
           retention-days: 14
+
+  # An app file for real iPhones. It isn't signed, so whoever installs it signs it with their
+  # own Apple ID. It is the test version, in which the server address can be changed.
+  phone:
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Make the Xcode project
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" \
+            | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+
+      - name: Build for a real iPhone
+        run: |
+          set -o pipefail
+          # Without the debug dylib the app is one program, which is easier to sign.
+          xcodebuild build \
+            -project Velocity.xcodeproj -scheme Velocity -configuration Debug \
+            -destination "generic/platform=iOS" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO \
+            2>&1 | tee phone.log | grep -E "error:|BUILD" || { tail -60 phone.log; exit 1; }
+          mkdir Payload
+          cp -R build/Build/Products/Debug-iphoneos/Velocity.app Payload/
+          ls Payload/Velocity.app
+          lipo -info Payload/Velocity.app/Velocity
+          zip -qry Velocity.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: iphone-app
+          path: ios/Velocity.ipa
+          retention-days: 14

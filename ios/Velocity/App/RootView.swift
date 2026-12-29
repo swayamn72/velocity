@@ -11,6 +11,7 @@ struct RootView: View {
         case .offline:
             ContentUnavailableView {
                 Label("Can't connect", systemImage: "wifi.slash")
+                    .changesServerWhenHeld()
             } description: {
                 Text("Check your internet connection.")
             } actions: {

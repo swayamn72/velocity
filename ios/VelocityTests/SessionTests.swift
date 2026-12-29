@@ -42,6 +42,15 @@ struct SessionTests {
         #expect(rides.first?.startsAt == Date(timeIntervalSince1970: 1_799_541_000))
     }
 
+    @Test func onlySafeServerAddressesAreAccepted() {
+        let good = "https://a-b.trycloudflare.com"
+        #expect(ServerAddress.parse(" a-b.trycloudflare.com\n")?.absoluteString == good)
+        #expect(ServerAddress.parse(good + "/health")?.absoluteString == good)
+        for bad in ["", "hello", "http://a.example.com", "ftp://a.example.com"] {
+            #expect(ServerAddress.parse(bad) == nil, "\(bad)")
+        }
+    }
+
     @Test func theKeychainKeepsTheToken() {
         let store = KeychainTokenStore()
         defer { store.delete() }
