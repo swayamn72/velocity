@@ -86,6 +86,22 @@ struct RideTests {
         #expect(backend.last?.httpMethod == "PATCH")
     }
 
+    @Test func theSearchSendsWhatSuitsTheRider() async throws {
+        let backend = Recorder(reply: #"{"rides": [], "next": null}"#)
+        let match = RideMatch(pace: .steady, experience: .intermediate, bikeId: id)
+        _ = try await backend.api.findRides(
+            near: Point(lat: 19, lng: 72), radiusKm: 50, match: match, engineCc: 373, after: nil)
+        #expect(try backend.sent() == [
+            "lat": 19, "lng": 72, "radius_km": 50, "pace": "steady", "experience": "some",
+            "engine_cc": 373,
+        ])
+
+        let defaults = try #require(UserDefaults(suiteName: "theSearchSendsWhatSuitsTheRider"))
+        match.save(to: defaults)
+        #expect(RideMatch.load(from: defaults) == match)
+        defaults.removePersistentDomain(forName: "theSearchSendsWhatSuitsTheRider")
+    }
+
     @Test func aNewRideSendsEverything() async throws {
         let backend = Recorder(reply: "{\(Self.summary), \"details\": \(Self.details)}")
         var draft = RideDraft()
@@ -101,7 +117,8 @@ struct RideTests {
             "start": ["lat": 19.05, "lng": 72.82, "name": "Hill Road", "area": "Bandra"],
             "end": ["lat": 18.75, "lng": 73.4, "name": "Cafe"],
             "stops": [], "starts_at": "2027-01-10T00:30:00Z", "max_riders": 10,
-            "visibility": "invite_only",
+            "visibility": "invite_only", "pace": "relaxed", "experience": "anyone",
+            "min_engine_cc": 0,
         ])
     }
 

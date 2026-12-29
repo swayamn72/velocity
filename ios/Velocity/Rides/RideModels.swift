@@ -34,6 +34,10 @@ struct RideSummary: Codable, Equatable, Identifiable {
     let hostId: UUID
     let hostName: String?
     var clubName: String?
+    var pace: Pace?
+    var experience: Experience?
+    /// 0 means any bike.
+    var minEngineCc: Int?
     let myStatus: MemberStatus?
 
     var isOver: Bool { status == .ended || status == .cancelled }

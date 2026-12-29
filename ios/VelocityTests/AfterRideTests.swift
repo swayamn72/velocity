@@ -39,6 +39,30 @@ struct AfterRideTests {
         }
     }
 
+    @Test func theRecapHasNoSpeed() throws {
+        let json = """
+            {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F5", "title": "Lavasa loop",
+             "status": "ended", "visibility": "public", "starts_at": "2026-12-20T01:00:00Z",
+             "started_at": "2026-12-20T01:00:00Z", "ended_at": "2026-12-20T03:00:00Z",
+             "max_riders": 12, "rider_count": 4,
+             "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1"}
+            """
+        let ride = try APIClient.decoder.decode(RideSummary.self, from: Data(json.utf8))
+        let card = RecapCard(ride: ride, myDistance: 80_000, photo: nil)
+        #expect(card.facts.map(\.label) == ["Distance", "Time", "Riders"])
+        #expect(ride.requirements == nil)
+    }
+
+    @Test func nearbyPlacesAreSortedAndCallable() {
+        let place = Place(lat: 0, lng: 0, name: "Pump", area: nil)
+        let places = [9_000, 60_000, 200].map {
+            NearbyPlace(place: place, meters: Double($0), phone: nil)
+        }
+        #expect(NearbySearch.closest(places).map(\.meters) == [200, 9_000])
+        #expect(NearbyView.callLink("+91 98765-43210")?.absoluteString == "tel:+919876543210")
+        #expect(NearbyView.callLink("none") == nil)
+    }
+
     @Test func aBadgeIsEarnedAtItsGoal() {
         #expect(Badge(kind: "rides", goal: 10, progress: 10).isEarned)
         #expect(!Badge(kind: "rides", goal: 10, progress: 9).isEarned)

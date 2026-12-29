@@ -8,6 +8,11 @@ final class RideScreenTests: XCTestCase {
             app.tabBars.buttons["Find"].tap()
             XCTAssert(ride("Coast road", in: app).waitForExistence(timeout: 10))
             capture("6-find-\(mode)")
+            app.buttons["Nearby"].tap()
+            // The places come from Apple, so the test doesn't depend on them.
+            XCTAssert(app.navigationBars["Nearby"].waitForExistence(timeout: 10))
+            _ = app.buttons["Directions"].firstMatch.waitForExistence(timeout: 15)
+            capture("22-nearby-\(mode)")
 
             app.tabBars.buttons["Rides"].tap()
             ride("Sunday coffee run", in: app).tap()
@@ -34,6 +39,10 @@ final class RideScreenTests: XCTestCase {
             ride("Lavasa loop", in: app).tap()
             XCTAssert(app.staticTexts["You rode"].waitForExistence(timeout: 10))
             capture("13-finished-\(mode)")
+            app.buttons["Share recap"].tap()
+            XCTAssert(app.buttons["Share"].waitForExistence(timeout: 10))
+            capture("21-recap-\(mode)")
+            app.buttons["Done"].tap()
             let costs = app.buttons["Split costs"]
             scroll(to: costs, in: app)
             costs.tap()

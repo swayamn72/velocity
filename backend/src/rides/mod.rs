@@ -5,10 +5,13 @@
 //! - `status`: starting, ending and cancelling
 //! - `on_the_road`: the regroup point and the distance of each rider
 //! - `stops`: planned stops on the way
-//! - `totals`: how much someone has ridden
+//! - `totals`: how much someone has ridden, and `badges` for it
+//! - `expenses`: splitting what the ride cost
+//! - `matching`: pace, experience and engine size
 
 pub mod badges;
 pub mod expenses;
+mod matching;
 pub mod members;
 pub mod on_the_road;
 pub mod search;
@@ -28,6 +31,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::{DateTime, TimeDelta, Utc};
+use matching::{Experience, Pace};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -68,6 +72,13 @@ pub struct NewRide {
     bike_id: Option<Uuid>,
     /// Members of this club can see the ride. The host must be one of them.
     club_id: Option<Uuid>,
+    #[serde(default)]
+    pace: Pace,
+    #[serde(default)]
+    experience: Experience,
+    /// 0 means any bike.
+    #[serde(default)]
+    min_engine_cc: i32,
 }
 
 /// Only the fields the app sends are changed.
@@ -81,6 +92,9 @@ pub struct RideChanges {
     starts_at: Option<DateTime<Utc>>,
     max_riders: Option<i32>,
     visibility: Option<Visibility>,
+    pace: Option<Pace>,
+    experience: Option<Experience>,
+    min_engine_cc: Option<i32>,
 }
 
 /// `POST /rides`
@@ -95,6 +109,7 @@ pub async fn create(
     let stops = stops::check(ride.stops)?;
     check_start_time(ride.starts_at)?;
     check_max_riders(ride.max_riders)?;
+    matching::check_engine(ride.min_engine_cc)?;
 
     let mut transaction = state.database.begin().await?;
     profile::require_adult(&mut transaction, user.user_id).await?;
@@ -115,9 +130,10 @@ pub async fn create(
     let ride_id: Uuid = sqlx::query_scalar(
         "INSERT INTO rides (host_id, title, start_point, start_name, start_area,
              end_point, end_name, end_area, starts_at, max_riders, visibility, invite_code,
-             club_id)
+             club_id, pace, experience, min_engine_cc)
          VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, $5, $6,
-             ST_SetSRID(ST_MakePoint($7, $8), 4326)::geography, $9, $10, $11, $12, $13, $14, $15)
+             ST_SetSRID(ST_MakePoint($7, $8), 4326)::geography, $9, $10, $11, $12, $13, $14, $15,
+             $16, $17, $18)
          RETURNING id",
     )
     .bind(user.user_id)
@@ -136,6 +152,9 @@ pub async fn create(
     .bind(ride.visibility.as_str())
     .bind(members::new_invite_code())
     .bind(ride.club_id)
+    .bind(ride.pace.as_str())
+    .bind(ride.experience.as_str())
+    .bind(ride.min_engine_cc)
     .fetch_one(&mut *transaction)
     .await?;
 
@@ -188,6 +207,10 @@ pub async fn edit(
     let stops = changes.stops.map(stops::check).transpose()?;
     changes.starts_at.map(check_start_time).transpose()?;
     changes.max_riders.map(check_max_riders).transpose()?;
+    changes
+        .min_engine_cc
+        .map(matching::check_engine)
+        .transpose()?;
 
     let mut transaction = state.database.begin().await?;
     let (status, _) = status::lock_as_host(&mut transaction, ride_id, user.user_id).await?;
@@ -213,7 +236,10 @@ pub async fn edit(
              end_name = COALESCE($9, end_name),
              starts_at = COALESCE($11, starts_at),
              max_riders = COALESCE($12, max_riders),
-             visibility = COALESCE($13, visibility)
+             visibility = COALESCE($13, visibility),
+             pace = COALESCE($14, pace),
+             experience = COALESCE($15, experience),
+             min_engine_cc = COALESCE($16, min_engine_cc)
          WHERE id = $1",
     )
     .bind(ride_id)
@@ -229,6 +255,9 @@ pub async fn edit(
     .bind(changes.starts_at)
     .bind(changes.max_riders)
     .bind(changes.visibility.map(Visibility::as_str))
+    .bind(changes.pace.map(Pace::as_str))
+    .bind(changes.experience.map(Experience::as_str))
+    .bind(changes.min_engine_cc)
     .execute(&mut *transaction)
     .await?;
     if let Some(stops) = stops {

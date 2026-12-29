@@ -11,6 +11,7 @@ struct RideView: View {
     @State private var ride: Ride?
     @State private var bikeId: UUID?
     @State private var isEditing = false
+    @State private var isSharingRecap = false
     @State private var live: LiveRide?
     @State private var confirming: Confirmation?
     @State private var error: (any Error)?
@@ -42,9 +43,8 @@ struct RideView: View {
                 if let details = ride.details {
                     if ride.summary.status == .ended {
                         RideResults(
-                            ride: ride.summary,
-                            myDistance: details.members
-                                .first { $0.userId == session.profile?.id }?.distanceM)
+                            ride: ride.summary, myDistance: myDistance(details),
+                            onRecap: { isSharingRecap = true })
                     }
                     RidePlaces(details: details)
                     if isHost(ride.summary) { hostTools(ride.summary, details) }
@@ -79,6 +79,11 @@ struct RideView: View {
         .sheet(isPresented: $isEditing) {
             if let ride, let details = ride.details {
                 RideFormView(editing: ride.summary, details: details) { self.ride = $0 }
+            }
+        }
+        .sheet(isPresented: $isSharingRecap) {
+            if let ride, let details = ride.details {
+                RecapView(ride: ride.summary, myDistance: myDistance(details))
             }
         }
         .fullScreenCover(item: $live, onDismiss: { Task { await load() } }) {
@@ -176,6 +181,10 @@ struct RideView: View {
         }
     }
 
+    private func myDistance(_ details: Ride.Details) -> Int? {
+        details.members.first { $0.userId == session.profile?.id }?.distanceM
+    }
+
     private var code: InviteCode? {
         if case .invite(let code) = source { code } else { nil }
     }
@@ -254,6 +263,9 @@ private struct RideHeader: View {
             LabeledContent("Host", value: ride.hostName ?? "Deleted rider")
             if let club = ride.clubName { LabeledContent("Club", value: club) }
             LabeledContent("Riders", value: "\(ride.riderCount) of \(ride.maxRiders)")
+            if let requirements = ride.requirements {
+                Text(requirements).foregroundStyle(.secondary)
+            }
         }
     }
 }

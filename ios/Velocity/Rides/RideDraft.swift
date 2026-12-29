@@ -11,6 +11,9 @@ struct RideDraft: Equatable {
     var visibility = Visibility.inviteOnly
     var bikeId: UUID?
     var clubId: UUID?
+    var pace = Pace.relaxed
+    var experience = Experience.anyone
+    var minEngineCc = 0
 
     /// The backend changes only the fields it gets. Empty fields are left out.
     struct Request: Encodable, Equatable {
@@ -23,6 +26,9 @@ struct RideDraft: Equatable {
         var visibility: Visibility?
         var bikeId: UUID?
         var clubId: UUID?
+        var pace: Pace?
+        var experience: Experience?
+        var minEngineCc: Int?
     }
 
     init() {}
@@ -35,6 +41,9 @@ struct RideDraft: Equatable {
         startsAt = ride.startsAt
         maxRiders = ride.maxRiders
         visibility = ride.visibility
+        pace = ride.pace ?? .relaxed
+        experience = ride.experience ?? .anyone
+        minEngineCc = ride.minEngineCc ?? 0
     }
 
     var isComplete: Bool {
@@ -45,7 +54,8 @@ struct RideDraft: Equatable {
     var asNewRide: Request {
         Request(
             title: title, start: start, end: end, stops: stops, startsAt: startsAt,
-            maxRiders: maxRiders, visibility: visibility, bikeId: bikeId, clubId: clubId)
+            maxRiders: maxRiders, visibility: visibility, bikeId: bikeId, clubId: clubId,
+            pace: pace, experience: experience, minEngineCc: minEngineCc)
     }
 
     /// Only what is different, for an existing ride.
@@ -57,7 +67,10 @@ struct RideDraft: Equatable {
             stops: stops == old.stops ? nil : stops,
             startsAt: startsAt == old.startsAt ? nil : startsAt,
             maxRiders: maxRiders == old.maxRiders ? nil : maxRiders,
-            visibility: visibility == old.visibility ? nil : visibility)
+            visibility: visibility == old.visibility ? nil : visibility,
+            pace: pace == old.pace ? nil : pace,
+            experience: experience == old.experience ? nil : experience,
+            minEngineCc: minEngineCc == old.minEngineCc ? nil : minEngineCc)
     }
 
     private static func tomorrowMorning() -> Date {

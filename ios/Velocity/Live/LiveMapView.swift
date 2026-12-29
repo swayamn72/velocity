@@ -13,6 +13,7 @@ struct LiveMapView: View {
     @State private var isStopping = false
     @State private var contactsOf: Signal?
     @State private var isChoosingRegroup = false
+    @State private var isLookingNearby = false
     @State private var route: Route?
     @State private var error: (any Error)?
 
@@ -62,6 +63,11 @@ struct LiveMapView: View {
         .sheet(isPresented: $isChoosingRegroup) {
             PlacePicker(title: "Regroup at", near: live.ride?.details?.regroup) { place in
                 setRegroup(place)
+            }
+        }
+        .sheet(isPresented: $isLookingNearby) {
+            NavigationStack {
+                NearbyView().toolbar { Button("Done") { isLookingNearby = false } }
             }
         }
         .errorAlert($error)
@@ -207,7 +213,10 @@ struct LiveMapView: View {
     private var controls: some View {
         VStack(spacing: 12) {
             HStack {
-                Button("Show everyone", systemImage: "person.3") { camera = .automatic }
+                Button("Everyone", systemImage: "person.3") { camera = .automatic }
+                Button("Nearby", systemImage: "wrench.and.screwdriver") {
+                    isLookingNearby = true
+                }
                 if live.canRegroup {
                     Button("Regroup", systemImage: "mappin.and.ellipse") {
                         isChoosingRegroup = true

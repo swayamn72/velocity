@@ -17,6 +17,7 @@ struct FindView: View {
         /// Empty means where the rider is.
         var place: Place?
         var radiusKm = 50
+        var match = RideMatch.load()
     }
 
     var body: some View {
@@ -34,9 +35,26 @@ struct FindView: View {
                         ForEach([10, 25, 50, 100, 200], id: \.self) { Text("\($0) km").tag($0) }
                     }
                 }
+                Section("What suits you") {
+                    Picker("Pace", selection: $area.match.pace) {
+                        Text("Any").tag(Pace?.none)
+                        ForEach(Pace.allCases) { Text($0.label).tag(Optional($0)) }
+                    }
+                    Picker("Your experience", selection: $area.match.experience) {
+                        Text("Not set").tag(Experience?.none)
+                        ForEach(Experience.allCases) { Text($0.ownLabel).tag(Optional($0)) }
+                    }
+                    BikePicker(selection: $area.match.bikeId)
+                }
                 results
             }
+            .onChange(of: area.match) { area.match.save() }
             .navigationTitle("Find rides")
+            .toolbar {
+                NavigationLink { NearbyView() } label: {
+                    Label("Nearby", systemImage: "wrench.and.screwdriver")
+                }
+            }
             .navigationDestination(for: RideView.Source.self) { RideView(source: $0) }
             .sheet(isPresented: $isPicking) {
                 PlacePicker(title: "Find rides near", near: area.place) { area.place = $0 }
@@ -61,13 +79,18 @@ struct FindView: View {
                 }
             }
         } else if rides != nil {
-            Text("No rides found. Try a bigger distance.").foregroundStyle(.secondary)
+            Text("No rides found. Try a bigger distance or other choices above.").foregroundStyle(.secondary)
         } else if error == nil, area.place != nil || here != nil {
             ProgressView().frame(maxWidth: .infinity)
         } else if error == nil {
             Text("Allow location in Settings, or choose a place above.")
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// Empty for an electric bike, which fits any ride.
+    private var engineCc: Int? {
+        session.profile?.bikes.first { $0.id == area.match.bikeId }?.engineCc
     }
 
     private func search() async {
@@ -77,7 +100,8 @@ struct FindView: View {
         guard let point = area.place?.point ?? here, !Task.isCancelled else { return }
         do {
             let page = try await session.api.findRides(
-                near: point, radiusKm: area.radiusKm, after: nil)
+                near: point, radiusKm: area.radiusKm, match: area.match, engineCc: engineCc,
+                after: nil)
             rides = page.rides
             next = page.next
         } catch {
@@ -92,7 +116,8 @@ struct FindView: View {
         let searched = area
         do {
             let page = try await session.api.findRides(
-                near: point, radiusKm: area.radiusKm, after: next)
+                near: point, radiusKm: area.radiusKm, match: area.match, engineCc: engineCc,
+                after: next)
             // Drop the page if a new search began meanwhile.
             guard searched == area, self.next == next else { return }
             rides?.append(contentsOf: page.rides)

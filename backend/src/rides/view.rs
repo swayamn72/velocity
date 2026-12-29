@@ -18,6 +18,9 @@ pub struct Summary {
     started_at: Option<DateTime<Utc>>,
     ended_at: Option<DateTime<Utc>>,
     max_riders: i32,
+    pace: String,
+    experience: String,
+    min_engine_cc: i32,
     rider_count: i64,
     host_id: Uuid,
     /// Empty if the host deleted their account.
@@ -77,6 +80,7 @@ macro_rules! select_summary {
         concat!(
             "SELECT r.id, r.title, r.status, r.visibility, r.start_area, r.end_area,
                  r.starts_at, r.started_at, r.ended_at, r.max_riders,
+                 r.pace, r.experience, r.min_engine_cc,
                  (SELECT count(*) FROM ride_members m
                   WHERE m.ride_id = r.id AND m.status = 'approved') AS rider_count,
                  host.id AS host_id, host.name AS host_name, host.photo_url AS host_photo_url,

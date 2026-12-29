@@ -4,6 +4,7 @@ import SwiftUI
 struct RideResults: View {
     let ride: RideSummary
     let myDistance: Int?
+    let onRecap: () -> Void
 
     var body: some View {
         Section {
@@ -16,6 +17,7 @@ struct RideResults: View {
                     LabeledContent("Average, with breaks", value: speed)
                 }
             }
+            Button("Share recap", action: onRecap)
         } header: {
             Text("Summary")
         } footer: {

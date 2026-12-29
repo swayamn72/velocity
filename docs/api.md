@@ -138,6 +138,8 @@ To create a ride, send:
 
 `visibility` is `public` or `invite_only`. `area`, `stops` and `bike_id` are optional. A ride can have 10 stops, in order. Sending `stops` in an edit replaces all of them. To edit, send only what changes. To ask to join, send `{"bike_id": null}` or the ID of one of your bikes.
 
+So that riders find a ride that suits them, a ride can also have `pace` (`relaxed` or `steady`, which is about breaks and never speed), `experience` (`anyone`, `some` or `experienced`) and `min_engine_cc` (0 means any bike). It is only advice, and the host still decides. A search can send `pace`, the rider's own `experience` and the `engine_cc` of their bike, all optional. Rides that ask for more are left out.
+
 To decide about someone, the host sends one of:
 
 - `{"status": "approved"}`, `"declined"` or `"removed"`

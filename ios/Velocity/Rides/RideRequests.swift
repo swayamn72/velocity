@@ -31,17 +31,23 @@ extension APIClient {
     }
 
     func findRides(
-        near point: Point, radiusKm: Int, after: SearchPage.Position?
+        near point: Point, radiusKm: Int, match: RideMatch = RideMatch(), engineCc: Int? = nil,
+        after: SearchPage.Position?
     ) async throws -> SearchPage {
         struct Search: Encodable {
             let lat: Double
             let lng: Double
             let radiusKm: Int
+            let pace: Pace?
+            let experience: Experience?
+            let engineCc: Int?
             let after: SearchPage.Position?
         }
         return try await send(
             "POST", "/rides/search",
-            Search(lat: point.lat, lng: point.lng, radiusKm: radiusKm, after: after))
+            Search(
+                lat: point.lat, lng: point.lng, radiusKm: radiusKm, pace: match.pace,
+                experience: match.experience, engineCc: engineCc, after: after))
     }
 
     // MARK: - Joining

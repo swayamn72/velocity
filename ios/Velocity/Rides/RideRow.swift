@@ -18,6 +18,9 @@ struct RideRow: View {
             if let areas = ride.areas {
                 Text(areas).foregroundStyle(.secondary)
             }
+            if ride.status == .scheduled, let requirements = ride.requirements {
+                Text(requirements).foregroundStyle(.secondary)
+            }
             HStack {
                 Text(
                     ride.status == .ended

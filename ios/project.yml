@@ -57,6 +57,7 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSLocationWhenInUseUsageDescription: Velocity uses your location to find rides near you and to open the map where you are. During a live ride it is shared with your group.
+        NSPhotoLibraryAddUsageDescription: Velocity saves your ride recap to your photos when you choose Save Image.
         # Keeps the live ride going with the screen off.
         UIBackgroundModes: [location]
         APIBaseURL: $(API_BASE_URL)

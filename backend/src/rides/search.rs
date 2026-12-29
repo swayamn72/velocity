@@ -1,3 +1,4 @@
+use super::matching::{Experience, Pace};
 use super::view::{Summary, not_blocked_by_host, select_summary};
 use crate::app::AppState;
 use crate::auth::access::CurrentUser;
@@ -18,6 +19,12 @@ pub struct Search {
     /// Only rides that start in this period. Both ends are optional.
     from: Option<DateTime<Utc>>,
     to: Option<DateTime<Utc>>,
+    /// Only rides with this pace.
+    pace: Option<Pace>,
+    /// How experienced the rider is. Rides that ask for more are left out.
+    experience: Option<Experience>,
+    /// The rider's bike. Rides for bigger ones are left out.
+    engine_cc: Option<i32>,
     /// To get the next page, send back `next` from the last reply.
     after: Option<Position>,
 }
@@ -70,6 +77,9 @@ pub async fn search(
            AND r.starts_at >= $5
            AND ($6::timestamptz IS NULL OR r.starts_at <= $6)
            AND ($7::timestamptz IS NULL OR (r.starts_at, r.id) > ($7, $8))
+           AND ($10::text IS NULL OR r.pace = $10)
+           AND ($11::text[] IS NULL OR r.experience = ANY($11))
+           AND ($12::int IS NULL OR r.min_engine_cc <= $12)
            AND (me.status IS NULL OR me.status NOT IN ('declined', 'removed'))
            AND ",
         not_blocked_by_host!(),
@@ -84,6 +94,9 @@ pub async fn search(
     .bind(after_time)
     .bind(after_id)
     .bind(PAGE_SIZE as i64 + 1)
+    .bind(search.pace.map(Pace::as_str))
+    .bind(search.experience.map(Experience::suits))
+    .bind(search.engine_cc)
     .fetch_all(&state.database)
     .await?;
 

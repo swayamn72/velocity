@@ -145,6 +145,9 @@ async fn bad_rides_are_refused(database: PgPool) {
         ("max_riders", json!(1)),
         ("max_riders", json!(51)),
         ("visibility", json!("secret")),
+        ("pace", json!("fast")),
+        ("min_engine_cc", json!(-1)),
+        ("min_engine_cc", json!(2501)),
     ] {
         let mut ride = new_ride();
         ride[field] = value.clone();
@@ -812,4 +815,45 @@ async fn badges_count_only_finished_rides(database: PgPool) {
     assert_eq!(progress("rides", 10), 1);
     assert_eq!(progress("hosted", 1), 1);
     assert_eq!(progress("places", 3), 1);
+}
+
+#[sqlx::test]
+async fn riders_find_rides_that_suit_them(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    let rider = adult(&app, "rider").await;
+    let mut easy = new_ride();
+    easy["title"] = json!("Easy");
+    easy["visibility"] = json!("public");
+    let mut hard = easy.clone();
+    hard["title"] = json!("Hard");
+    hard["starts_at"] = json!(Utc::now() + TimeDelta::days(2));
+    hard["pace"] = json!("steady");
+    hard["experience"] = json!("experienced");
+    hard["min_engine_cc"] = json!(350);
+    create(&host, easy).await;
+    let (hard, _) = create(&host, hard).await;
+
+    for (wish, expected) in [
+        (json!({}), vec!["Easy", "Hard"]),
+        (json!({ "pace": "steady" }), vec!["Hard"]),
+        (json!({ "pace": "relaxed" }), vec!["Easy"]),
+        (json!({ "experience": "some" }), vec!["Easy"]),
+        (json!({ "experience": "experienced" }), vec!["Easy", "Hard"]),
+        (json!({ "engine_cc": 349 }), vec!["Easy"]),
+        (json!({ "engine_cc": 350 }), vec!["Easy", "Hard"]),
+    ] {
+        assert_eq!(
+            titles(&search(&rider, wish.clone()).await),
+            expected,
+            "{wish}"
+        );
+    }
+
+    let change = json!({ "experience": "anyone", "min_engine_cc": 0 });
+    let (_, ride) = host.send(PATCH, &hard, change).await;
+    assert_eq!(ride["pace"], "steady");
+    assert_eq!(ride["experience"], "anyone");
+    let page = search(&rider, json!({ "experience": "anyone", "engine_cc": 100 })).await;
+    assert_eq!(titles(&page), ["Easy", "Hard"]);
 }

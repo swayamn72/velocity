@@ -71,6 +71,22 @@ struct RideFormView: View {
                 }
             }
             Section {
+                Picker("Pace", selection: $draft.pace) {
+                    ForEach(Pace.allCases) { Text($0.label).tag($0) }
+                }
+                Picker("Good for", selection: $draft.experience) {
+                    ForEach(Experience.allCases) { Text($0.label).tag($0) }
+                }
+                Picker("Bikes", selection: $draft.minEngineCc) {
+                    // Another version of the app may have saved another size.
+                    ForEach(
+                        Set(EngineSize.choices + [oldDraft.minEngineCc]).sorted(), id: \.self
+                    ) { Text(EngineSize.label($0)).tag($0) }
+                }
+            } footer: {
+                Text("Helps riders find a ride that suits them. You still decide who joins.")
+            }
+            Section {
                 Picker("Who can find it", selection: $draft.visibility) {
                     Text("Only people I invite").tag(Visibility.inviteOnly)
                     Text("Everyone nearby").tag(Visibility.everyone)

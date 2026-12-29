@@ -130,6 +130,7 @@ enum Demo {
          "status": "scheduled", "visibility": "public",
          "start_area": "Panvel", "end_area": "Alibaug",
          "starts_at": "2027-01-16T01:00:00Z", "max_riders": 15, "rider_count": 9,
+         "pace": "steady", "experience": "some", "min_engine_cc": 250,
          "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "host_name": "Kabir",
          "my_status": "requested", "distance_km": 34, "details": null}
         """
