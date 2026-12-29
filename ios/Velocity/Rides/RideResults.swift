@@ -17,7 +17,6 @@ struct RideResults: View {
                     LabeledContent("Average, with breaks", value: speed)
                 }
             }
-            Button("Share recap", action: onRecap).buttonStyle(.pill(.gradient)).cardRow()
         } header: {
             Text("Summary")
         } footer: {
@@ -25,6 +24,7 @@ struct RideResults: View {
                 Text("Your distance is measured while the live map is on.")
             }
         }
+        Section { Button("Share recap", action: onRecap).buttonStyle(.pill(.gradient)).cardRow() }
     }
 
     /// Only this rider sees it, and it is calculated on the phone.

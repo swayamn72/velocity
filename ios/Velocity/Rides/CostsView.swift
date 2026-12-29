@@ -109,8 +109,10 @@ struct CostsView: View {
                             + "Velocity only does the maths.")
                     }
                 }
-                Section("Costs") {
-                    ForEach(costs.expenses) { row($0) }
+                if !costs.expenses.isEmpty {
+                    Section("Costs") { ForEach(costs.expenses) { row($0) } }
+                }
+                Section {
                     Button("Add what you paid") { isAdding = true }
                         .buttonStyle(.pill(.solid))
                         .cardRow()

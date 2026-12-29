@@ -8,6 +8,7 @@ struct HomeView: View {
     @State private var path: [RideView.Source] = []
     @State private var isCreating = false
     @State private var isEnteringCode = false
+    @State private var isScanning = false
     @State private var typedCode = ""
 
     private struct BadCode: LocalizedError {
@@ -27,8 +28,18 @@ struct HomeView: View {
                     HStack(spacing: 12) {
                         Button("New ride", systemImage: "plus") { isCreating = true }
                             .buttonStyle(.pill(.solid))
-                        Button("Use a code", systemImage: "number") { isEnteringCode = true }
-                            .buttonStyle(.pill(.glass))
+                        Menu {
+                            Button("Scan a QR code", systemImage: "qrcode.viewfinder") {
+                                isScanning = true
+                            }
+                            Button("Type a code", systemImage: "keyboard") {
+                                isEnteringCode = true
+                            }
+                        } label: {
+                            Label("Join", systemImage: "qrcode")
+                        }
+                        .menuStyle(.button)
+                        .buttonStyle(.pill(.glass))
                     }
                     .cardRow()
                     if let rides, rides.isEmpty {
@@ -55,6 +66,7 @@ struct HomeView: View {
                     Task { await Notifications.ask() }
                 }
             }
+            .sheet(isPresented: $isScanning) { InviteScanner { path.append(.invite($0)) } }
             .alert("Join with a code", isPresented: $isEnteringCode) {
                 TextField("Invite code", text: $typedCode)
                     .textInputAutocapitalization(.characters)
@@ -67,6 +79,11 @@ struct HomeView: View {
                 guard let ride = session.rideToOpen else { return }
                 session.rideToOpen = nil
                 path = [.ride(ride)]
+            }
+            .onChange(of: session.inviteToOpen, initial: true) {
+                guard let code = session.inviteToOpen else { return }
+                session.inviteToOpen = nil
+                path = [.invite(code)]
             }
             // Also runs after coming back from a ride.
             .task { await load() }
@@ -110,7 +127,9 @@ struct HomeView: View {
 
     private func load() async {
         do {
-            rides = try await session.api.myRides()
+            let new = try await session.api.myRides()
+            rides = new
+            await RideReminders.schedule(new)
         } catch {
             self.error = error
         }

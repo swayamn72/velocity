@@ -15,6 +15,11 @@ final class LiveScreenTests: XCTestCase {
             _ = app.staticTexts["never there"].waitForExistence(timeout: 4)
             capture("11-live-map-\(mode)")
 
+            app.buttons["Riders"].tap()
+            XCTAssert(app.navigationBars["Riders"].waitForExistence(timeout: 10))
+            capture("27-riders-\(mode)")
+            app.buttons["Done"].tap()
+
             app.buttons["Emergency contacts"].tap()
             XCTAssert(app.staticTexts["Father"].waitForExistence(timeout: 10))
             app.buttons["Done"].tap()

@@ -34,6 +34,10 @@ final class LiveRide: Identifiable {
     /// Riders who fell behind, with their distance in metres to the nearest other rider.
     private(set) var separated: [UUID: Double] = [:]
     private(set) var distance: DistanceMeter
+    /// The planned road, once Apple Maps has given it.
+    private(set) var track: RouteTrack?
+    /// How far along the road each rider is, in metres. Riders who left the road are not in it.
+    private(set) var progress: [UUID: Double] = [:]
     /// Set after a possible crash. Help is sent at this time, unless the rider says they're OK.
     private(set) var crashDeadline: Date?
     /// Signals the rider has swiped away on this phone.
@@ -98,6 +102,7 @@ final class LiveRide: Identifiable {
         DistanceLog.save(distance, for: rideId)
         Task { await DistanceLog.sendAll(using: api) }
         locations = [:]
+        progress = [:]
         socket?.close()
         socket = nil
         for task in sending.values { task.cancel() }
@@ -161,6 +166,7 @@ final class LiveRide: Identifiable {
         self.ride = ride
         let members = Set(details.members.map(\.userId))
         locations = locations.filter { members.contains($0.key) }
+        progress = progress.filter { members.contains($0.key) }
     }
 
     /// Without this, a phone that loses signal might not notice for minutes.
@@ -208,8 +214,45 @@ final class LiveRide: Identifiable {
     }
 
     private func add(_ new: [LiveLocation]?) {
-        for location in new ?? [] { locations[location.userId] = location }
+        for location in new ?? [] {
+            locations[location.userId] = location
+            follow(location)
+        }
         checkGroup()
+    }
+
+    // MARK: - Along the route
+
+    func setTrack(_ track: RouteTrack?) {
+        self.track = track
+        progress = [:]
+        locations.values.forEach(follow)
+    }
+
+    private func follow(_ location: LiveLocation) {
+        progress[location.userId] = track?.progress(
+            of: location.point, after: progress[location.userId])
+    }
+
+    func gap(to rider: UUID) -> Gap? {
+        guard let mine = locations[myId], let theirs = locations[rider] else { return nil }
+        return Gap(
+            mine: progress[myId], theirs: progress[rider],
+            straight: mine.point.meters(to: theirs.point))
+    }
+
+    /// Empty for a rider who is off the route or without signal.
+    func arrival(of rider: UUID?, at now: Date) -> Date? {
+        guard let rider, let track, let along = progress[rider],
+            let location = locations[rider], !location.isOld(at: now)
+        else { return nil }
+        return now.addingTimeInterval(track.secondsLeft(from: along))
+    }
+
+    /// The lead, or the host when nobody was chosen.
+    var leader: UUID? {
+        let members = ride?.details?.members ?? []
+        return (members.first { $0.role == .lead } ?? members.first { $0.role == .host })?.userId
     }
 
     /// Also runs while nothing arrives, because the wait before an alert goes on.

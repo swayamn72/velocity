@@ -14,6 +14,7 @@ struct LiveMapView: View {
     @State private var contactsOf: Signal?
     @State private var isChoosingRegroup = false
     @State private var isLookingNearby = false
+    @State private var isShowingRiders = false
     @State private var route: Route?
     @State private var error: (any Error)?
 
@@ -38,6 +39,7 @@ struct LiveMapView: View {
         .task(id: live.ride?.details?.route) {
             if let points = live.ride?.details?.route {
                 route = await RouteFinder.route(through: points)
+                live.setTrack(route.flatMap(RouteTrack.init))
             }
         }
         .crashCheck(live)
@@ -61,6 +63,7 @@ struct LiveMapView: View {
                 setRegroup(place)
             }
         }
+        .sheet(isPresented: $isShowingRiders) { GroupList(live: live) { show($0) } }
         .sheet(isPresented: $isLookingNearby) {
             NavigationStack {
                 NearbyView().toolbar { Button("Done") { isLookingNearby = false } }
@@ -87,7 +90,8 @@ struct LiveMapView: View {
                         live.name(of: location.userId), coordinate: location.point.coordinate
                     ) {
                         RiderMarker(
-                            rider: location.userId, name: live.name(of: location.userId), heading: location.heading,
+                            rider: location.userId, name: live.name(of: location.userId),
+                            heading: location.heading, isLeader: location.userId == live.leader,
                             isOld: location.isOld(at: time.date))
                     }
                 }
@@ -105,7 +109,7 @@ struct LiveMapView: View {
                 }
             }
             .safeAreaInset(edge: .top) { notices(at: time.date) }
-            .safeAreaInset(edge: .bottom) { controls }
+            .safeAreaInset(edge: .bottom) { controls(at: time.date) }
             .onChange(of: time.date) { live.checkGroup() }
         }
     }
@@ -161,12 +165,7 @@ struct LiveMapView: View {
             HStack {
                 // Where the rider is now, or else where they asked for help.
                 if let point = live.locations[signal.userId]?.point ?? signal.point {
-                    Button("Show on map") {
-                        camera = .region(
-                            MKCoordinateRegion(
-                                center: point.coordinate,
-                                latitudinalMeters: 800, longitudinalMeters: 800))
-                    }
+                    Button("Show on map") { show(point) }
                 }
                 if signal.kind == .help, live.ride?.summary.hostId == session.profile?.id {
                     Button("Emergency contacts") { contactsOf = signal }
@@ -204,10 +203,17 @@ struct LiveMapView: View {
         }
     }
 
-    private var controls: some View {
+    private func show(_ point: Point) {
+        camera = .region(
+            MKCoordinateRegion(
+                center: point.coordinate, latitudinalMeters: 800, longitudinalMeters: 800))
+    }
+
+    private func controls(at now: Date) -> some View {
         VStack(spacing: 12) {
+            RouteStrip(live: live, now: now) { isShowingRiders = true }
             HStack {
-                Button("Group", systemImage: "person.3") { camera = .automatic }
+                Button("Group", systemImage: "viewfinder") { camera = .automatic }
                 Button("Nearby", systemImage: "wrench.and.screwdriver") {
                     isLookingNearby = true
                 }
@@ -285,6 +291,7 @@ private struct RiderMarker: View {
     let rider: UUID
     let name: String
     let heading: Int?
+    let isLeader: Bool
     let isOld: Bool
 
     var body: some View {
@@ -300,9 +307,21 @@ private struct RiderMarker: View {
                         .rotationEffect(.degrees(Double(heading)))
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if isLeader {
+                    Image(systemName: "star.fill")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.onGradient)
+                        .frame(width: 22, height: 22)
+                        .background(Theme.gradient, in: .circle)
+                        .overlay { Circle().stroke(.white, lineWidth: 2) }
+                        .offset(x: 5, y: 5)
+                }
+            }
             .opacity(isOld ? 0.7 : 1)
             .accessibilityElement()
-            .accessibilityLabel(isOld ? "\(name), no signal" : name)
+            .accessibilityLabel(
+                name + (isLeader ? ", leads the ride" : "") + (isOld ? ", no signal" : ""))
     }
 }
 

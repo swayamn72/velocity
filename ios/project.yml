@@ -60,6 +60,7 @@ targets:
         UIAppFonts: [Doto-Black.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSLocationWhenInUseUsageDescription: Velocity uses your location to find rides near you and to open the map where you are. During a live ride it is shared with your group.
+        NSCameraUsageDescription: Velocity uses the camera to scan the QR code of a ride.
         NSPhotoLibraryAddUsageDescription: Velocity saves your ride recap to your photos when you choose Save Image.
         # Keeps the live ride going with the screen off.
         UIBackgroundModes: [location]
@@ -70,6 +71,8 @@ targets:
         # Google sends the rider back to the app through this address.
         CFBundleURLTypes:
           - CFBundleURLSchemes: [$(GOOGLE_IOS_URL_SCHEME)]
+          # The QR code of a ride opens the app through this one.
+          - CFBundleURLSchemes: [velocity]
         # Allows http, but only to the local backend.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

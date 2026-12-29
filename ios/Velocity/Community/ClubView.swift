@@ -22,6 +22,8 @@ struct ClubView: View {
                         .frame(height: 170)
                         .clipShape(.rect(cornerRadius: 26))
                         .cardRow()
+                }
+                Section {
                     if let about = club.about { Text(about) }
                     if let area = club.area { LabeledContent("Area", value: area) }
                     LabeledContent("Owner", value: club.ownerName ?? "Deleted rider")

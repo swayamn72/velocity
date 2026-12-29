@@ -10,10 +10,13 @@
 8. **Google login, plus Apple login on iPhone.** There are no phone numbers or SMS codes. Apple usually requires its own login next to Google's. It stays off until there is a paid Apple Developer account.
 9. **The iPhone app is built on GitHub's Macs,** because we have no Mac. Every push builds it, runs the tests and takes pictures of the screens. The repository is public, so this is free.
 10. **Apple Maps on iPhone.** It is built in and free, and needs no account.
-11. **Invites are codes, not links,** for now. Links that open the app need a website and a paid Apple Developer account.
+11. **Invites are codes and QR codes, not web links,** for now. Links that open the app need a website and a paid Apple Developer account.
 12. **Locations are sent every 3 seconds when moving and every 30 when stopped.** It saves battery and data. Speed is never sent.
 13. **Crash detection is off by default** until it is tested on real roads. It asks the group for help, never emergency services.
 14. **The owner approves everyone in a club,** like the host of a ride. Club rides are visible to all members.
 15. **The look is "glass":** soft glows, see-through cards, one bright gradient for the most important thing, and helmets for riders. The colours are in `ios/Velocity/Design/Theme.swift` and `AccentColor`. Red is only for asking for help. Lists and forms stay Apple's own underneath, so that VoiceOver, large text and swipes keep working. The pictures were made with Codex.
 16. **No maximum speed,** not even in private. XP, if it is built, is for finished rides, distance, hosting and new places.
-17. **Join forms may ask for a blood group, but not a licence number.** The blood group is health data: always optional, encrypted, asked with clear consent, seen only by the host, and deleted from the ride after it ends. A licence number can't be checked by us and would do harm if it leaked, so riders only confirm that they have a valid licence.
+17. **No sensitive details.** Velocity does not ask for a blood group or a licence number, in join forms or in profiles.
+18. **QR codes contain `velocity://join/CODE`.** The iPhone's camera opens Velocity with it, without a website or a paid account. It only lets someone ask to join, so the host still decides.
+19. **Ride reminders are made by the phone,** a day and an hour before. They work without the paid Apple account and without signal. If a host changes the time, a rider's phone knows it after they open Velocity.
+20. **Each phone works out distances and arrival times itself,** from the planned route and the locations it already gets. The backend does nothing extra.

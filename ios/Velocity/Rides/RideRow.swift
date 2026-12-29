@@ -67,12 +67,13 @@ private struct RideFacts: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(ride.title).font(.headline).foregroundStyle(.primary)
+            // Not `.primary`, which would only be the strongest of the grey set below.
+            Text(ride.title).font(.headline).foregroundStyle(Color.primary)
             if let label = ride.statusLabel {
                 Text(label).font(.footnote.bold()).foregroundStyle(Color.accentColor)
             }
             Text(ride.startsAt, format: .dateTime.weekday().day().month().hour().minute())
-                .foregroundStyle(.primary)
+                .foregroundStyle(Color.primary)
             if let areas = ride.areas { Text(areas) }
             if ride.status == .scheduled, let requirements = ride.requirements {
                 Text(requirements)

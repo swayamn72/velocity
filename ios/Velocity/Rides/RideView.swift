@@ -12,6 +12,7 @@ struct RideView: View {
     @State private var bikeId: UUID?
     @State private var isEditing = false
     @State private var isSharingRecap = false
+    @State private var isShowingQR = false
     @State private var live: LiveRide?
     @State private var confirming: Confirmation?
     @State private var error: (any Error)?
@@ -91,6 +92,11 @@ struct RideView: View {
                 RecapView(ride: ride.summary, myDistance: myDistance(details))
             }
         }
+        .sheet(isPresented: $isShowingQR) {
+            if let ride, let code = ride.details?.inviteCode.flatMap(InviteCode.init) {
+                InviteQR(title: ride.summary.title, code: code)
+            }
+        }
         .fullScreenCover(item: $live, onDismiss: { Task { await load() } }) {
             LiveMapView(live: $0)
         }
@@ -132,6 +138,7 @@ struct RideView: View {
                 }
                 if let code = details.inviteCode {
                     LabeledContent("Invite code", value: code)
+                    Button("Show QR code") { isShowingQR = true }
                     ShareLink("Share invite", item: inviteText(ride, code))
                 }
             } header: {
@@ -204,7 +211,7 @@ struct RideView: View {
     private func inviteText(_ ride: RideSummary, _ code: String) -> String {
         let time = ride.startsAt.formatted(.dateTime.weekday().day().month().hour().minute())
         return "Join my ride \"\(ride.title)\" on \(time). "
-            + "Open Velocity, choose Join with a code, and enter \(code)."
+            + "Open Velocity, choose Join, then Type a code, and enter \(code)."
     }
 
     private func load() async {
@@ -266,6 +273,8 @@ private struct RideHeader: View {
                 if let areas = ride.areas { Text(areas) }
                 Text(host).foregroundStyle(.secondary)
             }
+            // The list rounds the corners of a row, which would cut off the first letter.
+            .padding(.horizontal, 6)
             .cardRow()
             VStack(alignment: .leading, spacing: 12) {
                 Stats(items: [

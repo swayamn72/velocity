@@ -62,5 +62,8 @@ struct MainView: View {
         .onChange(of: session.rideToOpen, initial: true) {
             if session.rideToOpen != nil { tab = .rides }
         }
+        .onChange(of: session.inviteToOpen, initial: true) {
+            if session.inviteToOpen != nil { tab = .rides }
+        }
     }
 }

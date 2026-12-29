@@ -17,7 +17,13 @@ struct VelocityApp: App {
                     delegate.session = session
                     await session.start()
                 }
-                .onOpenURL { GoogleLogin.handle($0) }
+                .onOpenURL { link in
+                    if let code = InviteCode(link: link) {
+                        session.inviteToOpen = code
+                    } else {
+                        GoogleLogin.handle(link)
+                    }
+                }
         }
     }
 }

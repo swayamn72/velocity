@@ -106,7 +106,7 @@ enum ReminderAlerts {
                     body: "\(bike.make) \(bike.model)", date: date)
             }
         }
-        return Array(all.sorted { $0.date < $1.date }.prefix(50))
+        return Array(all.sorted { $0.date < $1.date }.prefix(30))
     }
 }
 

@@ -79,7 +79,15 @@ struct GlassRows<Content: View>: View {
 
 extension View {
     func onGlow() -> some View {
-        scrollContentBackground(.hidden).background { Glow().ignoresSafeArea() }
+        scrollContentBackground(.hidden)
+            .background { Glow().ignoresSafeArea() }
+            .readableTitle()
+    }
+
+    /// Since iOS 26 content is visible behind the title. This keeps the title readable.
+    @ViewBuilder
+    private func readableTitle() -> some View {
+        if #available(iOS 26, *) { scrollEdgeEffectStyle(.hard, for: .top) } else { self }
     }
 
     /// For a row of a list that draws its own card.

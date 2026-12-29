@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Something a rider may need on the road.
 enum NearbyKind: String, CaseIterable, Identifiable {
-    case fuel = "Fuel", repair = "Repair", puncture = "Puncture", hospital = "Hospital"
+    case fuel = "Fuel", food = "Food", repair = "Repair", puncture = "Puncture", hospital = "Hospital"
 
     var id: Self { self }
 
@@ -11,6 +11,7 @@ enum NearbyKind: String, CaseIterable, Identifiable {
     var query: String {
         switch self {
         case .fuel: "petrol pump"
+        case .food: "restaurant"
         case .repair: "motorcycle repair"
         case .puncture: "tyre puncture repair"
         case .hospital: "hospital"
@@ -55,7 +56,7 @@ enum NearbySearch {
     }
 }
 
-/// Fuel, repair, puncture shops and hospitals around the rider, from Apple Maps.
+/// Fuel, food, repair, puncture shops and hospitals around the rider, from Apple Maps.
 struct NearbyView: View {
     @State private var kind = NearbyKind.fuel
     @State private var places: [NearbyPlace]?

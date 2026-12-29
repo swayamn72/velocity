@@ -223,13 +223,15 @@ private final class DemoSocket: LiveSocket {
             """
             {"type": "signal", "signal": {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964D1",
              "user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "type": "help",
-             "lat": 18.99, "lng": 73.12, "created_at": "\(now)"}}
+             "lat": 19.02, "lng": 73.1038, "created_at": "\(now)"}}
             """,
             """
             {"type": "snapshot", "locations": [
-              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "lat": 18.93, "lng": 73.2,
+              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "lat": 18.8424, "lng": 73.2798,
                "heading": 130, "received_at": "\(now)"},
-              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "lat": 18.99, "lng": 73.12,
+              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "lat": 18.8996, "lng": 73.2487,
+               "heading": 130, "received_at": "\(now)"},
+              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "lat": 19.02, "lng": 73.1038,
                "heading": null, "received_at": "2026-01-01T00:00:00Z"}]}
             """,
         ]

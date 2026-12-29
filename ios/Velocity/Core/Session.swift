@@ -17,6 +17,8 @@ final class Session {
     private(set) var live: LiveRide?
     /// Set when the rider taps a notification. The rides screen opens it.
     var rideToOpen: UUID?
+    /// Set when the rider scans a QR code with the iPhone's camera. It waits until they log in.
+    var inviteToOpen: InviteCode?
     let api: APIClient
     private let openSocket: (URLRequest) -> LiveSocket
 
@@ -80,6 +82,7 @@ final class Session {
         await api.logOut()
         DistanceLog.clear()
         await ReminderAlerts.clear()
+        await RideReminders.clear()
         showLogin()
     }
 
@@ -87,6 +90,7 @@ final class Session {
         live?.stop()
         live = nil
         rideToOpen = nil
+        inviteToOpen = nil
         state = .loggedOut
     }
 
@@ -126,6 +130,7 @@ final class Session {
         api.forget()
         DistanceLog.clear()
         await ReminderAlerts.clear()
+        await RideReminders.clear()
         showLogin()
     }
 

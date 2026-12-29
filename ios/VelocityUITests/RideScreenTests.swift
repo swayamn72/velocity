@@ -23,6 +23,13 @@ final class RideScreenTests: XCTestCase {
             capture("7-ride-\(mode)")
             let requests = app.staticTexts["Requests to join"]
             scroll(to: requests, in: app)
+            let code = app.buttons["Show QR code"]
+            scroll(to: code, in: app)
+            code.tap()
+            XCTAssert(app.navigationBars["Invite"].waitForExistence(timeout: 10))
+            _ = app.staticTexts["never there"].waitForExistence(timeout: 1)
+            capture("28-qr-code-\(mode)")
+            app.buttons["Done"].tap()
             requests.tap()
             let approve = app.buttons["Approve"].firstMatch
             XCTAssert(approve.waitForExistence(timeout: 10))
