@@ -38,4 +38,30 @@ final class ScreenTests: XCTestCase {
             capture("5-add-bike-\(mode)")
         }
     }
+
+    @MainActor func testBadgesRemindersAndReports() {
+        inBothModes { mode in
+            let app = launch("moderator", mode)
+            XCTAssert(app.tabBars.buttons["Profile"].waitForExistence(timeout: 20))
+            app.tabBars.buttons["Profile"].tap()
+            open("Badges", title: "Badges", in: app)
+            capture("18-badges-\(mode)")
+            app.navigationBars.buttons.firstMatch.tap()
+            open("Himalayan", title: "Royal Enfield Himalayan", in: app)
+            XCTAssert(app.buttons["Service, Feb 14, 2027"].waitForExistence(timeout: 10))
+            capture("19-reminders-\(mode)")
+            app.navigationBars.buttons.firstMatch.tap()
+            open("Review reports", title: "Reports", in: app)
+            XCTAssert(app.buttons["No action"].waitForExistence(timeout: 10))
+            capture("20-reports-\(mode)")
+        }
+    }
+
+    @MainActor private func open(_ row: String, title: String, in app: XCUIApplication) {
+        let button = ride(row, in: app)
+        XCTAssert(app.navigationBars["Profile"].waitForExistence(timeout: 10))
+        scroll(to: button, in: app)
+        button.tap()
+        XCTAssert(app.navigationBars[title].waitForExistence(timeout: 10))
+    }
 }

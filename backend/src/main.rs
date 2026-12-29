@@ -18,9 +18,10 @@ use anyhow::Context;
 use app::AppState;
 use auth::provider::{Company, Provider};
 use config::Config;
-use limits::RequestLimits;
+use limits::{LoginLimits, RequestLimits};
 use live::Live;
 use push::Push;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -40,6 +41,7 @@ async fn main() -> anyhow::Result<()> {
         apple: Arc::new(Provider::new(Company::Apple, config.apple_app_id)?),
         live: Live::default(),
         limits: RequestLimits::default(),
+        logins: LoginLimits::new(config.address_header),
         push: Push::new(config.push),
     };
     tokio::spawn(database::clean_up_every_minute(state.clone()));
@@ -49,7 +51,8 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("could not listen on {}", config.bind_address))?;
     tracing::info!("listening on http://{}", config.bind_address);
 
-    let server = axum::serve(listener, app::router(state)).with_graceful_shutdown(stop_signal());
+    let app = app::router(state).into_make_service_with_connect_info::<SocketAddr>();
+    let server = axum::serve(listener, app).with_graceful_shutdown(stop_signal());
     tokio::select! {
         result = server => result?,
         // Live maps stay open for hours. They connect again by themselves after a restart.

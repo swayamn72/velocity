@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// Made-up data for screenshots and UI tests. It is not part of the released app.
-/// Start the app with `-demo` and `new`, `setup`, `rider` or `live`. Add `-dark` for dark mode.
+/// Start the app with `-demo` and `new`, `setup`, `rider`, `moderator` or `live`. Add `-dark` for dark mode.
 enum Demo {
     /// Empty means that the app follows the phone's setting, as it normally does.
     static var colorScheme: ColorScheme? {
@@ -30,7 +30,22 @@ enum Demo {
         case "/auth/refresh", "/auth/google", "/auth/apple":
             #"{"access_token": "demo", "refresh_token": "demo"}"#
         case "/me":
-            mode == "setup" ? newRider : rider
+            switch mode {
+            case "setup": newRider
+            case "moderator":
+                rider.replacing("\"age_confirmed\"", with: "\"is_moderator\": true, \"age_confirmed\"")
+            default: rider
+            }
+        case "/me/badges":
+            badges
+        case "/me/reminders":
+            reminders
+        case "/moderation/reports":
+            reports
+        case "/moderation/suspensions":
+            "[]"
+        case let path where path.hasSuffix("/expenses"):
+            costs
         case "/me/rides":
             "[\(joinedRide), \(hostedRide), \(finishedRide)]"
         case "/me/clubs", "/clubs/search":
@@ -156,6 +171,39 @@ enum Demo {
          "followers": 48, "following": 20, "i_follow": false,
          "bikes": [{"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964B1", "make": "KTM",
                     "model": "390 Adventure", "engine_cc": 373}]}
+        """
+
+    private static let badges = """
+        [{"kind": "distance_km", "goal": 100, "progress": 100},
+         {"kind": "distance_km", "goal": 1000, "progress": 1000},
+         {"kind": "distance_km", "goal": 5000, "progress": 1284},
+         {"kind": "rides", "goal": 10, "progress": 10},
+         {"kind": "rides", "goal": 50, "progress": 14},
+         {"kind": "hosted", "goal": 10, "progress": 5},
+         {"kind": "places", "goal": 10, "progress": 8}]
+        """
+
+    private static let reminders = """
+        [{"bike_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F1", "kind": "service", "due_on": "2027-02-14"},
+         {"bike_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F1", "kind": "insurance", "due_on": "2027-06-30"}]
+        """
+
+    private static let reports = """
+        [{"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964A1", "reason": "Kept overtaking inside the group and shouted at us.",
+          "created_at": "2026-12-21T09:30:00Z", "reporter_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "reporter_name": "Meera",
+          "reported_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E4", "reported_name": "Zoya", "ride_title": "Lavasa loop",
+          "reporters": 2}]
+        """
+
+    private static let costs = """
+        {"total": 185000,
+         "expenses": [
+           {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964A3", "title": "Breakfast", "amount": 65000, "paid_by": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF",
+            "paid_by_name": "Asha", "split_between": ["6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "6F9619FF-8B86-4D01-B42D-00CF4FC964E1"]},
+           {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964A2", "title": "Fuel", "amount": 120000, "paid_by": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1",
+            "paid_by_name": "Kabir", "split_between": ["6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "6F9619FF-8B86-4D01-B42D-00CF4FC964E1"]}],
+         "payments": [{"from": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "from_name": "Asha", "to": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "to_name": "Kabir",
+                       "amount": 27500}]}
         """
 
     private static let requests = """

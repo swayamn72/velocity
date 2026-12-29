@@ -14,6 +14,8 @@ pub struct Config {
     pub google_client_id: String,
     /// The bundle ID of the iPhone app, for Apple logins and notifications.
     pub apple_app_id: String,
+    /// See `LoginLimits`. Such as "x-forwarded-for", depending on the hosting service.
+    pub address_header: Option<String>,
     /// Sends notifications to iPhones. Without it, nothing is sent.
     pub push: Option<Apple>,
 }
@@ -33,6 +35,7 @@ impl Config {
             bind_address: env::var("BIND_ADDRESS").unwrap_or_else(|_| "127.0.0.1:8080".to_owned()),
             auth_secret,
             google_client_id: required("GOOGLE_CLIENT_ID")?,
+            address_header: env::var("CLIENT_ADDRESS_HEADER").ok(),
             push: push(&apple_app_id)?,
             apple_app_id,
         })

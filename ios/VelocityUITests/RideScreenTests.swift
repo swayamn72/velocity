@@ -31,6 +31,11 @@ final class RideScreenTests: XCTestCase {
             ride("Lavasa loop", in: app).tap()
             XCTAssert(app.staticTexts["You rode"].waitForExistence(timeout: 10))
             capture("13-finished-\(mode)")
+            let costs = app.buttons["Split costs"]
+            scroll(to: costs, in: app)
+            costs.tap()
+            XCTAssert(app.buttons["Add what you paid"].waitForExistence(timeout: 10))
+            capture("17-costs-\(mode)")
         }
     }
 

@@ -67,6 +67,8 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
+          # A simulator that is still starting is too slow for the first pictures.
+          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
           xcodebuild test-without-building \
             -only-testing:${{ matrix.tests }} \
             -project Velocity.xcodeproj -scheme Velocity \

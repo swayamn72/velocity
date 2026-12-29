@@ -76,6 +76,7 @@ final class Session {
         live?.stop()
         await api.logOut()
         DistanceLog.clear()
+        await ReminderAlerts.clear()
         showLogin()
     }
 
@@ -121,6 +122,7 @@ final class Session {
         try await api.delete("/me")
         api.forget()
         DistanceLog.clear()
+        await ReminderAlerts.clear()
         showLogin()
     }
 

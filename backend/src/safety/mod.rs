@@ -1,5 +1,6 @@
-//! Blocking and reporting other riders.
+//! Blocking and reporting other riders (this file), and `moderation` of the reports.
 
+pub mod moderation;
 #[cfg(test)]
 mod tests;
 

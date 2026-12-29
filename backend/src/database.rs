@@ -29,6 +29,7 @@ pub async fn clean_up_every_minute(state: AppState) {
         timer.tick().await;
         // First, so that a problem with the database can't lock riders out.
         state.limits.reset();
+        state.logins.reset();
         if let Err(error) = clean_up(&state).await {
             tracing::error!(%error, "clean-up failed");
         }

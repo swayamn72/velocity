@@ -8,6 +8,8 @@ struct Profile: Codable, Equatable {
     var email: String?
     var photoUrl: String?
     var ageConfirmed: Bool
+    /// Can review reports.
+    var isModerator: Bool?
     var bikes: [Bike]
     var emergencyContacts: [Contact]
 

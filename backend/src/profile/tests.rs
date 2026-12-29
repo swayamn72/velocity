@@ -16,6 +16,7 @@ async fn a_new_profile_starts_with_googles_details(database: PgPool) {
             "email": "rider@example.com",
             "photo_url": "https://example.com/asha.jpg",
             "age_confirmed": false,
+            "is_moderator": false,
             "bikes": [],
             "emergency_contacts": [],
         })
@@ -244,4 +245,42 @@ async fn deleting_an_account_removes_personal_details(database: PgPool) {
     // The same Google account can start again with a new account.
     let again = Rider::log_in(&app, "rider-1").await;
     assert_ne!(again.profile().await["id"], old_id);
+}
+
+#[sqlx::test]
+async fn reminders_belong_to_the_owner_of_the_bike(database: PgPool) {
+    let app = TestApp::new(database);
+    let rider = Rider::log_in(&app, "rider-1").await;
+    let other = Rider::log_in(&app, "rider-2").await;
+    let bike = json!({ "make": "KTM", "model": "390 Duke" });
+    let (_, bike) = rider.send(Method::POST, "/me/bikes", bike).await;
+    let bike = bike["id"].as_str().unwrap();
+    let path = format!("/me/bikes/{bike}/reminders");
+    let insurance = format!("{path}/insurance");
+    let due = |date: &str| json!({ "due_on": date });
+
+    for date in ["2027-05-01", "2027-03-01"] {
+        let (status, _) = rider.send(Method::PUT, &insurance, due(date)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(
+        other.send(Method::PUT, &insurance, due("2027-01-01")).await,
+        error(StatusCode::NOT_FOUND, "not_found")
+    );
+    other.send(Method::DELETE, &insurance, Value::Null).await;
+    for (kind, date) in [("insurance", "1027-01-01"), ("insurance", "soon")] {
+        let reply = rider
+            .send(Method::PUT, &format!("{path}/{kind}"), due(date))
+            .await;
+        assert_eq!(reply, error(StatusCode::BAD_REQUEST, "invalid_request"));
+    }
+    let (_, list) = rider.send(Method::GET, "/me/reminders", Value::Null).await;
+    let expected = json!([{ "bike_id": bike, "kind": "insurance", "due_on": "2027-03-01" }]);
+    assert_eq!(list, expected);
+    let (_, list) = other.send(Method::GET, "/me/reminders", Value::Null).await;
+    assert_eq!(list, json!([]));
+
+    rider.send(Method::DELETE, &insurance, Value::Null).await;
+    let (_, list) = rider.send(Method::GET, "/me/reminders", Value::Null).await;
+    assert_eq!(list, json!([]));
 }

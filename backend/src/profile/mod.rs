@@ -1,9 +1,11 @@
 //! The rider's own account. Everything here is private to them. The details live in:
 //! - `bikes`: the bikes they own
 //! - `contacts`: up to three emergency contacts
+//! - `reminders`: when a service or papers are due
 
 pub mod bikes;
 pub mod contacts;
+pub mod reminders;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +29,8 @@ pub struct Profile {
     email: Option<String>,
     photo_url: Option<String>,
     age_confirmed: bool,
+    /// The app then shows the reports.
+    is_moderator: bool,
     // These two come from their own tables, in `load`.
     #[sqlx(skip)]
     bikes: Vec<Bike>,
@@ -94,7 +98,7 @@ pub async fn delete(
 
     sqlx::query(
         "UPDATE users SET deleted_at = now(), google_id = NULL, apple_id = NULL, email = NULL,
-             name = NULL, photo_url = NULL, age_confirmed_at = NULL
+             name = NULL, photo_url = NULL, age_confirmed_at = NULL, is_moderator = false
          WHERE id = $1",
     )
     .bind(user.user_id)
@@ -119,7 +123,8 @@ pub async fn delete(
 
 async fn load(database: &PgPool, user_id: Uuid) -> Result<Profile, ApiError> {
     let mut profile: Profile = sqlx::query_as(
-        "SELECT id, name, email, photo_url, age_confirmed_at IS NOT NULL AS age_confirmed
+        "SELECT id, name, email, photo_url, age_confirmed_at IS NOT NULL AS age_confirmed,
+             is_moderator
          FROM users WHERE id = $1 AND deleted_at IS NULL",
     )
     .bind(user_id)
@@ -133,13 +138,15 @@ async fn load(database: &PgPool, user_id: Uuid) -> Result<Profile, ApiError> {
 }
 
 /// Makes other changes to this account wait until the transaction ends. It also refuses
-/// deleted accounts, whose access token can still be valid for a few minutes.
+/// deleted and suspended accounts, whose access token can still be valid for a few minutes.
 async fn lock_user(connection: &mut PgConnection, user_id: Uuid) -> Result<(), ApiError> {
-    let found: Option<Uuid> =
-        sqlx::query_scalar("SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE")
-            .bind(user_id)
-            .fetch_optional(connection)
-            .await?;
+    let found: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM users
+             WHERE id = $1 AND deleted_at IS NULL AND suspended_at IS NULL FOR UPDATE",
+    )
+    .bind(user_id)
+    .fetch_optional(connection)
+    .await?;
     found.map(|_| ()).ok_or(ApiError::NotLoggedIn)
 }
 
@@ -148,7 +155,7 @@ async fn lock_user(connection: &mut PgConnection, user_id: Uuid) -> Result<(), A
 pub async fn require_adult(connection: &mut PgConnection, user_id: Uuid) -> Result<(), ApiError> {
     let confirmed: Option<bool> = sqlx::query_scalar(
         "SELECT age_confirmed_at IS NOT NULL FROM users
-         WHERE id = $1 AND deleted_at IS NULL FOR KEY SHARE",
+         WHERE id = $1 AND deleted_at IS NULL AND suspended_at IS NULL FOR KEY SHARE",
     )
     .bind(user_id)
     .fetch_optional(connection)

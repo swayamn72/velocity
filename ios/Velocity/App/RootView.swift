@@ -52,6 +52,11 @@ struct MainView: View {
         }
         .crashCheck(session.live)
         .task { await Notifications.registerIfAllowed() }
+        // The dates may have been set on another phone.
+        .task {
+            guard let reminders = try? await session.api.reminders() else { return }
+            await ReminderAlerts.schedule(reminders, bikes: session.profile?.bikes ?? [])
+        }
         .onChange(of: session.rideToOpen, initial: true) {
             if session.rideToOpen != nil { tab = .rides }
         }

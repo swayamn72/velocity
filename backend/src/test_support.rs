@@ -2,7 +2,7 @@
 
 use crate::app::{AppState, router};
 use crate::auth::provider::{Company, Provider};
-use crate::limits::RequestLimits;
+use crate::limits::{LoginLimits, RequestLimits};
 use crate::live::Live;
 use crate::push::Push;
 use axum::body::Body;
@@ -72,6 +72,7 @@ impl TestApp {
             apple: Arc::new(Provider::with_keys(Company::Apple, CLIENT_ID, keys)),
             live: Live::default(),
             limits: RequestLimits::default(),
+            logins: LoginLimits::new(Some("x-forwarded-for".to_owned())),
             push,
         };
         Self { state }
@@ -127,7 +128,7 @@ impl TestApp {
     }
 
     /// Returns the status and the JSON body, or `null` if the body is not JSON.
-    async fn send(&self, request: Request<Body>) -> (StatusCode, Value) {
+    pub async fn send(&self, request: Request<Body>) -> (StatusCode, Value) {
         let response = router(self.state.clone()).oneshot(request).await.unwrap();
         let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();

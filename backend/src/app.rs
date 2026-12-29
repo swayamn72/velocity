@@ -1,14 +1,15 @@
 use crate::auth::{self, provider::Provider};
 use crate::community::{self, clubs};
-use crate::limits::RequestLimits;
+use crate::limits::{LoginLimits, RequestLimits, limit_failed_logins};
 use crate::live::{Live, signals, socket};
-use crate::profile::{self, bikes, contacts};
+use crate::profile::{self, bikes, contacts, reminders};
 use crate::push::{self, Push};
-use crate::rides::{self, members, on_the_road, search, status, totals};
-use crate::safety;
+use crate::rides::{self, badges, expenses, members, on_the_road, search, status, totals};
+use crate::safety::{self, moderation};
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
+use axum::middleware::from_fn_with_state;
 use axum::routing::{delete, get, patch, post, put};
 use sqlx::PgPool;
 use std::sync::Arc;
@@ -22,16 +23,20 @@ pub struct AppState {
     pub apple: Arc<Provider>,
     pub live: Live,
     pub limits: RequestLimits,
+    pub logins: LoginLimits,
     pub push: Push,
 }
 
 /// Lists the server's routes. Tests use this same function without a real network port.
 pub fn router(state: AppState) -> Router {
-    Router::new()
-        .route("/health", get(health))
+    let login = Router::new()
         .route("/auth/google", post(auth::log_in_with_google))
         .route("/auth/apple", post(auth::log_in_with_apple))
         .route("/auth/refresh", post(auth::refresh))
+        .route_layer(from_fn_with_state(state.clone(), limit_failed_logins));
+    Router::new()
+        .merge(login)
+        .route("/health", get(health))
         .route("/auth/logout", post(auth::logout))
         .route(
             "/me",
@@ -42,12 +47,18 @@ pub fn router(state: AppState) -> Router {
         .route("/me/push-token", put(push::save_token))
         .route("/me/bikes", post(bikes::add))
         .route("/me/bikes/{id}", delete(bikes::remove))
+        .route("/me/reminders", get(reminders::list))
+        .route(
+            "/me/bikes/{id}/reminders/{kind}",
+            put(reminders::set).delete(reminders::remove),
+        )
         .route(
             "/me/contacts/{slot}",
             put(contacts::set).delete(contacts::remove),
         )
         .route("/me/rides", get(rides::mine))
         .route("/me/totals", get(totals::show))
+        .route("/me/badges", get(badges::list))
         .route("/rides", post(rides::create))
         .route("/rides/{id}", get(rides::show).patch(rides::edit))
         .route("/rides/search", post(search::search))
@@ -69,6 +80,14 @@ pub fn router(state: AppState) -> Router {
             put(on_the_road::set_regroup).delete(on_the_road::clear_regroup),
         )
         .route("/rides/{id}/my-distance", put(on_the_road::save_distance))
+        .route(
+            "/rides/{id}/expenses",
+            get(expenses::list).post(expenses::add),
+        )
+        .route(
+            "/rides/{id}/expenses/{expense_id}",
+            delete(expenses::remove),
+        )
         .route("/rides/{id}/start", post(status::start))
         .route("/rides/{id}/end", post(status::end))
         .route("/rides/{id}/cancel", post(status::cancel))
@@ -97,6 +116,13 @@ pub fn router(state: AppState) -> Router {
         .route("/blocks", get(safety::list_blocks).post(safety::block))
         .route("/blocks/{user_id}", delete(safety::unblock))
         .route("/reports", post(safety::report))
+        .route("/moderation/reports", get(moderation::reports))
+        .route("/moderation/reports/{id}/close", post(moderation::close))
+        .route("/moderation/suspensions", get(moderation::suspensions))
+        .route(
+            "/moderation/suspensions/{user_id}",
+            delete(moderation::lift),
+        )
         .with_state(state)
 }
 

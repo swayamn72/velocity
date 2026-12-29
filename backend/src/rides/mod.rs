@@ -7,6 +7,8 @@
 //! - `stops`: planned stops on the way
 //! - `totals`: how much someone has ridden
 
+pub mod badges;
+pub mod expenses;
 pub mod members;
 pub mod on_the_road;
 pub mod search;

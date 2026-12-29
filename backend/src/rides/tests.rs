@@ -703,3 +703,113 @@ async fn a_ride_can_have_stops_on_the_way(database: PgPool) {
     let (_, seen) = outsider.send(GET, &path, Value::Null).await;
     assert_eq!(seen["details"], Value::Null, "stops are private too");
 }
+
+#[sqlx::test]
+async fn costs_are_split_to_the_last_paisa(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    let (ride, invite) = create(&host, new_ride()).await;
+    let costs = format!("{ride}/expenses");
+    let friends = [adult(&app, "a").await, adult(&app, "b").await];
+    for friend in &friends {
+        assert_eq!(friend.send(GET, &costs, Value::Null).await, not_found());
+        add(&host, friend, &invite).await;
+    }
+    let ids = [
+        host.id().await,
+        friends[0].id().await,
+        friends[1].id().await,
+    ];
+
+    let fuel = json!({ "title": "Fuel", "amount": 10_000 });
+    let (code, list) = host.send(POST, &costs, fuel).await;
+    assert_eq!(code, StatusCode::CREATED);
+    let paid: i64 = list["payments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|payment| payment["amount"].as_i64().unwrap())
+        .sum();
+    // Someone pays the odd paisa, depending on the order of the IDs.
+    assert!([6_666, 6_667].contains(&paid), "{list}");
+
+    // One friend pays for the other alone.
+    let lunch = json!({ "title": "Lunch", "amount": 50_000, "split_between": [ids[2]] });
+    let (_, list) = friends[0].send(POST, &costs, lunch).await;
+    assert_eq!(list["total"], 60_000);
+    let payments = list["payments"].as_array().unwrap();
+    assert!(
+        payments
+            .iter()
+            .all(|payment| payment["from"] == ids[2].as_str())
+    );
+    assert_eq!(payments.len(), 2);
+
+    // Only the one who paid it, or the host, can take it back.
+    let first = format!("{costs}/{}", list["expenses"][1]["id"].as_str().unwrap());
+    let second = format!("{costs}/{}", list["expenses"][0]["id"].as_str().unwrap());
+    assert_eq!(
+        friends[0].send(DELETE, &first, Value::Null).await,
+        not_found()
+    );
+    assert_eq!(
+        host.send(DELETE, &second, Value::Null).await.0,
+        StatusCode::OK
+    );
+    let (_, list) = host.send(DELETE, &first, Value::Null).await;
+    assert_eq!(list, json!({ "total": 0, "expenses": [], "payments": [] }));
+}
+
+#[sqlx::test]
+async fn wrong_costs_are_refused(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    let stranger = adult(&app, "stranger").await;
+    let (ride, _) = create(&host, new_ride()).await;
+    let costs = format!("{ride}/expenses");
+    let fuel = json!({ "title": "Fuel", "amount": 100 });
+    assert_eq!(stranger.send(POST, &costs, fuel.clone()).await, not_found());
+    for (field, value) in [
+        ("title", json!(" ")),
+        ("amount", json!(0)),
+        ("amount", json!(-5)),
+        ("amount", json!(100_000_001)),
+        ("split_between", json!([])),
+        ("split_between", json!([stranger.id().await])),
+    ] {
+        let mut cost = fuel.clone();
+        cost[field] = value;
+        assert_eq!(
+            host.send(POST, &costs, cost).await,
+            error(StatusCode::BAD_REQUEST, "invalid_request"),
+            "{field}"
+        );
+    }
+    act(&host, &ride, "cancel").await;
+    assert_eq!(host.send(POST, &costs, fuel).await, wrong_state());
+}
+
+#[sqlx::test]
+async fn badges_count_only_finished_rides(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    let (finished, _) = create(&host, new_ride()).await;
+    create(&host, new_ride()).await;
+    act(&host, &finished, "start").await;
+    let distance = json!({ "distance_m": 150_900 });
+    host.send(PUT, &format!("{finished}/my-distance"), distance)
+        .await;
+    act(&host, &finished, "end").await;
+
+    let (_, badges) = host.send(GET, "/me/badges", Value::Null).await;
+    let progress = |kind: &str, goal: i64| {
+        let mut all = badges.as_array().unwrap().iter();
+        let badge = all.find(|badge| badge["kind"] == kind && badge["goal"] == goal);
+        badge.unwrap()["progress"].as_i64().unwrap()
+    };
+    assert_eq!(progress("distance_km", 100), 100);
+    assert_eq!(progress("distance_km", 1_000), 150);
+    assert_eq!(progress("rides", 10), 1);
+    assert_eq!(progress("hosted", 1), 1);
+    assert_eq!(progress("places", 3), 1);
+}

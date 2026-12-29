@@ -37,6 +37,10 @@ enum APIError: Error, Equatable {
             "You can host up to 20 rides at a time."
         case .refused("too_many_clubs"):
             "You can own up to 5 clubs."
+        case .refused("too_many_expenses"):
+            "A ride can have up to 100 costs."
+        case .refused("suspended"):
+            "This account is suspended, because riders reported it."
         case .refused("club_full"):
             "This club is full."
         case .refused("too_many_requests"):

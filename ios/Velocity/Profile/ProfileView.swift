@@ -25,6 +25,7 @@ struct ProfileView: View {
                         LabeledContent("Email", value: profile.email ?? "")
                     }
                     TotalsSection()
+                    Section { NavigationLink("Badges") { BadgesView() } }
                     bikes(profile.bikes)
                     contacts(profile.emergencyContacts)
                 }
@@ -37,6 +38,9 @@ struct ProfileView: View {
                 }
                 Section {
                     NavigationLink("Blocked riders") { BlockedRidersView() }
+                }
+                if session.profile?.isModerator == true {
+                    Section { NavigationLink("Review reports") { ModerationView() } }
                 }
                 Section {
                     Button("Log out") { Task { await session.logOut() } }
@@ -69,14 +73,18 @@ struct ProfileView: View {
     private func bikes(_ bikes: [Bike]) -> some View {
         Section("Bikes") {
             ForEach(bikes) { bike in
-                LabeledContent(
-                    "\(bike.make) \(bike.model)",
-                    value: bike.engineCc.map { "\($0) cc" } ?? "")
-                    .swipeActions {
-                        Button("Remove", role: .destructive) {
-                            Task { await attempt { try await session.removeBike(bike) } }
-                        }
+                NavigationLink {
+                    BikeView(bike: bike)
+                } label: {
+                    LabeledContent(
+                        "\(bike.make) \(bike.model)",
+                        value: bike.engineCc.map { "\($0) cc" } ?? "")
+                }
+                .swipeActions {
+                    Button("Remove", role: .destructive) {
+                        Task { await attempt { try await session.removeBike(bike) } }
                     }
+                }
             }
             Button("Add a bike") { sheet = .bike }
         }

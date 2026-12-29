@@ -34,22 +34,25 @@ pub async fn find_or_create_user(
         Company::Google => {
             "INSERT INTO users (google_id, email, name, photo_url) VALUES ($1, $2, $3, $4)
              ON CONFLICT (google_id) DO UPDATE SET email = excluded.email
-             RETURNING id"
+             RETURNING id, suspended_at IS NOT NULL"
         }
         // Apple can leave the email out of a later login.
         Company::Apple => {
             "INSERT INTO users (apple_id, email, name, photo_url) VALUES ($1, $2, $3, $4)
              ON CONFLICT (apple_id) DO UPDATE SET email = coalesce(excluded.email, users.email)
-             RETURNING id"
+             RETURNING id, suspended_at IS NOT NULL"
         }
     };
-    let id = sqlx::query_scalar(sql)
+    let (id, is_suspended): (Uuid, bool) = sqlx::query_as(sql)
         .bind(&user.id)
         .bind(&user.email)
         .bind(&user.name)
         .bind(&user.photo_url)
         .fetch_one(connection)
         .await?;
+    if is_suspended {
+        return Err(ApiError::Suspended);
+    }
     Ok(id)
 }
 

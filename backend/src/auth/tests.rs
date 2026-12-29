@@ -1,5 +1,7 @@
+use crate::limits::MAX_FAILED_LOGINS_PER_MINUTE;
 use crate::test_support::{SECRET, TestApp, error, google_claims, sign_like_google};
-use axum::http::{Method, StatusCode};
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode};
 use serde_json::{Value, json};
 use sha2::Digest;
 use sqlx::PgPool;
@@ -290,4 +292,43 @@ async fn bad_apple_tokens_are_refused(database: PgPool) {
         error(StatusCode::UNAUTHORIZED, "invalid_google_token")
     );
     assert_eq!(count(&database, "SELECT count(*) FROM users").await, 0);
+}
+
+/// Refreshes with a wrong token, from the address in this header.
+async fn guess(app: &TestApp, address: &str, token: &str) -> StatusCode {
+    let request = Request::post("/auth/refresh")
+        .header("content-type", "application/json")
+        .header("x-forwarded-for", address)
+        .body(Body::from(json!({ "refresh_token": token }).to_string()))
+        .unwrap();
+    app.send(request).await.0
+}
+
+#[sqlx::test]
+async fn guessing_logins_is_stopped_for_that_address_only(database: PgPool) {
+    let app = TestApp::new(database);
+    let (_, token) = log_in(&app).await;
+    // Logins that work don't count, because a mobile network shares one address.
+    assert_eq!(guess(&app, "1.1.1.1", &token).await, StatusCode::OK);
+    for _ in 0..MAX_FAILED_LOGINS_PER_MINUTE {
+        // Writing another address in front doesn't help.
+        let status = guess(&app, "9.9.9.9, 1.1.1.1", "wrong").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    let blocked = StatusCode::TOO_MANY_REQUESTS;
+    assert_eq!(guess(&app, "1.1.1.1", &token).await, blocked);
+    assert_eq!(
+        guess(&app, "9.9.9.9", "wrong").await,
+        StatusCode::UNAUTHORIZED
+    );
+    app.state().logins.reset();
+    assert_eq!(guess(&app, "1.1.1.1", &token).await, StatusCode::OK);
+
+    // One home with many IPv6 addresses is one address.
+    for number in 0..MAX_FAILED_LOGINS_PER_MINUTE {
+        guess(&app, &format!("2001:db8:1:2::{number:x}"), "wrong").await;
+    }
+    assert_eq!(guess(&app, "2001:db8:1:2:3::1", "wrong").await, blocked);
+    let other_home = guess(&app, "2001:db8:1:3::1", "wrong").await;
+    assert_eq!(other_home, StatusCode::UNAUTHORIZED);
 }

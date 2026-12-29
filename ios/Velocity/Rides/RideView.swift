@@ -49,6 +49,13 @@ struct RideView: View {
                     RidePlaces(details: details)
                     if isHost(ride.summary) { hostTools(ride.summary, details) }
                     MemberList(ride: ride.summary, members: details.members) { self.ride = $0 }
+                    if ride.summary.status != .cancelled {
+                        Section {
+                            NavigationLink("Split costs") {
+                                CostsView(ride: ride.summary, members: details.members)
+                            }
+                        }
+                    }
                 }
                 actions(ride.summary)
             }

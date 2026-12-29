@@ -42,6 +42,10 @@ Every request except login and refresh needs `Authorization: Bearer <access toke
 - Any older token for the same session means possible theft, so the session is deleted. The refresh token carries the session ID, so the session can be found.
 - After logout, an access token that was already issued still works until its 15 minutes are over.
 
+### Login limits
+
+60 failed logins a minute from one internet address, then `too_many_requests` until the minute is over. Logins that work are not counted, because a mobile network puts many phones behind one address. When the server runs behind a hosting service, set `CLIENT_ADDRESS_HEADER` to the header in which that service passes on the rider's address, often `x-forwarded-for`. Otherwise all riders count as one address.
+
 ## Errors
 
 A failed request replies with a short name, such as `{"error": "not_logged_in"}`. The apps choose the message to show.
@@ -55,6 +59,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `too_many_rides` | 409 | A host can have 20 rides that are not over yet |
 | `too_many_clubs` | 409 | A rider can own 5 clubs |
 | `club_full` | 409 | A club can have 500 members |
+| `too_many_expenses` | 409 | A ride can have 100 costs |
 | `too_many_reports` | 429 | 20 reports a day |
 | `too_many_signals` | 429 | 20 signals a minute |
 | `too_many_requests` | 429 | 300 requests a minute. Wait a moment and try again |
@@ -64,6 +69,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `ride_full` | 409 | No places left, or the new limit is below the number of riders |
 | `wrong_ride_state` | 409 | Not possible now, such as editing a ride that has started |
 | `not_logged_in` | 401 | The token is missing, wrong or expired |
+| `suspended` | 403 | A moderator locked this account |
 | `invalid_google_token` | 401 | The Google login is not valid for our app. Ask the rider to log in again |
 | `google_unavailable` | 503 | The backend could not reach Google. Try again |
 | `invalid_apple_token` | 401 | The same for an Apple login |
@@ -170,6 +176,41 @@ The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first
 - The phone measures the distance itself, because the backend keeps no locations. It can be sent while the ride is live and for 7 days after, and sending it again replaces it. Riders in the ride see each other's distance in `members`.
 - Deleting an account cancels or ends the rides it hosts and leaves the others.
 
+## After the ride
+
+| Request | What it does |
+|---|---|
+| `GET /rides/{id}/expenses` | Costs of the ride, the total, and who should pay whom to get even |
+| `POST /rides/{id}/expenses` | Add something I paid: `{"title": "Fuel", "amount": 120000, "split_between": ["..."]}`. Everyone shares it if `split_between` is left out. 201 |
+| `DELETE /rides/{id}/expenses/{expenseId}` | Remove a cost. Only the rider who paid it, or the host |
+| `GET /me/badges` | Every badge with its `goal` and my `progress` |
+
+- Amounts are whole **paise**, so ₹1,200 is `120000`. No money moves through Velocity.
+- Only approved riders of the ride can see or add costs. All three cost requests reply with the full, new list.
+- Badges are counted from finished rides: distance, rides, hosted rides and different destinations. **Never speed.**
+
+## Bike reminders
+
+| Request | What it does |
+|---|---|
+| `GET /me/reminders` | Due dates of all my bikes |
+| `PUT`, `DELETE /me/bikes/{id}/reminders/{kind}` | Set with `{"due_on": "2027-03-01"}`, or remove. `kind` is `service`, `insurance`, `pollution` or `registration` |
+
+The phone shows the reminders itself, a week before and on the day.
+
+## Moderation
+
+Only for accounts with `is_moderator` in the database. Everyone else gets `not_found`. To make someone a moderator, run this in the database: `UPDATE users SET is_moderator = true WHERE email = '...';`
+
+| Request | What it does |
+|---|---|
+| `GET /moderation/reports` | The oldest 100 open reports |
+| `POST /moderation/reports/{id}/close` | `{"suspend": true}` also locks the reported rider out |
+| `GET /moderation/suspensions` | Suspended riders |
+| `DELETE /moderation/suspensions/{userId}` | Let a rider back in |
+
+A suspended rider is logged out everywhere and their coming rides are cancelled. An access token they already have runs out within 15 minutes.
+
 ## Notifications
 
 Only iPhones get them for now. They contain `ride_id`, so the app can open the ride.
@@ -224,7 +265,7 @@ The server needs these settings to send them. Without `APNS_KEY` it sends nothin
 
 - Two riders can't find, see or join each other's rides if either blocked the other. If one is in a ride the other hosts that isn't over, they are taken out of it.
 - They can still end up in the same ride hosted by someone else.
-- A rider can send 20 reports a day. There is no review screen yet, so reports wait in the `reports` table.
+- A rider can send 20 reports a day. Moderators review them, see Moderation below.
 
 ## Live map
 
