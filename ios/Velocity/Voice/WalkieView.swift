@@ -64,7 +64,9 @@ private struct TalkButton: View {
     let name: (UUID) -> String
 
     @GestureState private var isDown = false
-    @State private var downSince = Date.now
+    /// When the finger came down, by the time of the touch itself. A busy phone may tell us
+    /// late, and then a tap would look like a long press.
+    @State private var touchedAt: Date?
     @State private var wasStopped = false
 
     var body: some View {
@@ -81,10 +83,29 @@ private struct TalkButton: View {
             walkie.mic == .on ? AnyShapeStyle(Theme.solid) : AnyShapeStyle(Theme.gradient),
             in: .capsule)
         .contentShape(.capsule)
-        // This also ends when iOS takes the touch away, so the microphone never stays on.
-        .gesture(DragGesture(minimumDistance: 0).updating($isDown) { _, down, _ in down = true })
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .updating($isDown) { _, down, _ in down = true }
+                .onChanged { touch in
+                    guard touchedAt == nil else { return }
+                    touchedAt = touch.time
+                    pressed()
+                }
+                .onEnded { touch in
+                    let wasTap = touch.time.timeIntervalSince(touchedAt ?? touch.time) < 0.35
+                    touchedAt = nil
+                    if !wasStopped, !wasTap { walkie.release() }
+                }
+        )
+        // When iOS takes the touch away, `onEnded` never comes. The microphone must not stay on.
         .onChange(of: isDown) {
-            if isDown { pressed() } else { letGo() }
+            guard !isDown, let touch = touchedAt else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard touchedAt == touch else { return }
+                touchedAt = nil
+                walkie.release()
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
@@ -103,13 +124,7 @@ private struct TalkButton: View {
     }
 
     private func pressed() {
-        downSince = .now
         wasStopped = walkie.mic != .off
         if wasStopped { walkie.release() } else { walkie.startTalking() }
-    }
-
-    private func letGo() {
-        let wasTap = Date.now.timeIntervalSince(downSince) < 0.35
-        if !wasStopped, !wasTap { walkie.release() }
     }
 }

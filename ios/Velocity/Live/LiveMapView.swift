@@ -108,6 +108,8 @@ struct LiveMapView: View {
                         coordinate: end.point.coordinate)
                 }
             }
+            // Keeps riders and places from hiding behind the buttons.
+            .safeAreaPadding(.trailing, 64)
             .overlay(alignment: .bottomTrailing) { mapButtons.padding(12) }
             .safeAreaInset(edge: .top) { notices(at: time.date) }
             .safeAreaInset(edge: .bottom) { controls(at: time.date) }

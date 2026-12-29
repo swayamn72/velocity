@@ -27,7 +27,9 @@ final class LiveScreenTests: XCTestCase {
             // A short tap keeps the microphone on, and the next one turns it off.
             talk.tap()
             let talking = app.buttons["You're talking"]
-            XCTAssert(talking.waitForExistence(timeout: 10))
+            let isTalking = talking.waitForExistence(timeout: 10)
+            if !isTalking { capture("0-not-talking") }
+            XCTAssert(isTalking)
             capture("30-talking-\(mode)")
             talking.tap()
             XCTAssert(talk.waitForExistence(timeout: 10))

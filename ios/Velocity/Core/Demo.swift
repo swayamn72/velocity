@@ -229,7 +229,7 @@ private final class DemoSocket: LiveSocket {
             {"type": "snapshot", "locations": [
               {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "lat": 18.8424, "lng": 73.2798,
                "heading": 130, "received_at": "\(now)"},
-              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "lat": 18.8996, "lng": 73.2487,
+              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "lat": 18.8985, "lng": 73.205,
                "heading": 130, "received_at": "\(now)"},
               {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "lat": 19.02, "lng": 73.1038,
                "heading": null, "received_at": "2026-01-01T00:00:00Z"}]}
