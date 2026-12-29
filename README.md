@@ -42,3 +42,9 @@ cd ios
 xcodegen
 open Velocity.xcodeproj
 ```
+
+## Testing on a real iPhone
+
+1. Run `backend/online-test.sh` in Git Bash. It shows a temporary `https://….trycloudflare.com` address. Ctrl+C takes the server offline again.
+2. Download `iphone-app` from the newest "iPhone app" run on GitHub Actions, and install `Velocity.ipa` with Sideloadly. With a free Apple ID it works for 7 days.
+3. In the app, hold the "Velocity" title for a second and enter the address.
