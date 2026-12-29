@@ -191,7 +191,8 @@ struct RideTests {
         format.scale = 1
         let big = UIGraphicsImageRenderer(size: CGSize(width: 3000, height: 2000), format: format)
             .image { $0.fill(CGRect(x: 0, y: 0, width: 1500, height: 2000)) }
-        let small = try #require(JPEG.shrink(try #require(big.pngData())))
+        let original = try #require(big.pngData())
+        let small = try #require(JPEG.shrink(original))
         let size = try #require(UIImage(data: small)).size
         #expect(size == CGSize(width: 1600, height: 1067))
         #expect(small.starts(with: [0xff, 0xd8]))
