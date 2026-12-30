@@ -20,6 +20,10 @@ pub struct Summary {
     started_at: Option<DateTime<Utc>>,
     ended_at: Option<DateTime<Utc>>,
     max_riders: i32,
+    /// Where it goes, for the map. It can be off by a few kilometres on purpose, because the
+    /// exact place is only for riders who are in the ride.
+    end_lat: f64,
+    end_lng: f64,
     /// How long the road is. Empty until someone in the ride has opened it.
     road_km: Option<i32>,
     pace: String,
@@ -93,6 +97,8 @@ macro_rules! select_summary {
         concat!(
             "SELECT r.id, r.title, r.status, r.visibility, r.start_area, r.end_area,
                  r.starts_at, r.started_at, r.ended_at, r.max_riders,
+                 ST_Y(ST_SnapToGrid(r.end_point::geometry, 0.05)) AS end_lat,
+                 ST_X(ST_SnapToGrid(r.end_point::geometry, 0.05)) AS end_lng,
                  (SELECT round((road.route->>'meters')::float8 / 1000)::int
                   FROM ride_routes road WHERE road.ride_id = r.id) AS road_km,
                  r.pace, r.experience, r.min_engine_cc, r.join_form,

@@ -181,13 +181,11 @@ Send `{"lat": 19.06, "lng": 72.83, "radius_km": 50}`. The radius is 1 to 200. Op
 - `from` and `to`: only rides that start in this period
 - `after`: for the next page, send back `next` from the last reply
 
-The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first. `next` is `null` on the last page. Each ride also has `distance_km`, which can be off by a kilometre or two on purpose, to keep the exact start private, and `end_lat` and `end_lng` for the map, which can be off by a few kilometres.
-
-Every ride people may see has `road_km`, the length of the road. It is `null` until someone in the ride has opened the route.
+The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first. `next` is `null` on the last page. Each ride also has `distance_km`, which can be off by a kilometre or two on purpose, to keep the exact start private.
 
 ### Who sees what
 
-- Everyone who may see a ride gets the title, times, general areas, host and number of riders.
+- Everyone who may see a ride gets the title, times, general areas, host and number of riders. For the map they also get `end_lat` and `end_lng`, which can be off by a few kilometres on purpose, and `road_km`, the length of the road. That is `null` until someone in the ride has opened the route.
 - Only the host and approved riders also get `details`: exact places, stops and the list of riders. For everyone else `details` is `null`.
 - Only the host gets `invite_code` and `request_count`, the number of people waiting.
 - An invite-only ride is `not_found` for people who are not in it, unless they have the link.

@@ -50,9 +50,6 @@ struct FoundRide {
     summary: Summary,
     /// Measured from the rough start point, so it can be off by a kilometre or two.
     distance_km: i32,
-    /// Where it goes, for the map. It can be off by a few kilometres on purpose.
-    end_lat: f64,
-    end_lng: f64,
 }
 
 /// `POST /rides/search`: upcoming public rides near a point, soonest first.
@@ -74,9 +71,7 @@ pub async fn search(
     // One ride more than a page tells us whether there is a next page.
     let mut rides: Vec<FoundRide> = sqlx::query_as(select_summary!(
         ", round(ST_Distance(r.start_rough,
-             ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography) / 1000)::int AS distance_km,
-          ST_Y(ST_SnapToGrid(r.end_point::geometry, 0.05)) AS end_lat,
-          ST_X(ST_SnapToGrid(r.end_point::geometry, 0.05)) AS end_lng",
+             ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography) / 1000)::int AS distance_km",
         "WHERE r.status = 'scheduled' AND r.visibility = 'public'
            AND ST_DWithin(r.start_rough, ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography, $4)
            AND r.starts_at >= $5
