@@ -3,28 +3,39 @@ import SwiftUI
 /// How a finished ride went.
 struct RideResults: View {
     let ride: RideSummary
+    let members: [Member]
+    /// Empty if this rider's live map was off.
     let myDistance: Int?
-    let onRecap: () -> Void
 
     var body: some View {
-        Section {
-            if let duration = ride.duration {
-                LabeledContent("Duration", value: duration.asRideTime)
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(ride.startsAt, format: .dateTime.weekday(.wide).day().month(.wide))
+                    .text(.strong)
+                Text(ride.title).text(.huge).lineLimit(2).minimumScaleFactor(0.5)
             }
-            if let myDistance {
-                LabeledContent("You rode", value: myDistance.asDistance)
-                if let speed = averageSpeed {
-                    LabeledContent("Average, with breaks", value: speed)
-                }
+            HStack(alignment: .top, spacing: 12) {
+                if let myDistance { fact(myDistance.asDistance, "you rode") }
+                if let duration = ride.duration { fact(duration.asRideTime, "on the way") }
+                if let averageSpeed { fact(averageSpeed, "with breaks") }
             }
-        } header: {
-            Text("Summary")
-        } footer: {
             if myDistance == nil {
-                Text("Your distance is measured while the live map is on.")
+                Text("Your distance is measured while the live map is on.").text(.small)
             }
         }
-        Section { Button("Share recap", action: onRecap).buttonStyle(.pill(.gradient)).cardRow() }
+        .foregroundStyle(Theme.onGradient)
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.gradient, in: .rect(cornerRadius: 30))
+    }
+
+    private func fact(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(value).text(.heading).lineLimit(1).minimumScaleFactor(0.6)
+            Text(label).text(.small)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     /// Only this rider sees it, and it is calculated on the phone.

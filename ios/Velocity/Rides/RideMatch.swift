@@ -63,12 +63,12 @@ enum EngineSize {
 }
 
 extension RideSummary {
-    /// Such as "Steady, few breaks · Experienced riders · From 350 cc". Only what is special.
+    /// Such as "Experienced riders, from 350 cc". Only what is special.
     var requirements: String? {
         var parts: [String] = []
-        if pace == .steady { parts.append(Pace.steady.label) }
         if let experience, experience != .anyone { parts.append(experience.label) }
-        if let minEngineCc, minEngineCc > 0 { parts.append(EngineSize.label(minEngineCc)) }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        if let minEngineCc, minEngineCc > 0 { parts.append("from \(minEngineCc) cc") }
+        let text = parts.joined(separator: ", ")
+        return text.isEmpty ? nil : text.asSentence
     }
 }

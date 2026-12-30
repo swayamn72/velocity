@@ -31,43 +31,30 @@ struct NotificationSettingsView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        GlassList {
+        Page("Notifications") {
             if permission == .notDetermined || permission == .denied {
-                Section {
-                    Button("Turn on notifications") { Task { await turnOn() } }
-                        .buttonStyle(.pill(.gradient))
-                        .cardRow()
-                } footer: {
-                    Text("Your iPhone doesn't show notifications from Velocity yet.")
-                }
+                Text("Your iPhone doesn't show notifications from Velocity yet.")
+                    .foregroundStyle(Theme.dim)
+                Button("Turn on notifications") { Task { await turnOn() } }.buttonStyle(.go())
             }
             if settings != nil {
-                Section {
-                    LabeledContent("Help", value: "Always on")
-                    toggle("Fuel and stop", \.signals)
-                } header: {
-                    Text("On a ride")
-                } footer: {
-                    Text("You always hear when a rider needs help, and when your ride starts or "
-                        + "is cancelled.")
-                }
-                Section {
-                    Toggle("Ride reminders", isOn: $reminders)
-                    toggle("Requests and invitations", \.requests)
-                } header: {
-                    Text("Before a ride")
-                } footer: {
-                    Text("Reminders come a day and an hour before. This switch is only for this "
-                        + "iPhone.")
-                }
-                Section("Community") {
-                    toggle("New followers", \.followers)
-                    toggle("Likes and comments", \.posts)
-                }
+                SectionTitle("On a ride")
+                Row(.help, "Help") { Text("Always on").note() }.box()
+                toggle("Fuel and stop", \.signals)
+                Text("You always hear when a rider needs help, and when your ride starts or "
+                    + "is cancelled.").note()
+                SectionTitle("Before a ride")
+                Toggle("Ride reminders", isOn: $reminders).box()
+                Text("A day and an hour before. This switch is only for this iPhone.").note()
+                toggle("Requests and invitations", \.requests)
+                SectionTitle("Your crew")
+                toggle("New followers", \.followers)
+                toggle("Likes and comments", \.posts)
+            } else if error == nil {
+                Waiting()
             }
         }
-        .overlay { if settings == nil, error == nil { ProgressView() } }
-        .navigationTitle("Notifications")
+        .toggleStyle(.velocity)
         .task { await load() }
         .onChange(of: reminders) { Task { await updateReminders() } }
         .errorAlert($error)
@@ -87,6 +74,7 @@ struct NotificationSettingsView: View {
                     settings = new
                     Task { await save(new, insteadOf: old) }
                 }))
+        .box()
     }
 
     /// The switch goes back if the backend can't be reached.

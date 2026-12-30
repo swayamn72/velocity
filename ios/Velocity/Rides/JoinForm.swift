@@ -26,7 +26,7 @@ struct JoinForm: Codable, Equatable {
             phone ? "phone" : nil, licence ? "licence" : nil,
             count == 0 ? nil : count == 1 ? "1 question" : "\(count) questions",
         ].compactMap(\.self).joined(separator: ", ")
-        return parts.isEmpty ? "Off" : parts.prefix(1).uppercased() + parts.dropFirst()
+        return parts.isEmpty ? "Nothing" : parts.asSentence
     }
 
     subscript(question index: Int) -> String {
@@ -84,36 +84,31 @@ enum MyPhone {
 
 /// The host chooses what to ask.
 struct JoinFormEditor: View {
+    @Environment(\.dismiss) private var dismiss
     @Binding var form: JoinForm
 
     var body: some View {
-        GlassList {
-            Section {
-                Toggle("Phone number", isOn: $form.phone)
-                Toggle("Valid licence", isOn: $form.licence)
-            } footer: {
-                Text("Riders confirm that they have a valid licence. They don't enter its number.")
+        Page("What do you ask?", leave: .close) {
+            Toggle("Phone number", isOn: $form.phone).box()
+            Toggle("Valid licence", isOn: $form.licence).box()
+            Text("Riders confirm that they have a valid licence. They don't enter its number.")
+                .note()
+            SectionTitle("Your own questions")
+            ForEach(0..<JoinForm.maxQuestions, id: \.self) { index in
+                TextField(
+                    "Question \(index + 1), if you like", text: $form[question: index],
+                    axis: .vertical
+                )
+                .field()
             }
-            Section {
-                ForEach(0..<JoinForm.maxQuestions, id: \.self) { index in
-                    TextField(
-                        "Question \(index + 1), if you like", text: $form[question: index],
-                        axis: .vertical)
-                }
-            } header: {
-                Text("Your own questions")
-            } footer: {
-                Text("Such as: Where will you meet us? Don't ask for health details, ID numbers "
-                    + "or passwords.")
-            }
-            Section {
-                Text("You see the answers before you approve someone. They are deleted 30 days "
-                    + "after the ride.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
+            Text("Such as: Where will you meet us? Don't ask for health details, ID numbers "
+                + "or passwords.").note()
+            Text("You see the answers before you approve someone. They are deleted 30 days "
+                + "after the ride.").note()
+        } footer: {
+            Button("Done") { dismiss() }.buttonStyle(.go())
         }
-        .navigationTitle("Join form")
-        .navigationBarTitleDisplayMode(.inline)
+        .toggleStyle(.velocity)
     }
 }
 
@@ -140,29 +135,28 @@ struct JoinRequestForm: View {
             try await send(answers.forBackend)
             if let phone = answers.phone { MyPhone.saved = phone }
         } fields: {
-            Section {
-                LabeledContent("Name", value: session.profile?.name ?? "")
-                if form.phone {
-                    TextField(
-                        "Phone with country code",
-                        text: Binding(get: { answers.phone ?? "" }, set: { answers.phone = $0 })
-                    )
-                    .keyboardType(.phonePad)
-                    .textContentType(.telephoneNumber)
-                }
-                if form.licence {
-                    Toggle("I have a valid licence", isOn: $answers.hasLicence)
-                }
-            } footer: {
-                Text("Only \(hostName) sees your answers. They are deleted 30 days after the ride.")
+            if form.phone {
+                TextField(
+                    "Phone with country code",
+                    text: Binding(get: { answers.phone ?? "" }, set: { answers.phone = $0 })
+                )
+                .keyboardType(.phonePad)
+                .textContentType(.telephoneNumber)
+                .field()
+                .named("Your phone number")
+            }
+            if form.licence {
+                Toggle("I have a valid licence", isOn: $answers.hasLicence)
+                    .toggleStyle(.velocity)
+                    .box()
             }
             ForEach(answers.questions.indices, id: \.self) { index in
-                Section(answers.questions[index].question) {
-                    TextField(
-                        "Your answer", text: $answers.questions[index].answer, axis: .vertical)
-                }
-                .textCase(nil)
+                TextField("Your answer", text: $answers.questions[index].answer, axis: .vertical)
+                    .field()
+                    .named(answers.questions[index].question)
             }
+            Text("Only \(hostName) sees your answers. They are deleted 30 days after the ride.")
+                .note()
         }
     }
 }
@@ -172,16 +166,14 @@ struct JoinAnswersView: View {
     let answers: JoinAnswers
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if let phone = answers.phone, let url = URL(string: "tel:\(phone)") {
-                Link(destination: url) { Label(phone, systemImage: "phone.fill") }
+                Link(destination: url) { Row(.phone, phone) }.buttonStyle(.press)
             }
-            if answers.hasLicence {
-                Label("Says they have a valid licence", systemImage: "checkmark.circle.fill")
-            }
+            if answers.hasLicence { Row(.check, "Says they have a valid licence") }
             ForEach(answers.questions, id: \.question) { item in
-                VStack(alignment: .leading) {
-                    Text(item.question).font(.subheadline).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.question).note()
                     Text(item.answer)
                 }
             }

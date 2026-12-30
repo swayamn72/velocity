@@ -7,35 +7,21 @@ struct SetupView: View {
     @State private var isAdult = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                GlassRows {
-                    Section("Your name") {
-                        TextField("Name", text: $name)
-                            .textContentType(.name)
-                    }
-                    Section {
-                        Toggle("I am 18 or older", isOn: $isAdult)
-                    } footer: {
-                        Text("Riders on Velocity must be adults.")
-                    }
-                    Section {
-                        AsyncButton {
-                            try await session.save(name: name, confirmAge: true)
-                        } label: {
-                            Text("Continue")
-                        }
-                        .buttonStyle(.pill(.gradient))
-                        .cardRow()
-                        .disabled(!isAdult || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                }
+        Page("Welcome", leave: .none) {
+            Text("What do your friends call you?").text(.big)
+            TextField("Name", text: $name).textContentType(.name).field()
+            Toggle("I am 18 or older", isOn: $isAdult).toggleStyle(.velocity).box()
+            Text("Riders on Velocity must be adults.").note()
+        } actions: {
+            RoundButton(icon: .logOut, name: "Log out") { Task { await session.logOut() } }
+        } footer: {
+            AsyncButton {
+                try await session.save(name: name, confirmAge: true)
+            } label: {
+                Text("Continue")
             }
-            .onGlow()
-            .navigationTitle("Welcome")
-            .toolbar {
-                Button("Log out") { Task { await session.logOut() } }
-            }
+            .buttonStyle(.go())
+            .disabled(!isAdult || name.isBlank)
         }
     }
 }

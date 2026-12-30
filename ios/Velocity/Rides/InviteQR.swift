@@ -27,17 +27,16 @@ extension InviteCode {
     }
 }
 
-/// The host holds this up, and the others scan it.
+/// The host holds this up, and the others scan it. It can also be sent as a message.
 struct InviteQR: View {
-    @Environment(\.dismiss) private var dismiss
-    let title: String
+    let ride: RideSummary
     let code: InviteCode
     @State private var picture: UIImage?
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 20) {
-                Text(title).font(.title.bold()).multilineTextAlignment(.center)
+        Page("Invite", leave: .close) {
+            VStack(spacing: 16) {
+                Text(ride.title).text(.big).multilineTextAlignment(.center)
                 Color.white
                     .aspectRatio(1, contentMode: .fit)
                     .overlay {
@@ -47,23 +46,73 @@ struct InviteQR: View {
                         }
                     }
                     .clipShape(.rect(cornerRadius: 26))
-                    .frame(maxWidth: 320)
+                    .frame(maxWidth: 300)
                     .accessibilityElement()
                     .accessibilityLabel("QR code for this ride")
-                Text(code.text).font(.title2.monospaced().bold())
+                Text(code.text).text(.heading).textSelection(.enabled)
                 Text("Scan it with the iPhone's camera or in Velocity. You still approve everyone.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.dim)
                     .multilineTextAlignment(.center)
-                Spacer()
             }
-            .padding(24)
             .frame(maxWidth: .infinity)
-            .background { Glow().ignoresSafeArea() }
-            .navigationTitle("Invite")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+        } footer: {
+            ShareLink(item: message) {
+                HStack {
+                    Symbol(.share)
+                    Text("Send the code")
+                }
+            }
+            .buttonStyle(.go())
         }
         .task { picture = code.picture }
+    }
+
+    private var message: String {
+        let time = ride.startsAt.formatted(.dateTime.weekday().day().month().hour().minute())
+        return "Join my ride \"\(ride.title)\" on \(time). "
+            + "Open Velocity, tap +, then \"I have a code\", and enter \(code.text)."
+    }
+}
+
+/// Joining a ride that a friend told you about: type its code, or scan it.
+struct JoinWithCode: View {
+    @Environment(\.dismiss) private var dismiss
+    let onFound: (InviteCode) -> Void
+    @State private var text = ""
+    @State private var isScanning = false
+    @State private var error: (any Error)?
+
+    private struct BadCode: LocalizedError {
+        var errorDescription: String? { "An invite code has 10 letters and numbers." }
+    }
+
+    var body: some View {
+        Page("Join with a code", leave: .close) {
+            TextField("Invite code", text: $text)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .submitLabel(.go)
+                .onSubmit { open() }
+                .field()
+                .named("The host of the ride has the code")
+            Button("Find ride") { open() }.buttonStyle(.go()).disabled(text.isBlank)
+            Button { isScanning = true } label: {
+                Symbol(.scan)
+                Text("Scan a QR code")
+            }
+            .buttonStyle(.go(.quiet))
+        }
+        .sheet(isPresented: $isScanning) { InviteScanner { use($0) } }
+        .errorAlert($error)
+    }
+
+    private func open() {
+        if let code = InviteCode(text) { use(code) } else { error = BadCode() }
+    }
+
+    private func use(_ code: InviteCode) {
+        dismiss()
+        onFound(code)
     }
 }
 
@@ -74,29 +123,28 @@ struct InviteScanner: View {
     @State private var isAllowed: Bool?
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if !DataScannerViewController.isSupported || isAllowed == false {
-                    ContentUnavailableView(
-                        "Can't use the camera", systemImage: "camera",
-                        description: Text(
-                            "Allow the camera in Settings, or type the invite code instead."))
-                } else if isAllowed == true {
-                    CameraScanner { code in
-                        onFound(code)
-                        dismiss()
-                    }
-                    .ignoresSafeArea(edges: .bottom)
-                } else {
-                    ProgressView()
+        VStack(spacing: 14) {
+            PageHeader(title: "Scan a code", leave: .close)
+            if !DataScannerViewController.isSupported || isAllowed == false {
+                Nothing(
+                    .camera, "Can't use the camera",
+                    "Allow the camera in Settings, or type the invite code instead.")
+                Spacer()
+            } else if isAllowed == true {
+                CameraScanner { code in
+                    dismiss()
+                    onFound(code)
                 }
+                .clipShape(.rect(cornerRadius: 32))
+            } else {
+                Waiting()
+                Spacer()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { Glow().ignoresSafeArea() }
-            .navigationTitle("Scan a code")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Cancel") { dismiss() } }
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { Backdrop() }
+        .velocityLook()
         .task {
             guard DataScannerViewController.isSupported else { return }
             isAllowed = await AVCaptureDevice.requestAccess(for: .video)

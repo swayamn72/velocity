@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// Made-up data for screenshots and UI tests. It is not part of the released app.
-/// Start the app with `-demo` and `new`, `setup`, `rider`, `moderator` or `live`. Add `-dark` for dark mode.
+/// Start the app with `-demo` and `new`, `setup`, `rider`, `moderator`, `live` or `help`. Add `-dark` for dark mode.
 enum Demo {
     /// Empty means that the app follows the phone's setting, as it normally does.
     static var colorScheme: ColorScheme? {
@@ -17,12 +17,14 @@ enum Demo {
             return nil
         }
         let mode = arguments[index + 1]
+        // The rides are near Mumbai, and the pictures should show the time there.
+        if let mumbai = TimeZone(identifier: "Asia/Kolkata") { NSTimeZone.default = mumbai }
         return Session(
             api: APIClient(
                 baseURL: URL(string: "https://demo.invalid")!,
                 tokens: MemoryTokenStore(mode == "new" ? nil : "demo"),
                 transport: { reply(to: $0, mode: mode) }),
-            openSocket: { _ in DemoSocket() })
+            openSocket: { _ in DemoSocket(needsHelp: mode == "help") })
     }
 
     private static func reply(to request: URLRequest, mode: String) -> (Data, URLResponse) {
@@ -43,6 +45,17 @@ enum Demo {
             }
         case "/me/badges":
             badges
+        case "/maps/search":
+            foundPlaces
+        case "/maps/name":
+            #"{"name": "12 Hill Road", "address": "12 Hill Road, Bandra", "area": "Bandra"}"#
+        case "/maps/nearby":
+            nearbyPlaces
+        // The finished ride took another road, which we don't have.
+        case let path where path.hasSuffix("F5/route"):
+            "{}"
+        case let path where path.hasSuffix("/route"):
+            route
         case "/me/level":
             """
             {"level": 7, "xp": 2456, "from_xp": 2100, "next_xp": 2800,
@@ -67,6 +80,7 @@ enum Demo {
             rideInvites
         case let path where path.hasSuffix("F7/join"):
             invitedRide.replacing("\"my_status\": null, \"invited\": true", with: "\"my_status\": \"approved\"")
+                .replacing("\"details\": null", with: "\"details\": \(invitedDetails)")
         case let path where path.hasSuffix("F7"):
             invitedRide
         case "/me/reminders":
@@ -94,7 +108,7 @@ enum Demo {
         case "/me/totals":
             #"{"rides": 14, "hosted": 5, "distance_m": 1284000, "longest_m": 212000}"#
         case "/rides/search":
-            "{\"rides\": [\(joinedRide), \(openRide)], \"next\": null}"
+            "{\"rides\": [\(openRide), \(joinedRide)], \"next\": null}"
         case let path where path.hasSuffix("/requests"):
             requests
         case let path where path.hasSuffix("/signals"):
@@ -113,13 +127,24 @@ enum Demo {
             hostedRide
         }
         // One ride for all screens: still planned, or on the road.
-        let body = mode == "live"
+        let body = mode == "live" || mode == "help"
             ? json.replacing("\"status\": \"scheduled\", \"visibility\": \"invite_only\"",
                 with: "\"status\": \"live\", \"visibility\": \"invite_only\"")
             : json
         let response = HTTPURLResponse(
             url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
         return (Data(body.utf8), response)
+    }
+
+    /// The next Sunday that isn't tomorrow, or some days after it. The time is in UTC.
+    private static func sunday(_ days: Int, _ time: String) -> String {
+        let calendar = Calendar(identifier: .gregorian)
+        let earliest = Date.now.addingTimeInterval(36 * 60 * 60)
+        let sunday = calendar.nextDate(
+            after: earliest, matching: DateComponents(hour: 6, weekday: 1),
+            matchingPolicy: .nextTime) ?? earliest
+        let day = sunday.addingTimeInterval(Double(days) * 24 * 60 * 60)
+        return day.formatted(.iso8601.year().month().day()) + "T\(time)Z"
     }
 
     private static let newRider = """
@@ -139,17 +164,17 @@ enum Demo {
         """
 
     private static let hostedRide = """
-        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F3", "title": "Sunday coffee run",
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F3", "title": "Lonavala",
          "status": "scheduled", "visibility": "invite_only",
          "start_area": "Bandra", "end_area": "Lonavala",
-         "starts_at": "2027-01-10T00:30:00.123456Z", "max_riders": 10, "rider_count": 3,
+         "starts_at": "\(sunday(0, "00:30:00.123456"))", "max_riders": 10, "rider_count": 3,
          "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "host_name": "Asha",
+         "end_lat": 18.75, "end_lng": 73.4, "road_km": 88,
          "my_status": "approved",
          "details": {
-           "start": {"lat": 19.0596, "lng": 72.8295, "name": "12 Hill Road", "area": "Bandra"},
-           "end": {"lat": 18.7546, "lng": 73.4062, "name": "Tiger Point Cafe", "area": "Lonavala"},
-           "stops": [{"lat": 18.7866, "lng": 73.3458, "name": "Khopoli breakfast", "area": null}],
-           "regroup": {"lat": 18.9, "lng": 73.25, "name": "Khopoli fuel station", "area": null},
+           "start": {"lat": 19.05495, "lng": 72.8294, "name": "12 Hill Road", "area": "Bandra"},
+           "end": {"lat": 18.75436, "lng": 73.40632, "name": "Lonavala", "area": "Lonavala"},
+           "stops": [{"lat": 18.78693, "lng": 73.34418, "name": "Chai at Khopoli", "area": null}],
            "invite_code": "K7M2QX9RTP", "request_count": 2,
            "members": [
              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "name": "Asha", "role": "host", "in_closed_channel": true,
@@ -161,20 +186,22 @@ enum Demo {
         """
 
     private static let joinedRide = """
-        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F4", "title": "Coast road to Alibaug",
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F4", "title": "Matheran",
          "status": "scheduled", "visibility": "public",
-         "start_area": "Panvel", "end_area": "Alibaug",
-         "starts_at": "2027-01-16T01:00:00Z", "max_riders": 15, "rider_count": 9,
+         "start_area": "Panvel", "end_area": "Matheran",
+         "end_lat": 19.0, "end_lng": 73.25, "road_km": 80,
+         "starts_at": "\(sunday(7, "00:30:00"))", "max_riders": 15, "rider_count": 9,
          "pace": "steady", "experience": "some", "min_engine_cc": 250,
          "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "host_name": "Kabir",
          "my_status": "requested", "distance_km": 34, "details": null}
         """
 
     private static let openRide = """
-        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F6", "title": "Matheran morning",
+        {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F6", "title": "Alibaug",
          "status": "scheduled", "visibility": "public",
-         "start_area": "Panvel", "end_area": "Matheran",
-         "starts_at": "2027-01-17T00:30:00Z", "max_riders": 8, "rider_count": 4,
+         "start_area": "Panvel", "end_area": "Alibaug",
+         "end_lat": 18.65, "end_lng": 72.85, "road_km": 95,
+         "starts_at": "\(sunday(6, "02:00:00"))", "max_riders": 8, "rider_count": 4,
          "pace": "relaxed", "experience": "anyone", "min_engine_cc": 0,
          "join_form": {"phone": true, "licence": true, "questions": ["Where will you meet us?"]},
          "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "host_name": "Meera",
@@ -185,10 +212,17 @@ enum Demo {
         {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964F7", "title": "Breakfast at Karjat",
          "status": "scheduled", "visibility": "invite_only",
          "start_area": "Thane", "end_area": "Karjat",
-         "starts_at": "2027-01-23T00:30:00Z", "max_riders": 6, "rider_count": 2,
+         "end_lat": 18.9, "end_lng": 73.3, "road_km": 62,
+         "starts_at": "\(sunday(13, "00:30:00"))", "max_riders": 6, "rider_count": 2,
          "pace": "relaxed", "experience": "anyone", "min_engine_cc": 0,
          "host_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "host_name": "Kabir",
          "my_status": null, "invited": true, "details": null}
+        """
+
+    private static let invitedDetails = """
+        {"start": {"lat": 19.2183, "lng": 72.9781, "name": "Thane station", "area": "Thane"},
+         "end": {"lat": 18.9107, "lng": 73.3236, "name": "Karjat", "area": "Karjat"},
+         "invite_code": null, "request_count": null, "members": []}
         """
 
     private static let riders = """
@@ -305,6 +339,34 @@ enum Demo {
                        "amount": 27500}]}
         """
 
+    private static let foundPlaces = """
+        [{"lat": 18.75436, "lng": 73.40632, "name": "Lonavala", "address": "Pune District, Maharashtra", "area": "Lonavala"},
+         {"lat": 18.78693, "lng": 73.34418, "name": "Khopoli", "address": "Raigad, Maharashtra", "area": "Khopoli"}]
+        """
+
+    private static let nearbyPlaces = """
+        [{"lat": 19.0581, "lng": 72.8347, "name": "Hill Road Fuel", "address": "Hill Road, Bandra",
+          "phone": "+91 22 5550 0101", "opening_hours": "24/7", "distance_m": 610},
+         {"lat": 19.0668, "lng": 72.8335, "name": "Carter Road Pump", "address": "Khar West",
+          "phone": null, "opening_hours": null, "distance_m": 1420},
+         {"lat": 19.0472, "lng": 72.8392, "name": "Reclamation Fuel Station", "address": "Bandra Reclamation",
+          "phone": "+91 22 5550 0102", "opening_hours": null, "distance_m": 1850}]
+        """
+
+    /// From Bandra to Lonavala, with a stop in Khopoli. The line is a real road.
+    private static let route = #"""
+        {"meters": 87970, "seconds": 9000,
+         "legs": [{"meters": 75606, "seconds": 7500, "ends_at": 107},
+                  {"meters": 12364, "seconds": 1500, "ends_at": 163}],
+         "turns": [
+           {"at": 0, "kind": "start", "text": "Go east on Hill Road.", "road": "Hill Road", "exit": null},
+           {"at": 92, "kind": "left", "text": "Turn left onto Khopoli Road.", "road": "Khopoli Road", "exit": null},
+           {"at": 107, "kind": "arrive", "text": "You have arrived.", "road": null, "exit": null},
+           {"at": 140, "kind": "keep_right", "text": "Keep right.", "road": null, "exit": null},
+           {"at": 163, "kind": "arrive", "text": "You have arrived.", "road": null, "exit": null}],
+         "line": "mthsBwno{LmGwAkS|@Fwk@pLItKqDt[mCz@cAoMaf@sHoFjk@_c@aGgMjAy]rGuVnFcFb@eDsNsMyh@ciBzCiEoAsy@pRay@~[{]vBgHR{V~K_x@a_@kg@s}@moDa`@_gCoDsJkZe]S{RtNe|D~H]vMbCrz@q@|E}Abw@wp@nEkBviAsJzAyBq@gHz@cFpW{YdLeQnGkq@W}JsFuNwzAmgCYiEzA{HnwBylDlJaX`_@uv@n}@i_AbKyIrOaHf`@ge@foCwbCx_B}kAtVyb@vl@sg@fWs_@lGaGl`@mKtN}WjW}Cb_@g`@dGkCzVKlGoHpEiMtIoGtY}B~F{D~E_LtIsIhCoFt@cqBtA}Rk@yY`Foh@|ByH`KaPlW}\\hI_WpRg]tYqO|m@cRrf@{HbIwCbf@_@ndAwWzY}Bv]eKbYeUxI}Sl_@s[ht@uf@rVkZ~Wsq@xUkRrZ{f@vX{N`d@wh@zNo^zTic@zGsSvOsGjG|BrCmJo@eUlNmKh@yCtDwCdH{@pKlAEeCvBk@rOg@n@aCjSiApGdDwBhCpFkBjMh@jAUBuArChAkBdBvIr@p@vDoCn@Tz@hPw@VaBqDaC~D{IkCyEcGyB{J{Tme@iZgCiDvEkAxEb@n@[[uGxVmIbSUhe@uUoAmNgCkG|B}D`@oE_OaSMeEnBaFoBaInAiE_AeMfBwTfZyr@~E{Pf@sIcAuK"}
+        """#
+
     private static let requests = """
         [{"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E3", "name": "Rohan", "role": "rider",
           "bike_make": "Triumph", "bike_model": "Speed 400",
@@ -315,27 +377,31 @@ enum Demo {
         """
 }
 
-/// Two riders on the road, one of whom needs help.
+/// Three riders on the road, one of whom may need help.
 private final class DemoSocket: LiveSocket {
-    private var messages: [String] = {
+    private var messages: [String]
+
+    init(needsHelp: Bool) {
         let now = Date.now.formatted(.iso8601)
-        return [
+        messages = [
+            """
+            {"type": "snapshot", "locations": [
+              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "lat": 18.84188, "lng": 73.28025,
+               "heading": 144, "received_at": "\(now)"},
+              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "lat": 18.85293, "lng": 73.27667,
+               "heading": 162, "received_at": "\(now)"},
+              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "lat": 18.86496, "lng": 73.27305,
+               "heading": 179, "received_at": "\(now)"}]}
+            """
+        ]
+        guard needsHelp else { return }
+        messages.append(
             """
             {"type": "signal", "signal": {"id": "6F9619FF-8B86-4D01-B42D-00CF4FC964D1",
              "user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "type": "help",
-             "lat": 19.02, "lng": 73.1038, "created_at": "\(now)"}}
-            """,
-            """
-            {"type": "snapshot", "locations": [
-              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E1", "lat": 18.8424, "lng": 73.2798,
-               "heading": 130, "received_at": "\(now)"},
-              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964FF", "lat": 18.8985, "lng": 73.205,
-               "heading": 130, "received_at": "\(now)"},
-              {"user_id": "6F9619FF-8B86-4D01-B42D-00CF4FC964E2", "lat": 19.02, "lng": 73.1038,
-               "heading": null, "received_at": "2026-01-01T00:00:00Z"}]}
-            """,
-        ]
-    }()
+             "lat": 18.86496, "lng": 73.27305, "created_at": "\(now)"}}
+            """)
+    }
 
     func receive() async throws -> SocketMessage {
         while messages.isEmpty { try await Task.sleep(for: .milliseconds(100)) }

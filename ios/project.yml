@@ -11,6 +11,10 @@ packages:
   GoogleSignIn:
     url: https://github.com/google/GoogleSignIn-iOS
     from: "10.1.0"
+  # Draws the map. The first number changes when its code changes, so it is fixed.
+  MapLibre:
+    url: https://github.com/maplibre/maplibre-gl-native-distribution
+    exactVersion: 7.1.0
 
 settings:
   base:
@@ -46,6 +50,7 @@ targets:
     sources: [Velocity]
     dependencies:
       - package: GoogleSignIn
+      - package: MapLibre
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.swayamn72.velocity
@@ -57,7 +62,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
-        UIAppFonts: [Doto-Black.ttf]
+        UIAppFonts: [Sora-Regular.ttf, Sora-SemiBold.ttf, Sora-Bold.ttf, Sora-ExtraBold.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSLocationWhenInUseUsageDescription: Velocity uses your location to find rides near you and to open the map where you are. During a live ride it is shared with your group.
         NSCameraUsageDescription: Velocity uses the camera to scan the QR code of a ride.

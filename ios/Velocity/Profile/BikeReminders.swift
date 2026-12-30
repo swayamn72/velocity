@@ -14,6 +14,14 @@ struct BikeReminder: Decodable, Equatable {
             case .registration: "Registration"
             }
         }
+        var icon: Icon {
+            switch self {
+            case .service: .wrench
+            case .insurance: .shield
+            case .pollution: .check
+            case .registration: .motorbike
+            }
+        }
     }
 
     let bikeId: UUID
@@ -113,34 +121,47 @@ enum ReminderAlerts {
 /// One bike, and when its service and papers are due.
 struct BikeView: View {
     @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
     let bike: Bike
 
     @State private var reminders: [BikeReminder]?
     @State private var editing: BikeReminder.Kind?
+    @State private var question: Question?
     @State private var error: (any Error)?
 
     var body: some View {
-        GlassList {
+        Page("\(bike.make) \(bike.model)") {
+            Text(bike.engineCc.map { "\($0) cc" } ?? "Electric").foregroundStyle(Theme.dim)
             if let reminders {
-                Section {
-                    ForEach(BikeReminder.Kind.allCases) { kind in
-                        let date = reminders.first { $0.bikeId == bike.id && $0.kind == kind }?.date()
-                        Button { editing = kind } label: {
-                            LabeledContent(
-                                kind.label,
-                                value: date?.formatted(date: .abbreviated, time: .omitted) ?? "Add")
+                SectionTitle("Due dates")
+                ForEach(BikeReminder.Kind.allCases) { kind in
+                    let date = reminders.first { $0.bikeId == bike.id && $0.kind == kind }?.date()
+                    Button { editing = kind } label: {
+                        Row(kind.icon, kind.label) {
+                            Text(date?.formatted(date: .abbreviated, time: .omitted) ?? "Add")
+                                .text(.strong)
+                                .foregroundStyle(Theme.accent)
                         }
-                        .foregroundStyle(.primary)
+                        .box()
                     }
-                } header: {
-                    Text("Due dates")
-                } footer: {
-                    Text("Your phone reminds you a week before, and on the day.")
+                    .buttonStyle(.press)
                 }
+                Text("Your phone reminds you a week before, and on the day.").note()
+            } else if error == nil {
+                Waiting()
+            }
+        } actions: {
+            RoundButton(icon: .trash, name: "Remove bike") {
+                question = Question(
+                    title: "Remove this bike?", text: "Its due dates are removed too.",
+                    choices: [
+                        .work("Remove") {
+                            try await session.removeBike(bike)
+                            dismiss()
+                        }
+                    ])
             }
         }
-        .overlay { if reminders == nil, error == nil { ProgressView() } }
-        .navigationTitle("\(bike.make) \(bike.model)")
         .sheet(item: $editing) { kind in
             let old = reminders?.first { $0.bikeId == bike.id && $0.kind == kind }
             ReminderForm(kind: kind, old: old?.date()) { date in
@@ -149,6 +170,7 @@ struct BikeView: View {
                 if date != nil { await Notifications.ask() }
             }
         }
+        .ask($question)
         .task { await load() }
         .errorAlert($error)
     }
@@ -179,17 +201,21 @@ private struct ReminderForm: View {
     }
 
     var body: some View {
-        FormSheet(title: kind.label, canSave: true) {
+        FormSheet(title: "\(kind.label) due", canSave: true) {
             try await save(date)
         } fields: {
+            // A due date can be years away, which only a calendar makes easy.
             DatePicker("Due on", selection: $date, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .box(padding: 6)
             if old != nil {
-                AsyncButton(role: .destructive) {
+                AsyncButton {
                     try await save(nil)
                     dismiss()
                 } label: {
                     Text("Remove reminder")
                 }
+                .buttonStyle(.go(.quiet))
             }
         }
     }

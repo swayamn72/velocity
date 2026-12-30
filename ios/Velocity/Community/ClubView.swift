@@ -10,64 +10,40 @@ struct ClubView: View {
     @State private var members: [ClubMember] = []
     @State private var showing: ClubMember?
     @State private var isEditing = false
-    @State private var isLeaving = false
     @State private var isPlanning = false
+    @State private var question: Question?
     @State private var error: (any Error)?
 
     var body: some View {
-        GlassList {
+        Page(club?.name ?? "Club") {
             if let club {
-                Section {
-                    Scenery(club: club)
-                        .frame(height: 170)
-                        .clipShape(.rect(cornerRadius: 26))
-                        .cardRow()
+                Scenery(club: club).frame(height: 180).clipShape(.rect(cornerRadius: 26))
+                if let about = club.about { Text(about) }
+                if let area = club.area { Row(.pin, area).box() }
+                Row(.crown, "Owner", club.ownerName ?? "Deleted rider").box()
+                switch club.myStatus {
+                case .approved: inside(club)
+                case .requested: Text("The owner will answer soon.").note()
+                case .removed, .declined:
+                    Text("The owner said no to your request for this club.").note()
+                case .left, nil: EmptyView()
                 }
-                Section {
-                    if let about = club.about { Text(about) }
-                    if let area = club.area { LabeledContent("Area", value: area) }
-                    LabeledContent("Owner", value: club.ownerName ?? "Deleted rider")
-                    LabeledContent("Members", value: "\(club.memberCount)")
-                }
-                if club.myStatus == .approved {
-                    Section("Rides") {
-                        ForEach(rides) { ride in
-                            NavigationLink(value: RideView.Source.ride(ride.id)) {
-                                RideRow(ride: ride)
-                            }
-                        }
-                        Button("Plan a club ride") { isPlanning = true }
-                    }
-                    let waiting = members.filter { $0.status == .requested }
-                    if !waiting.isEmpty {
-                        Section("Waiting to join") { ForEach(waiting) { requestRow($0) } }
-                    }
-                    Section("Members") {
-                        ForEach(members.filter { $0.status == .approved }) { memberRow($0, club) }
-                    }
-                }
-                actions(club)
+            } else if error == nil {
+                Waiting()
             }
+        } actions: {
+            if club?.myStatus == .approved {
+                RoundButton(icon: .more, name: "More") { question = more }
+            }
+        } footer: {
+            footer
         }
-        .overlay { if club == nil, error == nil { ProgressView() } }
-        .navigationTitle(club?.name ?? "Club")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if isOwner { Button("Edit") { isEditing = true } } }
         .sheet(isPresented: $isEditing) { ClubForm(editing: club) { self.club = $0 } }
-        .sheet(isPresented: $isPlanning, onDismiss: { Task { await load() } }) {
-            RideFormView(club: club) { _ in }
+        .fullScreenCover(isPresented: $isPlanning) {
+            PlanView(club: club) { session.rideToOpen = $0.summary.id } onCode: { _ in }
         }
-        .sheet(item: $showing) { RiderView(id: $0.userId) }
-        .confirmationDialog(
-            isOwner ? "Delete this club?" : "Leave this club?", isPresented: $isLeaving,
-            titleVisibility: .visible
-        ) {
-            Button(isOwner ? "Delete club" : "Leave club", role: .destructive) {
-                Task { await leave() }
-            }
-        } message: {
-            Text(isOwner ? "This can't be undone. Its rides stay." : "You can ask to join again.")
-        }
+        .sheet(item: $showing) { RiderView(id: $0.userId, leave: .close) }
+        .ask($question)
         .task { await load() }
         .refreshable { await load() }
         .errorAlert($error)
@@ -75,85 +51,121 @@ struct ClubView: View {
 
     private var isOwner: Bool { club != nil && club?.ownerId == session.profile?.id }
 
-    private func requestRow(_ rider: ClubMember) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 14) {
-                RiderPicture(rider: rider.userId, photo: rider.photoId)
-                Text(rider.displayName).font(.headline)
-            }
-            HStack(spacing: 12) {
-                AsyncButton { try await set(.approved, rider) } label: { Text("Approve") }
-                    .buttonStyle(.pill(.gradient))
-                AsyncButton { try await set(.removed, rider) } label: { Text("Decline") }
-                    .buttonStyle(.pill(.glass))
-            }
-        }
-    }
-
-    private func memberRow(_ rider: ClubMember, _ club: Club) -> some View {
-        Button { showing = rider } label: {
-            HStack(spacing: 14) {
-                RiderPicture(rider: rider.userId, photo: rider.photoId)
-                LabeledContent(
-                    rider.displayName, value: rider.userId == club.ownerId ? "Owner" : "")
-            }
-        }
-        .foregroundStyle(.primary)
-        .swipeActions {
-            if isOwner, rider.userId != club.ownerId {
-                Button("Remove", role: .destructive) {
-                    Task {
-                        do { try await set(.removed, rider) } catch { self.error = error }
+    @ViewBuilder
+    private func inside(_ club: Club) -> some View {
+        let waiting = members.filter { $0.status == .requested }
+        if !waiting.isEmpty {
+            SectionTitle("Waiting to join")
+            ForEach(waiting) { rider in
+                VStack(spacing: 12) {
+                    Row(rider.displayName) {
+                        RiderPicture(rider: rider.userId, photo: rider.photoId)
+                    }
+                    HStack(spacing: 10) {
+                        AsyncButton { try await set(.removed, rider) } label: { Text("Decline") }
+                            .buttonStyle(.go(.quiet))
+                        AsyncButton { try await set(.approved, rider) } label: { Text("Approve") }
+                            .buttonStyle(.go())
                     }
                 }
+                .box()
             }
+        }
+        SectionTitle("Rides")
+        if rides.isEmpty { Text("No rides planned.").note() }
+        ForEach(rides) { ride in
+            NavigationLink(value: RideView.Source.ride(ride.id)) { RideRow(ride: ride) }
+                .buttonStyle(.press)
+        }
+        SectionTitle(club.memberCount == 1 ? "1 member" : "\(club.memberCount) members")
+        ForEach(members.filter { $0.status == .approved }) { rider in
+            Button {
+                if isOwner, rider.userId != club.ownerId {
+                    question = options(for: rider)
+                } else {
+                    showing = rider
+                }
+            } label: {
+                Row(rider.displayName, rider.userId == club.ownerId ? "Owner" : nil) {
+                    RiderPicture(rider: rider.userId, photo: rider.photoId)
+                } end: {
+                    Forward()
+                }
+                .box(padding: 10)
+            }
+            .buttonStyle(.press)
         }
     }
 
     @ViewBuilder
-    private func actions(_ club: Club) -> some View {
-        Section {
-            switch club.myStatus {
-            case .approved:
-                Button(isOwner ? "Delete club" : "Leave club", role: .destructive) {
-                    isLeaving = true
-                }
-            case .requested:
-                Text("Waiting for the owner to answer")
-                AsyncButton(role: .destructive) {
-                    try await session.api.leaveClub(id)
-                    await load()
-                } label: {
-                    Text("Take back request")
-                }
-            case .removed, .declined:
-                Text("The owner said no to your request for this club.")
-            case .left, nil:
+    private var footer: some View {
+        switch club?.myStatus {
+        case .approved:
+            Button("Plan a club ride") { isPlanning = true }.buttonStyle(.go())
+        case .requested:
+            AsyncButton {
+                try await session.api.leaveClub(id)
+                await load()
+            } label: {
+                Text("Take back request")
+            }
+            .buttonStyle(.go(.quiet))
+        case .left, nil:
+            if club != nil {
                 AsyncButton { self.club = try await session.api.joinClub(id) } label: {
                     Text("Ask to join")
                 }
-                .buttonStyle(.pill(.gradient))
-                .cardRow()
+                .buttonStyle(.go())
             }
+        case .removed, .declined:
+            EmptyView()
         }
+    }
+
+    private var more: Question {
+        var choices: [Question.Choice] = []
+        if isOwner {
+            choices.append(.open("Edit club", .pencil) { isEditing = true })
+            choices.append(
+                .open("Delete club", .trash) {
+                    question = Question(
+                        title: "Delete this club?",
+                        text: "This can't be undone. Its rides stay.",
+                        choices: [
+                            .work("Delete club") {
+                                try await session.api.deleteClub(id)
+                                dismiss()
+                            }
+                        ])
+                })
+        } else {
+            choices.append(
+                .open("Leave club", .logOut) {
+                    question = Question(
+                        title: "Leave this club?", text: "You can ask to join again.",
+                        choices: [
+                            .work("Leave club") {
+                                try await session.api.leaveClub(id)
+                                dismiss()
+                            }
+                        ])
+                })
+        }
+        return Question(title: club?.name ?? "Club", choices: choices)
+    }
+
+    private func options(for rider: ClubMember) -> Question {
+        Question(
+            title: rider.displayName,
+            choices: [
+                .open("View profile", .user) { showing = rider },
+                .work("Remove from club", .minus, kind: .quiet) { try await set(.removed, rider) },
+            ])
     }
 
     private func set(_ status: MemberStatus, _ rider: ClubMember) async throws {
         club = try await session.api.setClubStatus(status, of: rider.userId, in: id)
         members = try await session.api.clubMembers(id)
-    }
-
-    private func leave() async {
-        do {
-            if isOwner {
-                try await session.api.deleteClub(id)
-            } else {
-                try await session.api.leaveClub(id)
-            }
-            dismiss()
-        } catch {
-            self.error = error
-        }
     }
 
     private func load() async {

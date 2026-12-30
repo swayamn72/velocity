@@ -44,6 +44,8 @@ struct LiveMessage: Decodable {
     let type: String
     let locations: [LiveLocation]?
     let signal: Signal?
+    /// A signal that was taken back.
+    let id: UUID?
     /// The next three are for the walkie-talkie.
     let channel: VoiceChannel?
     let userId: UUID?
@@ -66,6 +68,10 @@ extension APIClient {
         try await run(
             "POST", "/rides/\(ride)/signals",
             body: NewSignal(id: id, type: kind, lat: point?.lat, lng: point?.lng))
+    }
+
+    func takeBackSignal(_ id: UUID, in ride: UUID) async throws {
+        try await delete("/rides/\(ride)/signals/\(id)")
     }
 
     /// Only for the host and lead. Empty clears it.

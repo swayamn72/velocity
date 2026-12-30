@@ -49,16 +49,51 @@ struct RideDraft: Equatable {
         joinForm = ride.joinForm ?? JoinForm()
     }
 
-    var isComplete: Bool {
-        !title.isBlank && title.count <= 80 && start != nil && end != nil
+    var isComplete: Bool { title.count <= 80 && start != nil && end != nil }
+
+    /// Start, stops and destination, once both ends are chosen.
+    var route: [Point] {
+        guard let start, let end else { return [] }
+        return ([start] + stops + [end]).map(\.point)
+    }
+
+    /// Everyone who may see the ride sees its name, so it never has the exact place.
+    var suggestedTitle: String {
+        end?.area.map { String($0.prefix(80)) } ?? "\(startsAt.formatted(.dateTime.weekday(.wide))) ride"
+    }
+
+    // MARK: - When
+
+    /// Keeps the time of the day. A time that has passed becomes the next full quarter.
+    mutating func moveDay(to day: Date, now: Date = .now) {
+        let calendar = Calendar.current
+        let time = calendar.dateComponents([.hour, .minute], from: startsAt)
+        let new = calendar.date(
+            bySettingHour: time.hour ?? 6, minute: time.minute ?? 0, second: 0, of: day)
+        startsAt = max(new ?? day, Self.quarter(after: now))
+    }
+
+    /// Stays on the same day, and never goes back before now.
+    mutating func moveTime(byMinutes minutes: Int, now: Date = .now) {
+        let new = startsAt.addingTimeInterval(Double(minutes) * 60)
+        guard Calendar.current.isDate(new, inSameDayAs: startsAt), minutes > 0 || new >= now
+        else { return }
+        startsAt = new
+    }
+
+    private static func quarter(after now: Date) -> Date {
+        let quarter = 15.0 * 60
+        return Date(
+            timeIntervalSinceReferenceDate:
+                (now.timeIntervalSinceReferenceDate / quarter).rounded(.up) * quarter)
     }
 
     /// Everything, for a new ride.
     var asNewRide: Request {
         Request(
-            title: title, start: start, end: end, stops: stops, startsAt: startsAt,
-            maxRiders: maxRiders, visibility: visibility, bikeId: bikeId, clubId: clubId,
-            pace: pace, experience: experience, minEngineCc: minEngineCc,
+            title: title.isBlank ? suggestedTitle : title, start: start, end: end, stops: stops,
+            startsAt: startsAt, maxRiders: maxRiders, visibility: visibility, bikeId: bikeId,
+            clubId: clubId, pace: pace, experience: experience, minEngineCc: minEngineCc,
             joinForm: joinForm.isEmpty ? nil : joinForm.cleaned)
     }
 

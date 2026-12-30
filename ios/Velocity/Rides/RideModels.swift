@@ -12,9 +12,19 @@ enum Role: String, Codable {
     case host, lead, sweep, rider
 }
 
-enum Visibility: String, Codable {
-    case everyone = "public"
+enum Visibility: String, Codable, CaseIterable {
     case inviteOnly = "invite_only"
+    /// Riders who follow the host.
+    case followers
+    case everyone = "public"
+
+    var label: String {
+        switch self {
+        case .inviteOnly: "Only invited"
+        case .followers: "My followers"
+        case .everyone: "Everyone nearby"
+        }
+    }
 }
 
 /// What anyone who may see the ride can know. It has no exact places.
@@ -31,6 +41,11 @@ struct RideSummary: Codable, Equatable, Identifiable {
     var endedAt: Date?
     let maxRiders: Int
     let riderCount: Int
+    /// Where it goes, for the map. It can be off by a few kilometres on purpose.
+    var endLat: Double?
+    var endLng: Double?
+    /// How long the road is. Empty until someone in the ride has opened it.
+    var roadKm: Int?
     let hostId: UUID
     let hostName: String?
     var clubName: String?
@@ -45,6 +60,10 @@ struct RideSummary: Codable, Equatable, Identifiable {
     var invited: Bool?
 
     var isOver: Bool { status == .ended || status == .cancelled }
+
+    var roughEnd: Point? {
+        if let endLat, let endLng { Point(lat: endLat, lng: endLng) } else { nil }
+    }
 }
 
 /// A summary, plus the private details if this rider is in the ride.
@@ -67,6 +86,7 @@ struct Ride: Decodable, Equatable {
 
         /// Start, stops and destination.
         var route: [Point] { ([start] + (stops ?? []) + [end]).map(\.point) }
+        var namesAfterStart: [String] { ((stops ?? []) + [end]).map(\.name) }
     }
 
     init(summary: RideSummary, details: Details?) {
@@ -111,10 +131,16 @@ struct FoundRide: Decodable, Equatable, Identifiable {
 
     var id: UUID { summary.id }
 
+    init(summary: RideSummary, distanceKm: Int) {
+        self.summary = summary
+        self.distanceKm = distanceKm
+    }
+
     init(from decoder: any Decoder) throws {
         enum Keys: CodingKey { case distanceKm }
         summary = try RideSummary(from: decoder)
-        distanceKm = try decoder.container(keyedBy: Keys.self).decode(Int.self, forKey: .distanceKm)
+        distanceKm = try decoder.container(keyedBy: Keys.self)
+            .decode(Int.self, forKey: .distanceKm)
     }
 }
 

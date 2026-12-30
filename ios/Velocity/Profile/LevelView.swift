@@ -35,67 +35,68 @@ struct Level: Decodable, Equatable {
     }
 }
 
+extension APIClient {
+    func level() async throws -> Level { try await get("/me/level") }
+}
+
 struct LevelView: View {
     @Environment(Session.self) private var session
     @State private var level: Level?
     @State private var error: (any Error)?
 
     var body: some View {
-        GlassList {
+        Page("Level") {
             if let level {
-                card(level).cardRow()
+                card(level)
                 if let ride = level.lastRide {
-                    Section("Last ride: \(ride.title)") {
-                        row("Distance", "road.lanes", ride.distance)
-                        if ride.hosting > 0 { row("Hosting", "flag.fill", ride.hosting) }
-                        if ride.newPlace > 0 {
-                            row(
-                                "New place: \(ride.endArea ?? "")", "mappin.and.ellipse",
-                                ride.newPlace)
-                        }
+                    SectionTitle("Last ride: \(ride.title)")
+                    row(.route, "Distance", ride.distance)
+                    if ride.hosting > 0 { row(.crown, "Hosting", ride.hosting) }
+                    if ride.newPlace > 0 {
+                        row(.pin, "New place: \(ride.endArea ?? "")", ride.newPlace)
                     }
                 }
-                Section {
-                    LabeledContent("Each kilometre, up to 300 a ride", value: "1 XP")
-                    LabeledContent("Hosting other riders", value: "40 XP")
-                    LabeledContent("A new destination", value: "25 XP")
-                } header: {
-                    Text("How you earn XP")
-                } footer: {
-                    Text("Finished rides of at least 5 km count. Speed never does.")
-                }
+                SectionTitle("How you earn XP")
+                Row(.route, "Each kilometre, up to 300 a ride") { Text("1 XP").text(.strong) }.box()
+                Row(.crown, "Hosting other riders") { Text("40 XP").text(.strong) }.box()
+                Row(.pin, "A new destination") { Text("25 XP").text(.strong) }.box()
+                Text("Finished rides of at least 5 km count. Speed never does.").note()
+            } else if error == nil {
+                Waiting()
             }
         }
-        .overlay { if level == nil, error == nil { ProgressView() } }
-        .navigationTitle("Level")
         .task {
-            do { level = try await session.api.get("/me/level") } catch { self.error = error }
+            do { level = try await session.api.level() } catch { self.error = error }
         }
         .errorAlert($error)
     }
 
     private func card(_ level: Level) -> some View {
-        VStack(spacing: 12) {
-            DottedLabel("Level \(level.level)")
+        VStack(spacing: 8) {
             if let me = session.profile {
-                RiderPicture(rider: me.id, photo: me.photoId, size: 104)
+                RiderPicture(rider: me.id, photo: me.photoId, size: 96)
             }
-            Text(level.name).font(.title.bold())
-            ProgressView(value: level.progress).tint(Theme.onGradient)
-            Text("\(level.xp) of \(level.nextXp) XP").font(.subheadline.weight(.semibold))
+            Text("Level \(level.level)").text(.big)
+            Text(level.name).text(.strong)
+            GeometryReader { space in
+                Capsule().fill(Theme.onGradient.opacity(0.18))
+                Capsule().fill(Theme.onGradient)
+                    .frame(width: max(12, space.size.width * level.progress))
+            }
+            .frame(height: 12)
+            .padding(.top, 6)
+            Text("\(level.xp) of \(level.nextXp) XP").text(.small)
         }
+        .foregroundStyle(Theme.onGradient)
+        .padding(20)
         .frame(maxWidth: .infinity)
-        .gradientCard()
+        .background(Theme.gradient, in: .rect(cornerRadius: 30))
         .accessibilityElement(children: .combine)
     }
 
-    private func row(_ label: String, _ symbol: String, _ xp: Int) -> some View {
-        HStack(spacing: 14) {
-            IconTile(symbol)
-            Text(label)
-            Spacer()
-            Text("+\(xp) XP").bold()
-        }
-        .accessibilityElement(children: .combine)
+    private func row(_ icon: Icon, _ name: String, _ xp: Int) -> some View {
+        Row(icon, name) { Text("+\(xp) XP").text(.strong) }
+            .box()
+            .accessibilityElement(children: .combine)
     }
 }

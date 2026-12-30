@@ -31,12 +31,4 @@ extension SignalKind {
         case .help: "Help"
         }
     }
-
-    var symbol: String {
-        switch self {
-        case .fuel: "fuelpump.fill"
-        case .stop: "pause.fill"
-        case .help: "exclamationmark.triangle.fill"
-        }
-    }
 }

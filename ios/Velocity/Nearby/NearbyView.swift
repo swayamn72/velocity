@@ -1,128 +1,122 @@
-@preconcurrency import MapKit
 import SwiftUI
 
-/// Something a rider may need on the road.
-enum NearbyKind: String, CaseIterable, Identifiable {
-    case fuel = "Fuel", food = "Food", repair = "Repair", puncture = "Puncture", hospital = "Hospital"
-
-    var id: Self { self }
-
-    /// What Apple Maps is asked for, in the words that are used in India.
-    var query: String {
-        switch self {
-        case .fuel: "petrol pump"
-        case .food: "restaurant"
-        case .repair: "motorcycle repair"
-        case .puncture: "tyre puncture repair"
-        case .hospital: "hospital"
-        }
-    }
-}
-
-struct NearbyPlace: Identifiable, Equatable {
-    let id = UUID()
-    let place: Place
-    let meters: Double
-    let phone: String?
-}
-
-enum NearbySearch {
-    static func find(_ kind: NearbyKind, near here: Point) async throws -> [NearbyPlace] {
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = kind.query
-        request.resultTypes = .pointOfInterest
-        request.region = MKCoordinateRegion(
-            center: here.coordinate, latitudinalMeters: 20_000, longitudinalMeters: 20_000)
-        let found: MKLocalSearch.Response
-        do {
-            found = try await MKLocalSearch(request: request).start()
-        } catch let error as MKError where error.code == .placemarkNotFound {
-            return []
-        }
-        let places = found.mapItems.map { item in
-            let position = item.placemark.coordinate
-            let place = Place(
-                lat: position.latitude, lng: position.longitude,
-                name: item.name ?? kind.rawValue, area: item.placemark.locality)
-            return NearbyPlace(
-                place: place, meters: here.meters(to: place.point), phone: item.phoneNumber)
-        }
-        return closest(places)
-    }
-
-    /// Apple sometimes adds places that are far away.
-    static func closest(_ places: [NearbyPlace]) -> [NearbyPlace] {
-        places.filter { $0.meters < 50_000 }.sorted { $0.meters < $1.meters }
-    }
-}
-
-/// Fuel, food, repair, puncture shops and hospitals around the rider, from Apple Maps.
+/// Fuel, food, repair shops and hospitals around the rider.
 struct NearbyView: View {
+    @Environment(Session.self) private var session
+    var leave = Leave.back
     @State private var kind = NearbyKind.fuel
+    @State private var here: Point?
     @State private var places: [NearbyPlace]?
+    @State private var selected: String?
     @State private var problem: String?
     @State private var finder = LocationFinder()
 
     var body: some View {
-        GlassList {
-            Section {
-                Picker("What", selection: $kind) {
-                    ForEach(NearbyKind.allCases) { Text($0.rawValue).tag($0) }
+        MapPage(map: map, freeMap: 210) {
+            PageHeader(title: "Nearby", leave: leave)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(NearbyKind.allCases) { choice in
+                        Button { kind = choice } label: {
+                            Symbol(choice.icon, size: 18)
+                            Text(choice.name)
+                        }
+                        .buttonStyle(.chip(isOn: kind == choice))
+                        .accessibilityAddTraits(kind == choice ? .isSelected : [])
+                    }
                 }
-                .pickerStyle(.segmented)
-                .cardRow()
-            } footer: {
-                Text("From Apple Maps. Call first, because a place may be closed.")
             }
+            .scrollIndicators(.hidden)
             if let places {
                 if places.isEmpty {
-                    Text("Nothing found within 50 km.").foregroundStyle(.secondary)
+                    Text("Nothing found within 30 km.").foregroundStyle(Theme.dim)
                 }
                 ForEach(places) { row($0) }
+                Text("Call first, because a place may be closed.").note()
+                MapCredit()
             } else if let problem {
-                Text(problem).foregroundStyle(.secondary)
+                Text(problem).foregroundStyle(Theme.dim)
             } else {
-                ProgressView().frame(maxWidth: .infinity)
+                Waiting()
             }
         }
-        .navigationTitle("Nearby")
-        .navigationBarTitleDisplayMode(.inline)
         .task(id: kind) { await search() }
-        .refreshable { await search() }
+    }
+
+    private var map: VelocityMap {
+        let found = places ?? []
+        let chosen = found.first { $0.id == selected }
+        let focus: MapFocus = if let chosen {
+            .place(chosen.place.point, zoom: 14)
+        } else if !found.isEmpty {
+            // The closest ones. All of them can be spread over 30 km.
+            .places(found.prefix(5).map(\.place.point) + [here].compactMap(\.self))
+        } else if let here {
+            .place(here, zoom: 12)
+        } else {
+            .country
+        }
+        var markers = found.map { place in
+            MapMarker(
+                id: "place-\(place.id)", point: place.place.point, name: place.name,
+                order: place.id == selected ? 2 : 1, action: { selected = place.id }
+            ) {
+                Symbol(kind.icon, size: place.id == selected ? 24 : 18)
+                    .foregroundStyle(Theme.onGradient)
+                    .padding(9)
+                    .background(Theme.gradient, in: .circle)
+                    .overlay { Circle().stroke(.white, lineWidth: 2) }
+            }
+        }
+        if let here {
+            markers.append(
+                MapMarker(id: "me", point: here, name: "You", order: 3) {
+                    RiderPicture(
+                        rider: session.profile?.id ?? UUID(), photo: session.profile?.photoId,
+                        size: 40
+                    )
+                    .overlay { Circle().stroke(.white, lineWidth: 3) }
+                })
+        }
+        return VelocityMap(focus: focus, markers: markers)
     }
 
     private func row(_ found: NearbyPlace) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(found.place.name).font(.headline)
-            Text(found.meters.asDistance).font(.title.bold())
-            HStack {
-                Button("Directions") { found.place.openDirections() }.buttonStyle(.pill(.solid))
-                if let phone = found.phone, let url = Self.callLink(phone) {
-                    Link("Call", destination: url).buttonStyle(.pill(.glass))
-                }
+        Row(found.name, facts(found)) {
+            Symbol(kind.icon)
+        } end: {
+            if let call = found.callLink {
+                Link(destination: call) { RoundIcon(icon: .phone) }
+                    .accessibilityLabel("Call \(found.name)")
+            }
+            if let way = GoogleMaps.way(through: [found.place.point]) {
+                Link(destination: way) { RoundIcon(icon: .navigation) }
+                    .accessibilityLabel("Way to \(found.name)")
             }
         }
-        .glassCard()
-        .cardRow()
+        .box(padding: 10)
+        // Not a button, because it has buttons inside.
+        .onTapGesture { selected = found.id }
     }
 
-    static func callLink(_ phone: String) -> URL? {
-        let digits = phone.filter { $0 == "+" || ("0"..."9").contains($0) }
-        return digits.isEmpty ? nil : URL(string: "tel:\(digits)")
+    private func facts(_ place: NearbyPlace) -> String {
+        [place.distanceM.asDistance, place.address].compactMap(\.self).joined(separator: ", ")
     }
 
     private func search() async {
         places = nil
         problem = nil
-        guard let here = await finder.current() else {
+        selected = nil
+        if here == nil { here = await finder.current() }
+        guard let here else {
             if !Task.isCancelled { problem = "Allow location in Settings to see what is near you." }
             return
         }
         do {
-            let found = try await NearbySearch.find(kind, near: here)
+            let found = try await session.api.nearby(kind, to: here)
             if !Task.isCancelled { places = found }
         } catch {
-            if !Task.isCancelled { problem = "Can't search now. Check your internet connection." }
+            if !Task.isCancelled { problem = (error as? APIError)?.message }
         }
     }
 }

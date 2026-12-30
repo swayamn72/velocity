@@ -1,161 +1,173 @@
-import MapKit
 import SwiftUI
 
 /// Choose a place by searching, or by moving the map under the pin.
 struct PlacePicker: View {
+    @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     let title: String
     /// Where the map opens. Without it, the map opens where the rider is.
-    let near: Place?
+    let near: Point?
     let onPick: (Place) -> Void
 
-    @State private var camera = MapCameraPosition.region(Self.india)
-    @State private var region: MKCoordinateRegion?
+    @State private var focus = MapFocus.country
+    @State private var focusCount = 0
+    /// Where the pin is. Empty while the map shows too much to choose a spot.
     @State private var center: Point?
     @State private var place: Place?
     /// A place the map was sent to. It keeps its name while the pin is on it.
     @State private var target: Place?
     @State private var query = ""
-    @State private var results: [Place] = []
-    @State private var error: (any Error)?
+    @State private var results: [FoundPlace]?
+    @State private var problem: String?
+    @FocusState private var isTyping: Bool
     @State private var finder = LocationFinder()
 
-    private static let india = MKCoordinateRegion(
-        center: .init(latitude: 22, longitude: 79),
-        span: .init(latitudeDelta: 25, longitudeDelta: 25))
-
     var body: some View {
-        NavigationStack {
-            // The map and the button are next to each other and don't overlap, so the pin in
-            // the middle of the map is also on the middle of the region.
-            VStack(spacing: 0) {
-                Map(position: $camera) {
-                    // Shows the exact spot that is saved.
-                    if let center {
-                        Annotation("", coordinate: center.coordinate, anchor: .center) {
-                            Circle().fill(.red).frame(width: 8, height: 8)
-                                .accessibilityElement()
-                                .accessibilityIdentifier("spot")
+        MapPage(map: map, freeMap: 160) {
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    RoundButton(icon: .close, name: "Close", size: 52) { dismiss() }
+                    HStack(spacing: 10) {
+                        Symbol(.search, size: 22)
+                        TextField(title, text: $query)
+                            .text(.strong)
+                            .focused($isTyping)
+                            .submitLabel(.search)
+                            .autocorrectionDisabled()
+                        if !query.isEmpty {
+                            Button { query = "" } label: {
+                                Symbol(.close, size: 20).frame(width: 34, height: 34)
+                            }
+                            .buttonStyle(.press)
+                            .accessibilityLabel("Clear")
                         }
                     }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 56)
+                    .background(Theme.glass, in: .rect(cornerRadius: 26))
+                    .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(Theme.line) }
+                    .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
                 }
-                .overlay { pin }
-                .onMapCameraChange(frequency: .onEnd) { context in
-                    region = context.region
-                    // When zoomed far out, the pin isn't on a real choice.
-                    let isClose = context.region.span.latitudeDelta < 0.5
-                    let middle = context.region.center
-                    let new = isClose ? Point(lat: middle.latitude, lng: middle.longitude) : nil
-                    // The map reports tiny changes when it settles. They are the same spot.
-                    if let new, let center, new.meters(to: center) < 1 { return }
-                    center = new
-                }
-                chosen
+                if isTyping || problem != nil { found }
             }
-            .overlay { if !results.isEmpty { resultList } }
-            .searchable(text: $query, prompt: "Search for a place")
-            .onSubmit(of: .search) { Task { await search() } }
-            .onChange(of: query) { if query.isEmpty { results = [] } }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
+            .padding(.top, 10)
+        } content: {
+            if let place {
+                Row(.pin, place.name, place.area).accessibilityIdentifier("chosen")
+            } else if center == nil {
+                Text("Search, or zoom in on the map").foregroundStyle(Theme.dim)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 44)
             }
-            .errorAlert($error)
+            MapCredit()
+        } footer: {
+            Button("Use this place") {
+                if let place { onPick(place) }
+                dismiss()
+            }
+            .buttonStyle(.go())
+            .disabled(place == nil)
         }
+        .pinned { pin }
+        .ignoresSafeArea(.keyboard)
         .task { await open() }
+        .task(id: query) { await search() }
         .task(id: center) { await describeCenter() }
     }
 
-    private var pin: some View {
-        Image(systemName: "mappin")
-            .font(.largeTitle)
-            .foregroundStyle(Color.accentColor)
-            // The tip of the pin marks the spot, not its middle.
-            .alignmentGuide(VerticalAlignment.center) { $0[.bottom] }
-            .allowsHitTesting(false)
-            .accessibilityElement()
-            .accessibilityIdentifier("pin")
-    }
-
-    private var chosen: some View {
-        VStack(spacing: 12) {
-            if let place {
-                VStack(spacing: 2) {
-                    Text(place.name).font(.headline)
-                    if let area = place.area { Text(area).foregroundStyle(.secondary) }
-                }
-                .multilineTextAlignment(.center)
-            } else if center == nil {
-                Text("Search, or zoom in on the map").foregroundStyle(.secondary)
-            } else {
-                ProgressView()
+    private var map: VelocityMap {
+        // The dot is the exact spot that is saved.
+        let spot = center.map { center in
+            MapMarker(id: "spot", point: center, name: "Chosen spot") {
+                Circle().fill(Theme.accent).frame(width: 12, height: 12)
+                    .overlay { Circle().stroke(.white, lineWidth: 2) }
             }
-            Button {
-                if let place { onPick(place) }
-                dismiss()
-            } label: {
-                Text("Use this place")
-            }
-            .buttonStyle(.pill(.gradient))
-            .disabled(place == nil)
         }
-        .padding()
-        .frame(maxWidth: .infinity)
-        .background { Glow(base: Theme.panel).ignoresSafeArea() }
+        return VelocityMap(
+            focus: focus, focusCount: focusCount, markers: [spot].compactMap(\.self), onDrag: { isTyping = false },
+            onStop: { point, zoom in
+                // When zoomed far out, the pin isn't on a real choice.
+                let new = zoom > 10 ? point : nil
+                // The map reports tiny changes when it settles. They are the same spot.
+                if let new, let center, new.meters(to: center) < 3 { return }
+                center = new
+            })
     }
 
-    private var resultList: some View {
-        List(results, id: \.self) { result in
-            Button {
-                show(result)
-            } label: {
-                VStack(alignment: .leading) {
-                    Text(result.name)
-                    if let area = result.area {
-                        Text(area).font(.subheadline).foregroundStyle(.secondary)
+    /// Its tip marks the spot.
+    private var pin: some View {
+        VStack(spacing: 0) {
+            Symbol(.pin, size: 24)
+                .foregroundStyle(Theme.onGradient)
+                .frame(width: 50, height: 50)
+                .background(Theme.gradient, in: .circle)
+                .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+            Rectangle().fill(Theme.ink).frame(width: 3, height: 16)
+        }
+        .alignmentGuide(VerticalAlignment.center) { $0[.bottom] }
+        .opacity(center == nil ? 0 : 1)
+        .accessibilityElement()
+        .accessibilityIdentifier("pin")
+    }
+
+    @ViewBuilder
+    private var found: some View {
+        if let problem {
+            Text(problem).frame(maxWidth: .infinity, alignment: .leading).floating()
+        } else if let results, !results.isEmpty {
+            FittingScroll {
+                VStack(spacing: 14) {
+                    ForEach(results, id: \.self) { result in
+                        Button { show(result.place) } label: {
+                            Row(.pin, result.name, result.address ?? result.area)
+                        }
+                        .buttonStyle(.press)
                     }
                 }
             }
-            .foregroundStyle(.primary)
+            .frame(maxHeight: 300)
+            .floating()
         }
     }
 
     private func open() async {
-        let start = if let near { near.point } else { await finder.current() }
-        // A map that is still opening can ignore a move, so wait until it reports its region.
-        for _ in 0..<30 where region == nil {
-            try? await Task.sleep(for: .milliseconds(100))
-        }
+        let start = if let near { near } else { await finder.current() }
         // The rider may already have chosen something while we waited.
         guard let start, center == nil, target == nil else { return }
-        target = near
         move(to: start)
     }
 
     private func move(to point: Point) {
         // Chosen right away, without waiting for the map to get there.
         center = point
-        camera = .region(
-            MKCoordinateRegion(
-                center: point.coordinate, latitudinalMeters: 1500, longitudinalMeters: 1500))
+        focus = .place(point, zoom: 14.5)
+        focusCount += 1
     }
 
     private func show(_ result: Place) {
-        results = []
+        query = ""
+        results = nil
+        isTyping = false
         target = result
         move(to: result.point)
     }
 
+    /// Every search costs a little, so it waits until the rider stops typing.
     private func search() async {
-        guard !query.isBlank else { return }
+        problem = nil
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard text.count >= 3 else {
+            results = nil
+            return
+        }
+        guard (try? await Task.sleep(for: .milliseconds(450))) != nil else { return }
         do {
-            results = try await PlaceSearch.find(query, near: region)
-            if results.isEmpty { error = NothingFound() }
+            let new = try await session.api.places(named: text, near: center ?? near)
+            guard !Task.isCancelled else { return }
+            results = new
+            if new.isEmpty { problem = "No places found. Try another name, or move the map." }
         } catch {
-            self.error = NothingFound()
+            if !Task.isCancelled { problem = (error as? APIError)?.message }
         }
     }
 
@@ -166,12 +178,8 @@ struct PlacePicker: View {
             return
         }
         place = nil
-        guard let center, (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
-        let found = await PlaceSearch.describe(center)
+        guard let center, (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+        let found = await session.api.place(at: center)
         if !Task.isCancelled { place = found }
-    }
-
-    private struct NothingFound: LocalizedError {
-        var errorDescription: String? { "No places found. Try another name, or move the map." }
     }
 }

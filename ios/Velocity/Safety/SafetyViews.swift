@@ -19,11 +19,8 @@ struct ReportForm: View {
                 rider, ride: ride, post: post,
                 reason: quote.map { "\(reason)\n\nThey wrote: \($0)" } ?? reason)
         } fields: {
-            Section {
-                TextField("What happened?", text: $reason, axis: .vertical).lineLimit(4...10)
-            } footer: {
-                Text("\(name) won't be told about your report.")
-            }
+            TextField("What happened?", text: $reason, axis: .vertical).lineLimit(4...10).field()
+            Text("\(name) won't be told about your report.").note()
         }
     }
 }
@@ -34,27 +31,29 @@ struct BlockedRidersView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        GlassList {
-            ForEach(riders ?? []) { rider in
-                HStack {
-                    Text(rider.name ?? "Deleted rider")
-                    Spacer()
-                    AsyncButton {
-                        try await session.api.unblock(rider.userId)
-                        riders?.removeAll { $0.id == rider.id }
-                    } label: {
-                        Text("Unblock")
+        Page("Blocked riders") {
+            if let riders {
+                ForEach(riders) { rider in
+                    Row(rider.name ?? "Deleted rider") {
+                        Helmet(rider: rider.userId, size: 40)
+                    } end: {
+                        AsyncButton {
+                            try await session.api.unblock(rider.userId)
+                            self.riders?.removeAll { $0.id == rider.id }
+                        } label: {
+                            Text("Unblock")
+                        }
+                        .buttonStyle(.words)
                     }
-                    .buttonStyle(.bordered)
+                    .box(padding: 10)
                 }
+                if riders.isEmpty {
+                    Nothing(.shield, "Nobody is blocked", "You can block riders on their posts and in rides.")
+                }
+            } else if error == nil {
+                Waiting()
             }
         }
-        .overlay {
-            if let riders, riders.isEmpty {
-                ContentUnavailableView("Nobody is blocked", systemImage: "person.slash")
-            }
-        }
-        .navigationTitle("Blocked riders")
         .task {
             do { riders = try await session.api.blockedRiders() } catch { self.error = error }
         }

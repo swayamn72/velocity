@@ -9,37 +9,33 @@ struct RequestsView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        GlassList {
-            ForEach(waiting ?? []) { rider in
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 14) {
-                        RiderPicture(rider: rider.userId, photo: rider.photoId, size: 58)
-                        VStack(alignment: .leading) {
-                            Text(rider.displayName).font(.title3.bold())
-                            if let bike = rider.bike { Text(bike).foregroundStyle(.secondary) }
-                        }
-                    }
-                    if let answers = rider.answers { JoinAnswersView(answers: answers) }
-                    HStack(spacing: 12) {
-                        answer("Approve", .approved, rider).buttonStyle(.pill(.gradient))
-                        answer("Decline", .declined, rider).buttonStyle(.pill(.glass))
-                    }
+        Page("Who wants to join") {
+            if let waiting {
+                ForEach(waiting) { request($0) }
+                if waiting.isEmpty {
+                    Nothing(.check, "Nobody is waiting", "New requests show up here.")
                 }
-                .glassCard()
-                .cardRow()
+            } else if error == nil {
+                Waiting()
             }
         }
-        .overlay {
-            if let waiting, waiting.isEmpty {
-                ContentUnavailableView("Nobody is waiting", systemImage: "person.badge.clock")
-            } else if waiting == nil, error == nil {
-                ProgressView()
-            }
-        }
-        .navigationTitle("Requests")
         .task { await load() }
         .refreshable { await load() }
         .errorAlert($error)
+    }
+
+    private func request(_ rider: Member) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Row(rider.displayName, rider.bike.map { "Rides a \($0)" }) {
+                RiderPicture(rider: rider.userId, photo: rider.photoId, size: 54)
+            }
+            if let answers = rider.answers { JoinAnswersView(answers: answers) }
+            HStack(spacing: 10) {
+                answer("Decline", .declined, rider).buttonStyle(.go(.quiet))
+                answer("Approve", .approved, rider).buttonStyle(.go())
+            }
+        }
+        .box(padding: 16)
     }
 
     private func answer(_ label: String, _ status: MemberStatus, _ rider: Member) -> some View {

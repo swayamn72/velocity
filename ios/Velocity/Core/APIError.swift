@@ -26,7 +26,7 @@ enum APIError: Error, Equatable {
         case .refused("username_taken"):
             "Someone else has this username. Please try another."
         case .refused("already_asked"):
-            "This rider has already asked to join. You can approve them under Requests to join."
+            "This rider has already asked to join. You can approve them on the page of the ride."
         case .refused("too_many_invites"):
             "You've invited a lot of riders today. Please try again tomorrow."
         case .refused("too_many_bikes"):
@@ -39,14 +39,18 @@ enum APIError: Error, Equatable {
             "Apple login didn't work. Please try again."
         case .refused("not_found"):
             "This isn't available any more."
+        case .refused("no_route"):
+            "There is no road between these places."
+        case .refused("maps_unavailable"):
+            "Places and roads aren't available right now. Please try again in a few minutes."
         case .refused("ride_full"):
             "This ride is full."
         case .refused("cannot_join"):
             "Your request was declined, so you can't ask again."
         case .refused("join_form_changed"):
-            "The host changed the questions. Pull down to refresh the ride, then try again."
+            "The host changed the questions. Open the ride again, then try once more."
         case .refused("wrong_ride_state"):
-            "The ride has changed in the meantime. Pull down to refresh."
+            "The ride has changed in the meantime. Please open it again."
         case .refused("too_many_rides"):
             "You can host up to 20 rides at a time."
         case .refused("too_many_posts"):

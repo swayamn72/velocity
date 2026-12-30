@@ -6,10 +6,19 @@ struct RideRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Scenery(ride: ride).frame(width: 66, height: 66).clipShape(.rect(cornerRadius: 18))
-            RideFacts(ride: ride)
+            Scenery(ride: ride).frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 18))
+            VStack(alignment: .leading, spacing: 2) {
+                if let label = ride.statusLabel {
+                    Text(label).text(.small).bold().foregroundStyle(Theme.accent)
+                }
+                Text(ride.title).text(.strong)
+                Text("\(ride.startsAt.asRideDate()), \(ride.riders)").note()
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Forward()
         }
-        .padding(.vertical, 4)
+        .box(padding: 10)
         .accessibilityElement(children: .combine)
     }
 }
@@ -17,80 +26,21 @@ struct RideRow: View {
 /// A ride with a large picture.
 struct RideCard: View {
     let ride: RideSummary
+    /// How far away it starts.
     var distanceKm: Int?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Scenery(ride: ride).frame(height: 150)
-            RideFacts(ride: ride, distanceKm: distanceKm).padding(16)
+        PictureCard(title: ride.title, detail: facts, label: ride.statusLabel) {
+            Scenery(ride: ride)
         }
-        .background(Theme.glass)
-        .clipShape(.rect(cornerRadius: 26))
-        .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(Theme.line) }
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The ride this rider should look at first.
-struct NextRideCard: View {
-    let ride: RideSummary
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            DottedLabel(ride.status == .live ? "Live now" : "Next ride")
-            Text(ride.title).font(.title.bold()).multilineTextAlignment(.leading)
-            Text(ride.startsAt, format: .dateTime.weekday().day().month().hour().minute())
-                .font(.subheadline.weight(.semibold))
-            if let areas = ride.areas { Text(areas).font(.subheadline) }
-            HStack {
-                Text(ride.riders).font(.subheadline.weight(.semibold))
-                Spacer()
-                Text("View ride")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 18)
-                    .frame(minHeight: 44)
-                    .background(Theme.onGradient, in: .capsule)
-            }
-            .padding(.top, 10)
-        }
-        .gradientCard()
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct RideFacts: View {
-    let ride: RideSummary
-    var distanceKm: Int?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            // Not `.primary`, which would only be the strongest of the grey set below.
-            Text(ride.title).font(.headline).foregroundStyle(Color.primary)
-            if let label = ride.statusLabel {
-                Text(label).font(.footnote.bold()).foregroundStyle(Color.accentColor)
-            }
-            Text(ride.startsAt, format: .dateTime.weekday().day().month().hour().minute())
-                .foregroundStyle(Color.primary)
-            if let areas = ride.areas { Text(areas) }
-            if ride.status == .scheduled, let requirements = ride.requirements {
-                Text(requirements)
-            }
-            Text(numbers)
-        }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.leading)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var numbers: String {
-        var parts = [ride.riders]
-        if let duration = ride.duration { parts.append(duration.asRideTime) }
-        if let distanceKm { parts.append("about \(max(1, distanceKm)) km away") }
-        return parts.joined(separator: " · ")
+    private var facts: String {
+        var parts = [ride.startsAt.asRideDate()]
+        if let km = ride.roadKm { parts.append("\(km) km") }
+        parts.append(ride.placesLeft)
+        if let distanceKm { parts.append("starts about \(max(1, distanceKm)) km away") }
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -100,6 +50,14 @@ extension RideSummary {
         status == .ended
             ? "\(riderCount) \(riderCount == 1 ? "rider" : "riders")"
             : "\(riderCount) of \(maxRiders) riders"
+    }
+
+    var placesLeft: String {
+        switch maxRiders - riderCount {
+        case ..<1: "full"
+        case 1: "1 place left"
+        case let left: "\(left) places left"
+        }
     }
 
     var statusLabel: String? {
@@ -116,5 +74,24 @@ extension RideSummary {
     var areas: String? {
         let known = [startArea, endArea].compactMap(\.self)
         return known.isEmpty ? nil : known.joined(separator: " to ")
+    }
+}
+
+extension Date {
+    /// The way riders say it, such as "Tomorrow, 6:00 AM" or "Sun 6:00 AM, in 4 days".
+    func asRideDate(now: Date = .now) -> String {
+        let calendar = Calendar.current
+        let time = formatted(date: .omitted, time: .shortened)
+        let days = calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: self)
+        ).day ?? 0
+        switch days {
+        case -1: return "Yesterday"
+        case 0: return "Today, \(time)"
+        case 1: return "Tomorrow, \(time)"
+        case 2...6: return "\(formatted(.dateTime.weekday())) \(time), in \(days) days"
+        case 7...: return "\(formatted(.dateTime.weekday().day().month())), \(time)"
+        default: return formatted(.dateTime.day().month().year())
+        }
     }
 }

@@ -45,8 +45,11 @@ extension View {
 private struct ServerAddressEditor: ViewModifier {
     @Environment(Session.self) private var session
     @State private var isAsking = false
-    @State private var isWrong = false
     @State private var text = ""
+
+    private struct BadAddress: LocalizedError {
+        var errorDescription: String? { "That isn't an https address." }
+    }
 
     func body(content: Content) -> some View {
         content
@@ -55,27 +58,20 @@ private struct ServerAddressEditor: ViewModifier {
                 text = session.api.baseURL.absoluteString
                 isAsking = true
             }
-            .alert("Test server", isPresented: $isAsking) {
-                TextField("https://…", text: $text)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                Button("Cancel", role: .cancel) {}
-                Button("Save") { save() }
+            .sheet(isPresented: $isAsking) {
+                FormSheet(title: "Test server", canSave: !text.isBlank) {
+                    guard let url = ServerAddress.parse(text) else { throw BadAddress() }
+                    ServerAddress.save(url)
+                    session.api.baseURL = url
+                    Task { await session.start() }
+                } fields: {
+                    TextField("https://…", text: $text)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .field()
+                }
             }
-            .alert("That isn't an https address", isPresented: $isWrong) {
-                Button("OK") {}
-            }
-    }
-
-    private func save() {
-        guard let url = ServerAddress.parse(text) else {
-            isWrong = true
-            return
-        }
-        ServerAddress.save(url)
-        session.api.baseURL = url
-        Task { await session.start() }
     }
 }
 #endif

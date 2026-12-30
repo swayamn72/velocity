@@ -17,10 +17,10 @@ struct Post: Decodable, Equatable, Identifiable {
 
     var displayName: String { authorName ?? "Rider" }
 
-    /// Such as "Lavasa loop · 128 km".
+    /// Such as "Lavasa loop, 128 km".
     var ride: String? {
         guard let rideTitle else { return nil }
-        return [rideTitle, rideDistanceM?.asDistance].compactMap(\.self).joined(separator: " · ")
+        return [rideTitle, rideDistanceM?.asDistance].compactMap(\.self).joined(separator: ", ")
     }
 
     /// What the rider sees at once, before the backend has answered.

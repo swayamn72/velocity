@@ -4,53 +4,51 @@ import SwiftUI
 struct FeedView: View {
     @Environment(Session.self) private var session
     @Binding var path: NavigationPath
-    @Binding var section: CommunityView.Section
+    /// A new number loads the list again.
+    let refresh: Int
 
     @State private var posts: [Post]?
     @State private var onlyFollowing = false
     @State private var hasMore = false
-    @State private var isWriting = false
     @State private var error: (any Error)?
 
+    private struct Reason: Equatable {
+        let onlyFollowing: Bool
+        let refresh: Int
+    }
+
     var body: some View {
-        GlassList {
-            CommunityPicker(section: $section)
+        LazyVStack(alignment: .leading, spacing: 12) {
+            Button {
+                onlyFollowing.toggle()
+            } label: {
+                Text(onlyFollowing ? "From riders you follow" : "From everyone")
+                Symbol(.down, size: 18)
+            }
+            .buttonStyle(.words)
+            .accessibilityHint("Changes whose posts you see")
             ForEach(posts ?? []) { post in
                 PostCard(
-                    post: post, onOpen: { path.append(PostLink(post: post)) },
+                    post: post, onOpen: { path.append(link(to: post)) },
                     onChange: { replace(post.id, with: $0) }, onHide: hide
                 )
-                .cardRow()
                 .task { if post.id == posts?.last?.id { await loadMore() } }
             }
-        }
-        .overlay {
             if let posts, posts.isEmpty {
-                ContentUnavailableView(
-                    "No posts yet", systemImage: "photo.on.rectangle",
-                    description: Text(
-                        onlyFollowing
-                            ? "Follow riders to see their posts here." : "Write the first one."))
+                Nothing(
+                    .camera, "No posts yet",
+                    onlyFollowing
+                        ? "Follow riders to see their posts here." : "Write the first one.")
             } else if posts == nil, error == nil {
-                ProgressView()
+                Waiting()
             }
         }
-        .toolbar {
-            Menu("Show", systemImage: "line.3.horizontal.decrease") {
-                Picker("Show", selection: $onlyFollowing) {
-                    Text("Everyone").tag(false)
-                    Text("Riders I follow").tag(true)
-                }
-            }
-            Button("New post", systemImage: "square.and.pencil") { isWriting = true }
-        }
-        .navigationDestination(for: PostLink.self) { link in
-            PostView(post: link.post, onChange: { replace(link.post.id, with: $0) }, onHide: hide)
-        }
-        .sheet(isPresented: $isWriting) { NewPostView { posts = [$0] + (posts ?? []) } }
-        .task(id: onlyFollowing) { await load() }
-        .refreshable { await load() }
+        .task(id: Reason(onlyFollowing: onlyFollowing, refresh: refresh)) { await load() }
         .errorAlert($error)
+    }
+
+    private func link(to post: Post) -> PostLink {
+        PostLink(post: post, onChange: { replace(post.id, with: $0) }, onHide: hide)
     }
 
     private func replace(_ id: UUID, with post: Post?) {
@@ -92,6 +90,10 @@ struct FeedView: View {
 /// Opens a post. It carries the post, so the screen has something to show at once.
 struct PostLink: Hashable {
     let post: Post
+    /// Gets the new version, or nothing if the post was deleted.
+    var onChange: (Post?) -> Void = { _ in }
+    /// Gets the rider who was blocked.
+    var onHide: (UUID) -> Void = { _ in }
 
     static func == (a: PostLink, b: PostLink) -> Bool { a.post.id == b.post.id }
     func hash(into hasher: inout Hasher) { hasher.combine(post.id) }
@@ -109,115 +111,104 @@ struct PostCard: View {
 
     @State private var isShowingAuthor = false
     @State private var isReporting = false
-    @State private var asking: Question?
+    @State private var question: Question?
     @State private var error: (any Error)?
 
-    private enum Question { case delete, block }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Button { isShowingAuthor = true } label: {
-                    HStack(spacing: 12) {
-                        RiderPicture(rider: post.authorId, photo: post.authorPhotoId)
-                        VStack(alignment: .leading) {
-                            Text(post.displayName).font(.headline)
-                            Text(post.createdAt, format: .relative(presentation: .named))
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                Spacer()
-                menu
-            }
-            if let text = post.text { Text(text) }
+        VStack(alignment: .leading, spacing: 0) {
             if let photo = post.photoId {
                 RemotePhoto(id: photo)
                     .aspectRatio(4 / 3, contentMode: .fit)
-                    .clipShape(.rect(cornerRadius: 18))
                     .accessibilityElement()
                     .accessibilityLabel("Photo by \(post.displayName)")
             }
-            if let ride = post.ride {
-                Label(ride, systemImage: "map.fill")
-                    .font(.subheadline.weight(.semibold))
-            }
-            HStack(spacing: 10) {
-                Button { like() } label: {
-                    Label("\(post.likes)", systemImage: post.iLike ? "heart.fill" : "heart")
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(.rect)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Button { isShowingAuthor = true } label: {
+                        Row(
+                            post.displayName,
+                            [post.ride, post.createdAt.formatted(.relative(presentation: .named))]
+                                .compactMap(\.self).joined(separator: ", ")
+                        ) {
+                            RiderPicture(rider: post.authorId, photo: post.authorPhotoId, size: 42)
+                        }
+                    }
+                    .buttonStyle(.press)
+                    Button { question = options } label: {
+                        Symbol(.more, size: 20).frame(width: 40, height: 44)
+                    }
+                    .buttonStyle(.press)
+                    .accessibilityLabel("Options for this post")
                 }
-                .foregroundStyle(post.iLike ? Color.accentColor : .primary)
-                .accessibilityLabel(post.iLike ? "Unlike, \(post.likes) likes" : "Like, \(post.likes) likes")
-                if let onOpen {
-                    // A normal link would add an arrow and make the whole card one button.
-                    Button(action: onOpen) { comments.contentShape(.rect) }
-                        .accessibilityLabel("Comments, \(post.comments)")
-                } else {
-                    comments
+                if let text = post.text { Text(text) }
+                HStack(spacing: 18) {
+                    count(
+                        .heart, post.likes,
+                        post.iLike ? "Unlike, \(post.likes) likes" : "Like, \(post.likes) likes",
+                        color: post.iLike ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.ink),
+                        action: like)
+                    if let onOpen {
+                        count(.comment, post.comments, "Comments, \(post.comments)", action: onOpen)
+                    }
                 }
-                Spacer()
             }
-            .font(.headline)
-            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .glassCard()
-        .sheet(isPresented: $isShowingAuthor) { RiderView(id: post.authorId) }
+        .background(Theme.box)
+        .clipShape(.rect(cornerRadius: 26))
+        .sheet(isPresented: $isShowingAuthor) { RiderView(id: post.authorId, leave: .close) }
         .sheet(isPresented: $isReporting) {
             ReportForm(rider: post.authorId, name: post.displayName, post: post.id)
         }
-        .confirmationDialog(
-            asking == .block ? "Block \(post.displayName)?" : "Delete this post?",
-            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
-            titleVisibility: .visible, presenting: asking
-        ) { question in
-            switch question {
-            case .delete:
-                Button("Delete post", role: .destructive) {
-                    attempt {
-                        try await session.api.deletePost(post.id)
-                        onChange(nil)
-                    }
-                }
-            case .block:
-                Button("Block", role: .destructive) {
-                    attempt {
-                        try await session.api.block(post.authorId)
-                        onHide(post.authorId)
-                    }
-                }
-            }
-        } message: { question in
-            if question == .block {
-                Text("You won't see each other's posts and rides.")
-            } else {
-                Text("Its likes and comments go too.")
-            }
-        }
+        .ask($question)
         .errorAlert($error)
     }
 
-    private var comments: some View {
-        Label("\(post.comments)", systemImage: "bubble")
+    private func count(
+        _ icon: Icon, _ number: Int, _ name: String,
+        color: AnyShapeStyle = AnyShapeStyle(Theme.ink), action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Symbol(icon, size: 22).foregroundStyle(color)
+                Text("\(number)").text(.strong)
+            }
             .frame(minWidth: 44, minHeight: 44)
-            .accessibilityLabel("Comments, \(post.comments)")
+        }
+        .buttonStyle(.press)
+        .accessibilityLabel(name)
     }
 
-    private var menu: some View {
-        Menu {
-            if post.authorId == session.profile?.id {
-                Button("Delete post", role: .destructive) { asking = .delete }
-            } else {
-                Button("Report") { isReporting = true }
-                Button("Block", role: .destructive) { asking = .block }
-            }
-        } label: {
-            Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect)
+    private var options: Question {
+        if post.authorId == session.profile?.id {
+            return Question(
+                title: "Delete this post?", text: "Its likes and comments go too.",
+                choices: [
+                    .work("Delete post") {
+                        try await session.api.deletePost(post.id)
+                        onChange(nil)
+                    }
+                ])
         }
-        .accessibilityLabel("Options for this post")
+        return Question(
+            title: "Post by \(post.displayName)",
+            choices: [
+                .open("Report", .flag) { isReporting = true },
+                .open("Block \(post.displayName)", .block) { question = block },
+            ])
+    }
+
+    private var block: Question {
+        Question(
+            title: "Block \(post.displayName)?",
+            text: "You won't see each other's posts and rides.",
+            choices: [
+                .work("Block") {
+                    try await session.api.block(post.authorId)
+                    onHide(post.authorId)
+                }
+            ])
     }
 
     /// The heart changes at once. It goes back if the backend can't be reached.
@@ -231,12 +222,6 @@ struct PostCard: View {
                 onChange(old)
                 self.error = error
             }
-        }
-    }
-
-    private func attempt(_ action: @escaping () async throws -> Void) {
-        Task {
-            do { try await action() } catch { self.error = error }
         }
     }
 }

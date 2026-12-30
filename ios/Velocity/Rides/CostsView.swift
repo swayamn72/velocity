@@ -74,74 +74,79 @@ struct CostsView: View {
 
     @State private var costs: Costs?
     @State private var isAdding = false
+    @State private var question: Question?
     @State private var error: (any Error)?
 
     var body: some View {
-        GlassList {
+        Page("Split the costs", leave: .close) {
             if let costs {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        let mine = costs.balance(of: session.profile?.id)
-                        DottedLabel(mine > 0 ? "You get back" : mine < 0 ? "You pay" : "You're even")
-                        Text(Rupees.text(abs(mine)))
-                            .font(.system(size: 46, weight: .bold))
-                            .minimumScaleFactor(0.5)
-                            .lineLimit(1)
-                        Text("\(Rupees.text(costs.total)) spent in total").font(.subheadline)
-                    }
-                    .gradientCard()
-                    .accessibilityElement(children: .combine)
-                    .cardRow()
-                }
+                balance(costs)
                 if !costs.payments.isEmpty {
-                    Section {
-                        ForEach(Array(costs.payments.enumerated()), id: \.offset) { _, payment in
-                            HStack(spacing: 14) {
-                                Helmet(rider: payment.from, size: 40)
-                                LabeledContent(
-                                    sentence(payment), value: Rupees.text(payment.amount))
-                            }
+                    SectionTitle("To get even")
+                    ForEach(Array(costs.payments.enumerated()), id: \.offset) { _, payment in
+                        Row(sentence(payment)) {
+                            Helmet(rider: payment.from, size: 40)
+                        } end: {
+                            Text(Rupees.text(payment.amount)).text(.strong)
                         }
-                    } header: {
-                        Text("To get even")
-                    } footer: {
-                        Text("Pay each other the way you like, such as with UPI. "
-                            + "Velocity only does the maths.")
+                        .box()
+                        .accessibilityElement(children: .combine)
                     }
+                    Text("Pay each other the way you like, such as with UPI. "
+                        + "Velocity only does the maths.").note()
                 }
                 if !costs.expenses.isEmpty {
-                    Section("Costs") { ForEach(costs.expenses) { row($0) } }
+                    SectionTitle("Costs")
+                    ForEach(costs.expenses) { row($0) }
                 }
-                Section {
-                    Button("Add what you paid") { isAdding = true }
-                        .buttonStyle(.pill(.solid))
-                        .cardRow()
-                }
+            } else if error == nil {
+                Waiting()
             }
+        } footer: {
+            Button("Add what you paid") { isAdding = true }.buttonStyle(.go())
         }
-        .overlay { if costs == nil, error == nil { ProgressView() } }
-        .navigationTitle("Split costs")
         .sheet(isPresented: $isAdding) {
             CostForm(rideId: ride.id, members: members) { costs = $0 }
         }
+        .ask($question)
         .task { await load() }
         .refreshable { await load() }
         .errorAlert($error)
     }
 
-    private func row(_ cost: Costs.Expense) -> some View {
-        LabeledContent {
-            Text(Rupees.text(cost.amount))
-        } label: {
-            Text(cost.title)
-            Text("\(name(cost.paidBy, cost.paidByName)) paid, "
-                + "split between \(cost.splitBetween.count)")
+    private func balance(_ costs: Costs) -> some View {
+        let mine = costs.balance(of: session.profile?.id)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(mine > 0 ? "You get back" : mine < 0 ? "You pay" : "You're even").text(.strong)
+            Text(Rupees.text(abs(mine)))
+                // Sora has no ₹, and two fonts in one number look wrong.
+                .font(.system(size: 46, weight: .heavy))
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+            Text("\(Rupees.text(costs.total)) spent in total").text(.small)
         }
-        .swipeActions {
+        .foregroundStyle(Theme.onGradient)
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.gradient, in: .rect(cornerRadius: 30))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ cost: Costs.Expense) -> some View {
+        Row(
+            cost.title,
+            "\(name(cost.paidBy, cost.paidByName)) paid, split between \(cost.splitBetween.count)"
+        ) {
+            EmptyView()
+        } end: {
+            Text(Rupees.text(cost.amount)).text(.strong)
             if cost.paidBy == session.profile?.id || ride.hostId == session.profile?.id {
-                Button("Remove", role: .destructive) { Task { await remove(cost) } }
+                RoundButton(icon: .trash, name: "Remove \(cost.title)", size: 40) {
+                    question = remove(cost)
+                }
             }
         }
+        .box()
     }
 
     private func sentence(_ payment: Costs.Payment) -> String {
@@ -158,12 +163,14 @@ struct CostsView: View {
         do { costs = try await session.api.costs(ride.id) } catch { self.error = error }
     }
 
-    private func remove(_ cost: Costs.Expense) async {
-        do {
-            costs = try await session.api.removeCost(cost.id, from: ride.id)
-        } catch {
-            self.error = error
-        }
+    private func remove(_ cost: Costs.Expense) -> Question {
+        Question(
+            title: "Remove \(cost.title)?", text: Rupees.text(cost.amount),
+            choices: [
+                .work("Remove") {
+                    costs = try await session.api.removeCost(cost.id, from: ride.id)
+                }
+            ])
     }
 }
 
@@ -185,22 +192,27 @@ private struct CostForm: View {
                 try await session.api.add(
                     NewCost(title: title, amount: paise, splitBetween: sharing), to: rideId))
         } fields: {
-            TextField("What for, such as breakfast", text: $title)
-            TextField("Amount in ₹", text: $amount).keyboardType(.decimalPad)
-            Section("Split between") {
-                ForEach(members) { member in
-                    Toggle(
-                        member.displayName,
-                        isOn: Binding(
-                            get: { !leftOut.contains(member.userId) },
-                            set: { isIn in
-                                if isIn {
-                                    leftOut.remove(member.userId)
-                                } else {
-                                    leftOut.insert(member.userId)
-                                }
-                            }))
+            TextField("Such as breakfast", text: $title).field().named("What for")
+            TextField("0", text: $amount).keyboardType(.decimalPad).field().named("Rupees")
+            SectionTitle("Split between")
+            ForEach(members) { member in
+                Toggle(
+                    isOn: Binding(
+                        get: { !leftOut.contains(member.userId) },
+                        set: { isIn in
+                            if isIn {
+                                leftOut.remove(member.userId)
+                            } else {
+                                leftOut.insert(member.userId)
+                            }
+                        })
+                ) {
+                    Row(member.displayName) {
+                        RiderPicture(rider: member.userId, photo: member.photoId, size: 40)
+                    }
                 }
+                .toggleStyle(.velocity)
+                .box(padding: 10)
             }
         }
     }

@@ -17,27 +17,29 @@ private struct CrashCheck: View {
     let deadline: Date
 
     var body: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: 22) {
             Spacer()
-            Text("Are you OK?").font(.largeTitle.bold())
+            Text("Are you OK?").text(.big)
             Text("It looks like you crashed. The group is asked for help in")
                 .multilineTextAlignment(.center)
             Text(timerInterval: Date.now...max(.now, deadline), countsDown: true)
-                .font(.system(size: 72, weight: .bold).monospacedDigit())
+                .font(.custom("Sora-ExtraBold", size: 72))
+                .monospacedDigit()
                 .multilineTextAlignment(.center)
             Spacer()
             // Very large, because hands may be shaking or in gloves.
             Button { live.imOK() } label: {
-                Text("I'm OK").font(.title.bold())
+                Text("I'm OK").text(.big).frame(minHeight: 92)
             }
-            .buttonStyle(.pill(.solid, height: 96))
+            .buttonStyle(.go())
             Button { live.helpNow() } label: {
-                Text("Ask for help now").font(.title3.bold())
+                Text("Ask for help now").text(.heading).frame(minHeight: 60)
             }
-            .buttonStyle(.pill(.help, height: 72))
+            .buttonStyle(.go(.help))
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { Rectangle().fill(Theme.panel).ignoresSafeArea() }
+        .background { Backdrop() }
+        .velocityLook()
     }
 }

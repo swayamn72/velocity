@@ -25,6 +25,7 @@ final class LiveRide: Identifiable {
 
     let rideId: UUID
     let walkie: Walkie
+    let speaker = Speaker()
     private(set) var state = State.connecting
     private(set) var ride: Ride?
     private(set) var locations: [UUID: LiveLocation] = [:]
@@ -35,8 +36,15 @@ final class LiveRide: Identifiable {
     /// Riders who fell behind, with their distance in metres to the nearest other rider.
     private(set) var separated: [UUID: Double] = [:]
     private(set) var distance: DistanceMeter
-    /// The planned road, once Apple Maps has given it.
+    /// The road that everyone follows, once it is loaded.
+    private(set) var route: Route?
     private(set) var track: RouteTrack?
+    /// Shows this rider the way. After a wrong turn it leads back, while `route` stays the same.
+    private(set) var guide: Guide?
+    /// This rider's phone knows better than the backend where it is.
+    private(set) var myPoint: Point?
+    /// Which way they ride, in degrees from north.
+    private(set) var myHeading = 0.0
     /// How far along the road each rider is, in metres. Riders who left the road are not in it.
     private(set) var progress: [UUID: Double] = [:]
     /// Set after a possible crash. Help is sent at this time, unless the rider says they're OK.
@@ -60,6 +68,10 @@ final class LiveRide: Identifiable {
     private var lastAnswer = Date.now
     private var loop: Task<Void, Never>?
     private var sending: [UUID: Task<Void, Never>] = [:]
+    /// The places of `route`, to notice when the host changes them.
+    private var routePlaces: [Point] = []
+    private var isLoadingRoute = false
+    private var offRoadSince: Date?
 
     init(
         rideId: UUID, myId: UUID, api: APIClient, retryDelay: Duration = .seconds(1),
@@ -99,6 +111,7 @@ final class LiveRide: Identifiable {
     private func finish(_ reason: Reason) {
         guard !isOver else { return }
         walkie.turnOff()
+        speaker.stop()
         state = .over(reason)
         sharer.stop()
         crashDetector.stop()
@@ -177,6 +190,7 @@ final class LiveRide: Identifiable {
         locations = locations.filter { members.contains($0.key) }
         progress = progress.filter { members.contains($0.key) }
         if !canUseClosedChannel { walkie.choose(.group) }
+        Task { await loadRoute(details) }
     }
 
     /// Without this, a phone that loses signal might not notice for minutes.
@@ -211,6 +225,8 @@ final class LiveRide: Identifiable {
             add(message.locations)
         case "signal":
             if let signal = message.signal { add(signal) }
+        case "signal_over":
+            signals.removeAll { $0.id == message.id }
         case "members_changed":
             Task { try? await reload() }
         case "talking":
@@ -253,16 +269,57 @@ final class LiveRide: Identifiable {
         for location in new ?? [] {
             locations[location.userId] = location
             follow(location)
+            // Without its own GPS reading, the phone uses what the backend knows.
+            if location.userId == myId, lastFix == nil {
+                if let heading = location.heading { myHeading = Double(heading) }
+                showWay(from: location.point)
+            }
         }
         checkGroup()
     }
 
     // MARK: - Along the route
 
-    func setTrack(_ track: RouteTrack?) {
-        self.track = track
+    private func loadRoute(_ details: Ride.Details) async {
+        guard details.route != routePlaces, !isLoadingRoute else { return }
+        isLoadingRoute = true
+        defer { isLoadingRoute = false }
+        // Without signal it is tried again when the ride is loaded again.
+        guard let route = try? await api.route(of: rideId, through: details.route) else { return }
+        guard !isOver else { return }
+        routePlaces = details.route
+        self.route = route
+        track = RouteTrack(route)
         progress = [:]
         locations.values.forEach(follow)
+        guide = Guide(route: route, names: details.namesAfterStart)
+        if let myPoint { showWay(from: myPoint) }
+    }
+
+    private func showWay(from point: Point, now: Date = .now) {
+        myPoint = point
+        if let words = guide?.moved(to: point) { speaker.say(words) }
+        guard let guide, guide.isOffRoad else {
+            offRoadSince = nil
+            return
+        }
+        // Not at once, because GPS is sometimes wrong for a moment.
+        guard let since = offRoadSince else {
+            offRoadSince = now
+            return
+        }
+        guard now.timeIntervalSince(since) > 12 else { return }
+        offRoadSince = now.addingTimeInterval(20)
+        Task { await findNewWay(from: point) }
+    }
+
+    /// From here to the places that are left.
+    private func findNewWay(from point: Point) async {
+        guard let details = ride?.details, let left = guide?.stopsLeft, left > 0 else { return }
+        let places = [point] + details.route.suffix(left)
+        guard let way = try? await api.route(through: places), !isOver else { return }
+        guide = Guide(route: way, names: details.namesAfterStart.suffix(left))
+        if let guide, let step = guide.step { speaker.say("New way. \(step.text)") }
     }
 
     private func follow(_ location: LiveLocation) {
@@ -313,6 +370,8 @@ final class LiveRide: Identifiable {
 
     private func share(_ fix: Fix) {
         lastFix = fix
+        if fix.speed > 1, fix.course >= 0 { myHeading = fix.course }
+        if (0...60).contains(fix.accuracy) { showWay(from: fix.point) }
         distance.add(fix)
         crashDetector.moved(fix)
         // Now and then, in case the app is closed or the phone runs out of battery.
@@ -430,6 +489,21 @@ final class LiveRide: Identifiable {
     func helpNow() {
         imOK()
         send(.help)
+    }
+
+    /// This rider asked for help, and hasn't said that they're OK again.
+    var myHelp: Outgoing? {
+        outgoing.last { $0.kind == .help }
+            ?? signals.first { $0.userId == myId && $0.kind == .help }
+                .map { Outgoing(id: $0.id, kind: .help, state: .sent) }
+    }
+
+    /// "I'm OK now". The group is told, because someone may already be on the way.
+    func takeBack(_ help: Outgoing) async throws {
+        sending[help.id]?.cancel()
+        try await api.takeBackSignal(help.id, in: rideId)
+        signals.removeAll { $0.id == help.id }
+        cancel(help)
     }
 
     /// Stops sending it, or takes away the message about it.

@@ -19,14 +19,18 @@ struct Badge: Decodable, Equatable {
         }
     }
 
-    var symbol: String {
+    var icon: Icon {
         switch kind {
-        case "distance_km": "road.lanes"
-        case "hosted": "flag.fill"
-        case "places": "mappin.and.ellipse"
-        default: "map.fill"
+        case "distance_km": .route
+        case "hosted": .crown
+        case "places": .pin
+        default: .motorbike
         }
     }
+}
+
+extension APIClient {
+    func badges() async throws -> [Badge] { try await get("/me/badges") }
 }
 
 struct BadgesView: View {
@@ -35,57 +39,49 @@ struct BadgesView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        GlassList {
+        Page("Badges") {
             if let badges {
                 let earned = badges.filter(\.isEarned)
+                let coming = badges.filter { !$0.isEarned }
                 if !earned.isEmpty {
-                    Section("Earned") {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3)) {
-                            ForEach(Array(earned.enumerated()), id: \.offset) { _, badge in
-                                if let title = badge.title { medal(title, badge.symbol) }
-                            }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3)) {
+                        ForEach(Array(earned.enumerated()), id: \.offset) { _, badge in
+                            if let title = badge.title { medal(title, badge.icon) }
                         }
-                        .cardRow()
                     }
                 }
-                section("Next", badges.filter { !$0.isEarned })
+                if !coming.isEmpty { SectionTitle("Next") }
+                ForEach(Array(coming.enumerated()), id: \.offset) { _, badge in
+                    if let title = badge.title {
+                        VStack(spacing: 10) {
+                            Row(badge.icon, title) {
+                                Text("\(badge.progress) of \(badge.goal)").note()
+                            }
+                            ProgressBar(value: Double(badge.progress) / Double(badge.goal))
+                        }
+                        .box()
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            } else if error == nil {
+                Waiting()
             }
         }
-        .overlay { if badges == nil, error == nil { ProgressView() } }
-        .navigationTitle("Badges")
         .task {
-            do { badges = try await session.api.get("/me/badges") } catch { self.error = error }
+            do { badges = try await session.api.badges() } catch { self.error = error }
         }
         .errorAlert($error)
     }
 
-    private func medal(_ title: String, _ symbol: String) -> some View {
+    private func medal(_ title: String, _ icon: Icon) -> some View {
         VStack(spacing: 8) {
-            Image(systemName: symbol)
-                .font(.title.bold())
+            Symbol(icon, size: 34)
                 .foregroundStyle(Theme.onGradient)
-                .frame(width: 76, height: 76)
-                .background(Theme.gradient, in: .rect(cornerRadius: 26))
-                .accessibilityHidden(true)
-            Text(title).font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
+                .frame(width: 84, height: 84)
+                .background(Theme.gradient, in: .circle)
+            Text(title).text(.small).multilineTextAlignment(.center)
         }
         .padding(.vertical, 6)
-    }
-
-    @ViewBuilder
-    private func section(_ name: String, _ badges: [Badge]) -> some View {
-        if !badges.isEmpty {
-            Section(name) {
-                ForEach(Array(badges.enumerated()), id: \.offset) { _, badge in
-                    if let title = badge.title {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label(title, systemImage: badge.symbol)
-                            ProgressView(value: Double(badge.progress), total: Double(badge.goal))
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-            }
-        }
+        .accessibilityElement(children: .combine)
     }
 }

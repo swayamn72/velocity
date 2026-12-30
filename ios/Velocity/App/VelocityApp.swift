@@ -5,13 +5,16 @@ import SwiftUI
 struct VelocityApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var session = Session.forApp()
+    @AppStorage(Look.settingKey) private var look = Look.automatic
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(session)
                 #if DEBUG
-                .preferredColorScheme(Demo.colorScheme)
+                .preferredColorScheme(Demo.colorScheme ?? look.scheme)
+                #else
+                .preferredColorScheme(look.scheme)
                 #endif
                 .task {
                     delegate.session = session

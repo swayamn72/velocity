@@ -4,7 +4,6 @@ import SwiftUI
 /// Makes a picture of a finished ride to share. It is made on the phone, and the photo is
 /// never uploaded. It has no exact places, because anyone may see it.
 struct RecapView: View {
-    @Environment(\.dismiss) private var dismiss
     let ride: RideSummary
     let myDistance: Int?
 
@@ -14,36 +13,33 @@ struct RecapView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    card.clipShape(.rect(cornerRadius: 16))
-                    PhotosPicker(
-                        photo == nil ? "Add a photo" : "Change photo", selection: $item,
-                        matching: .images
-                    )
-                    .buttonStyle(.pill(.glass))
-                    if photo != nil {
-                        Button("Remove photo") {
-                            item = nil
-                            photo = nil
-                        }
-                    }
-                    if let picture {
-                        ShareLink(
-                            item: picture, preview: SharePreview(ride.title, image: picture)
-                        ) {
-                            Label("Share", systemImage: "square.and.arrow.up")
-                        }
-                        .buttonStyle(.pill(.gradient))
+        Page("Share your ride", leave: .close) {
+            card.clipShape(.rect(cornerRadius: 26)).frame(maxWidth: .infinity)
+            PhotosPicker(selection: $item, matching: .images) {
+                HStack {
+                    Symbol(.photo)
+                    Text(photo == nil ? "Add a photo" : "Change photo")
+                }
+            }
+            .buttonStyle(.go(.quiet))
+            if photo != nil {
+                Button("Remove photo") {
+                    item = nil
+                    photo = nil
+                }
+                .buttonStyle(.words)
+                .frame(maxWidth: .infinity)
+            }
+        } footer: {
+            if let picture {
+                ShareLink(item: picture, preview: SharePreview(ride.title, image: picture)) {
+                    HStack {
+                        Symbol(.share)
+                        Text("Share")
                     }
                 }
-                .padding()
+                .buttonStyle(.go())
             }
-            .background { Glow().ignoresSafeArea() }
-            .navigationTitle("Ride recap")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
         }
         .task(id: item) { await loadPhoto() }
         .onChange(of: photo, initial: true) { draw() }
@@ -85,16 +81,16 @@ struct RecapCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Velocity").font(.headline)
+            Text("Velocity").text(.number)
             Spacer()
-            Text(ride.title).font(.title.bold()).lineLimit(3)
-            if let areas = ride.areas { Text(areas).font(.headline).lineLimit(2) }
-            Text(ride.startsAt, format: .dateTime.day().month(.wide).year())
+            Text(ride.title).text(.big).lineLimit(3).minimumScaleFactor(0.6)
+            if let areas = ride.areas { Text(areas).text(.strong).lineLimit(2) }
+            Text(ride.startsAt, format: .dateTime.day().month(.wide).year()).text(.body)
             HStack(alignment: .top, spacing: 24) {
                 ForEach(facts, id: \.label) { fact in
                     VStack(alignment: .leading) {
-                        Text(fact.value).font(.title3.bold())
-                        Text(fact.label).font(.caption)
+                        Text(fact.value).text(.number)
+                        Text(fact.label).text(.small)
                     }
                 }
             }

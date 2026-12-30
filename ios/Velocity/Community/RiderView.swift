@@ -1,81 +1,57 @@
 import SwiftUI
 
-/// Another rider's public profile, shown as a sheet.
+/// Another rider's public profile.
 struct RiderView: View {
     @Environment(Session.self) private var session
-    @Environment(\.dismiss) private var dismiss
     let id: UUID
+    var leave = Leave.back
 
     @State private var rider: Rider?
     @State private var error: (any Error)?
 
     var body: some View {
-        NavigationStack {
-            GlassList {
-                if let rider {
-                    Section {
-                        HStack(spacing: 16) {
-                            RiderPicture(rider: rider.id, photo: rider.photoId, size: 84)
-                            VStack(alignment: .leading) {
-                                if let username = rider.username {
-                                    Text("@\(username)").foregroundStyle(.secondary)
-                                }
-                                Text("\(rider.rides) rides").font(.title2.bold())
-                                Text("\(rider.hosted) hosted").foregroundStyle(.secondary)
-                            }
-                        }
-                        .cardRow()
-                        Stats(items: [
-                            ("Followers", "\(rider.followers)"), ("Following", "\(rider.following)"),
-                        ])
-                        .glassCard()
-                        .cardRow()
-                    }
-                    if !rider.bikes.isEmpty {
-                        Section("Bikes") {
-                            ForEach(rider.bikes) { Text("\($0.make) \($0.model)") }
-                        }
-                    }
-                    if rider.id != session.profile?.id {
-                        Section {
-                            AsyncButton {
-                                try await session.api.setFollowing(!rider.iFollow, rider.id)
-                                self.rider = try await session.api.rider(id)
-                            } label: {
-                                Text(rider.iFollow ? "Unfollow" : "Follow")
-                            }
-                            .buttonStyle(.pill(rider.iFollow ? .glass : .gradient))
-                            .cardRow()
-                        } footer: {
-                            Text("Following shows you their upcoming public rides. "
-                                + "They can see that you follow them.")
+        Page(rider?.name ?? "Rider", leave: leave) {
+            if let rider {
+                HStack(spacing: 16) {
+                    RiderPicture(rider: rider.id, photo: rider.photoId, size: 92)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(rider.name ?? "Deleted rider").text(.big)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                        if let username = rider.username {
+                            Text("@\(username)").foregroundStyle(Theme.dim)
                         }
                     }
                 }
-            }
-            .overlay {
-                if rider == nil {
-                    if error == nil {
-                        ProgressView()
-                    } else {
-                        ContentUnavailableView(
-                            "Can't show this rider", systemImage: "person.slash")
-                    }
+                Stats(items: [
+                    ("Rides", "\(rider.rides)"), ("Hosted", "\(rider.hosted)"),
+                    ("Followers", "\(rider.followers)"),
+                ])
+                ForEach(rider.bikes) { Row(.motorbike, "\($0.make) \($0.model)").box() }
+                if rider.id != session.profile?.id {
+                    Text("Following shows you their upcoming rides. They can see that you follow "
+                        + "them.").note()
                 }
+            } else if error == nil {
+                Waiting()
+            } else {
+                Nothing(.user, "Can't show this rider", "Please try again later.")
             }
-            .navigationTitle(rider?.name ?? "Rider")
-            .toolbar { Button("Done") { dismiss() } }
-            .task { await load() }
-            .errorAlert($error)
+        } footer: {
+            if let rider, rider.id != session.profile?.id {
+                AsyncButton {
+                    try await session.api.setFollowing(!rider.iFollow, rider.id)
+                    self.rider = try await session.api.rider(id)
+                } label: {
+                    Text(rider.iFollow ? "Unfollow" : "Follow")
+                }
+                .buttonStyle(.go(rider.iFollow ? .quiet : .main))
+            }
         }
-    }
-
-    private func load() async {
-        do {
-            rider = try await session.api.rider(id)
-        } catch {
-            self.error = error
+        .task {
+            do { rider = try await session.api.rider(id) } catch { self.error = error }
         }
+        .errorAlert($error)
     }
 }
 
@@ -88,30 +64,23 @@ struct FollowersView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        GlassList {
-            ForEach(riders ?? []) { rider in
-                Button { showing = rider } label: {
-                    RiderRow(rider: rider) { EmptyView() }
+        Page("Your followers") {
+            if let riders {
+                ForEach(riders) { rider in
+                    Button { showing = rider } label: { RiderRow(rider: rider) { Forward() } }
+                        .buttonStyle(.press)
                 }
-                .foregroundStyle(.primary)
+                if riders.isEmpty {
+                    Nothing(.users, "Nobody yet", "Riders who follow you show up here.")
+                }
+            } else if error == nil {
+                Waiting()
             }
         }
-        .overlay {
-            if let riders, riders.isEmpty {
-                ContentUnavailableView("Nobody yet", systemImage: "person.2")
-            }
+        .sheet(item: $showing) { RiderView(id: $0.userId, leave: .close) }
+        .task {
+            do { riders = try await session.api.followers() } catch { self.error = error }
         }
-        .navigationTitle("Followers")
-        .sheet(item: $showing, onDismiss: { Task { await load() } }) { RiderView(id: $0.userId) }
-        .task { await load() }
         .errorAlert($error)
-    }
-
-    private func load() async {
-        do {
-            riders = try await session.api.followers()
-        } catch {
-            self.error = error
-        }
     }
 }

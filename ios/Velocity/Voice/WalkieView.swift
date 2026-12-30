@@ -9,21 +9,24 @@ struct WalkieView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let problem = walkie.problem {
-                Text(text(for: problem)).font(.subheadline).accessibilityAddTraits(.updatesFrequently)
+                Text(text(for: problem)).note().accessibilityAddTraits(.updatesFrequently)
             }
             if walkie.isOn {
                 HStack(spacing: 10) {
                     if live.canUseClosedChannel { channelButton }
                     TalkButton(walkie: walkie, name: live.name(of:))
-                    Button("Turn off walkie-talkie", systemImage: "xmark") { walkie.turnOff() }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.pill(.glass, isWide: false, height: 64))
+                    RoundButton(icon: .close, name: "Turn off walkie-talkie", size: 58) {
+                        walkie.turnOff()
+                    }
                 }
             } else {
-                Button("Walkie-talkie", systemImage: "antenna.radiowaves.left.and.right") {
-                    walkie.turnOn()
+                Button { walkie.turnOn() } label: {
+                    HStack {
+                        Symbol(.radio)
+                        Text("Walkie-talkie")
+                    }
                 }
-                .buttonStyle(.pill(.glass))
+                .buttonStyle(.go(.quiet))
             }
         }
         .sensoryFeedback(.impact, trigger: walkie.mic) { $1 == .on }
@@ -35,11 +38,15 @@ struct WalkieView: View {
             walkie.choose(walkie.channel == .group ? .closed : .group)
         } label: {
             VStack(spacing: 2) {
-                Image(systemName: walkie.channel == .group ? "person.3.fill" : "lock.fill")
-                Text(walkie.channel == .group ? "Everyone" : "Closed").font(.caption.bold())
+                Symbol(walkie.channel == .group ? .users : .lock, size: 21)
+                Text(walkie.channel == .group ? "Everyone" : "Closed")
+                    .font(.custom("Sora-Bold", size: 12, relativeTo: .caption))
             }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 60)
+            .background(Theme.box, in: .rect(cornerRadius: 24))
         }
-        .buttonStyle(.pill(.glass, isWide: false, height: 64))
+        .buttonStyle(.press)
         .accessibilityLabel(
             walkie.channel == .group ? "Talking to everyone" : "Talking to the closed channel")
         .accessibilityHint("Changes the channel")
@@ -71,18 +78,17 @@ private struct TalkButton: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: walkie.mic == .on ? "waveform" : "mic.fill")
+            Symbol(walkie.mic == .on ? .radio : .mic)
             Text(label).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .font(.title3.bold())
+        .font(.custom("Sora-ExtraBold", size: 18, relativeTo: .headline))
         .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, minHeight: 64)
-        .foregroundStyle(
-            walkie.mic == .on ? AnyShapeStyle(Theme.onSolid) : AnyShapeStyle(Theme.onGradient))
+        .frame(maxWidth: .infinity, minHeight: 60)
+        .foregroundStyle(walkie.mic == .on ? AnyShapeStyle(Theme.page) : AnyShapeStyle(Theme.onGradient))
         .background(
-            walkie.mic == .on ? AnyShapeStyle(Theme.solid) : AnyShapeStyle(Theme.gradient),
-            in: .capsule)
-        .contentShape(.capsule)
+            walkie.mic == .on ? AnyShapeStyle(Theme.ink) : AnyShapeStyle(Theme.gradient),
+            in: .rect(cornerRadius: 24))
+        .contentShape(.rect(cornerRadius: 24))
         .gesture(
             DragGesture(minimumDistance: 0)
                 .updating($isDown) { _, down, _ in down = true }

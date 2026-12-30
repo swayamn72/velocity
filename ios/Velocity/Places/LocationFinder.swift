@@ -8,7 +8,7 @@ final class LocationFinder: NSObject, CLLocationManagerDelegate {
     /// Asks for permission if needed. Empty if the rider said no or there is no signal.
     func current() async -> Point? {
         #if DEBUG
-        if Demo.isOn { return Point(lat: 19.06, lng: 72.83) }
+        if Demo.isOn { return Point(lat: 19.05495, lng: 72.8294) }
         #endif
         return await withCheckedContinuation { continuation in
             waiting.append(continuation)

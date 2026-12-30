@@ -44,56 +44,42 @@ struct ModerationView: View {
     @Environment(Session.self) private var session
     @State private var reports: [RiderReport]?
     @State private var suspended: [SuspendedRider] = []
-    @State private var suspending: RiderReport?
+    @State private var question: Question?
     @State private var error: (any Error)?
 
     var body: some View {
-        GlassList {
+        Page("Reports") {
             if let reports {
-                Section("Open reports") {
-                    if reports.isEmpty {
-                        Text("Nothing to review.").foregroundStyle(.secondary)
-                    }
-                    ForEach(reports) { row($0) }
-                }
-                if !suspended.isEmpty {
-                    Section("Suspended") {
-                        ForEach(suspended) { rider in
-                            HStack {
-                                Text(rider.name ?? "No name")
-                                Spacer()
-                                AsyncButton {
-                                    try await session.api.liftSuspension(rider.userId)
-                                    await load()
-                                } label: {
-                                    Text("Let back in")
-                                }
-                                .buttonStyle(.bordered)
-                            }
+                if reports.isEmpty { Nothing(.check, "Nothing to review", "All reports are closed.") }
+                ForEach(reports) { row($0) }
+                if !suspended.isEmpty { SectionTitle("Suspended") }
+                ForEach(suspended) { rider in
+                    Row(rider.name ?? "No name") {
+                        Helmet(rider: rider.userId, size: 40)
+                    } end: {
+                        AsyncButton {
+                            try await session.api.liftSuspension(rider.userId)
+                            await load()
+                        } label: {
+                            Text("Let back in")
                         }
+                        .buttonStyle(.words)
                     }
+                    .box(padding: 10)
                 }
+            } else if error == nil {
+                Waiting()
             }
         }
-        .overlay { if reports == nil, error == nil { ProgressView() } }
-        .navigationTitle("Reports")
-        .confirmationDialog(
-            "Suspend this rider?",
-            isPresented: Binding(get: { suspending != nil }, set: { if !$0 { suspending = nil } }),
-            titleVisibility: .visible, presenting: suspending
-        ) { report in
-            Button("Suspend", role: .destructive) { Task { await suspend(report) } }
-        } message: { _ in
-            Text("They are logged out and can't log in again. Rides they host are cancelled.")
-        }
+        .ask($question)
         .task { await load() }
         .refreshable { await load() }
         .errorAlert($error)
     }
 
     private func row(_ report: RiderReport) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(report.reportedName ?? "No name").font(.headline)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(report.reportedName ?? "No name").text(.strong)
             Text(report.reason)
             if report.hasPost == true {
                 VStack(alignment: .leading, spacing: 8) {
@@ -106,30 +92,42 @@ struct ModerationView: View {
                     }
                 }
                 .padding(.leading, 12)
-                .overlay(alignment: .leading) { Capsule().fill(.secondary).frame(width: 3) }
+                .overlay(alignment: .leading) { Capsule().fill(Theme.accent).frame(width: 3) }
             }
-            Text(details(report)).font(.footnote).foregroundStyle(.secondary)
-            HStack {
-                AsyncButton {
-                    try await session.api.close(report.id, suspend: false)
-                    await load()
-                } label: {
-                    Text("No action")
-                }
-                .buttonStyle(.bordered)
-                if report.hasPost == true {
-                    AsyncButton {
-                        try await session.api.close(report.id, suspend: false, deletePost: true)
-                        await load()
-                    } label: {
-                        Text("Delete post")
-                    }
-                    .buttonStyle(.bordered)
-                }
-                Button("Suspend", role: .destructive) { suspending = report }
-                    .buttonStyle(.bordered)
-            }
+            Text(details(report)).note()
+            Button("Decide") { question = decide(report) }.buttonStyle(.go(.quiet))
         }
+        .box()
+    }
+
+    private func decide(_ report: RiderReport) -> Question {
+        var choices: [Question.Choice] = [
+            .work("No action", kind: .quiet) {
+                try await session.api.close(report.id, suspend: false)
+                await load()
+            }
+        ]
+        if report.hasPost == true {
+            choices.append(
+                .work("Delete post", .trash, kind: .quiet) {
+                    try await session.api.close(report.id, suspend: false, deletePost: true)
+                    await load()
+                })
+        }
+        choices.append(.open("Suspend this rider", .block) { question = suspend(report) })
+        return Question(title: "Report about \(report.reportedName ?? "a rider")", choices: choices)
+    }
+
+    private func suspend(_ report: RiderReport) -> Question {
+        Question(
+            title: "Suspend this rider?",
+            text: "They are logged out and can't log in again. Rides they host are cancelled.",
+            choices: [
+                .work("Suspend") {
+                    try await session.api.close(report.id, suspend: true)
+                    await load()
+                }
+            ])
     }
 
     private func details(_ report: RiderReport) -> String {
@@ -139,16 +137,7 @@ struct ModerationView: View {
         ]
         if let ride = report.rideTitle { parts.append(ride) }
         if report.reporters > 1 { parts.append("reported by \(report.reporters) riders") }
-        return parts.joined(separator: " · ")
-    }
-
-    private func suspend(_ report: RiderReport) async {
-        do {
-            try await session.api.close(report.id, suspend: true)
-            await load()
-        } catch {
-            self.error = error
-        }
+        return parts.joined(separator: ", ")
     }
 
     private func load() async {

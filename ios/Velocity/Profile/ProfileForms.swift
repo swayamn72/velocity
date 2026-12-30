@@ -31,37 +31,36 @@ struct EditProfileForm: View {
                 try await session.setPhoto(nil)
             }
         } fields: {
-            Section {
-                VStack(spacing: 14) {
-                    picture
-                    if isLoadingPhoto { ProgressView() }
-                    PhotosPicker(
-                        hasPhoto ? "Change photo" : "Add a photo", selection: $item,
-                        matching: .images
-                    )
-                    .buttonStyle(.pill(.glass, isWide: false, height: 44))
+            VStack(spacing: 14) {
+                picture
+                if isLoadingPhoto { ProgressView() }
+                HStack(spacing: 10) {
+                    PhotosPicker(selection: $item, matching: .images) {
+                        HStack {
+                            Symbol(.photo)
+                            Text(hasPhoto ? "Change photo" : "Add a photo")
+                        }
+                    }
+                    .buttonStyle(.chip(isOn: false))
                     if hasPhoto {
-                        Button("Remove photo", role: .destructive) {
+                        RoundButton(icon: .trash, name: "Remove photo") {
                             item = nil
                             newPhoto = nil
                             removesPhoto = true
                         }
-                        .buttonStyle(.borderless)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .cardRow()
             }
-            Section {
-                TextField("Name", text: $name).textContentType(.name)
-                TextField("Username", text: $username)
-                    .textContentType(.username)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            } footer: {
-                Text("Friends can find you by your name or username. A username has 3 to 20 "
-                    + "letters, numbers or _. All riders can see your photo.")
-            }
+            .frame(maxWidth: .infinity)
+            TextField("Name", text: $name).textContentType(.name).field().named("Name")
+            TextField("Username", text: $username)
+                .textContentType(.username)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .field()
+                .named("Username")
+            Text("Friends can find you by your name or username. A username has 3 to 20 "
+                + "letters, numbers or _. All riders can see your photo.").note()
         }
         .task(id: item) { await loadPhoto() }
         .errorAlert($error)
@@ -131,12 +130,13 @@ struct BikeForm: View {
             try await session.addBike(
                 make: make, model: model, engineCc: isElectric ? nil : Int(engine))
         } fields: {
-            TextField("Make, such as Royal Enfield", text: $make)
-            TextField("Model, such as Himalayan", text: $model)
-            Toggle("Electric", isOn: $isElectric)
+            TextField("Such as Royal Enfield", text: $make).field().named("Make")
+            TextField("Such as Himalayan", text: $model).field().named("Model")
             if !isElectric {
-                TextField("Engine size in cc", text: $engine).keyboardType(.numberPad)
+                TextField("Such as 452", text: $engine).keyboardType(.numberPad).field()
+                    .named("Engine size in cc")
             }
+            Toggle("Electric", isOn: $isElectric).toggleStyle(.velocity).box()
         }
     }
 
@@ -155,8 +155,9 @@ struct ContactForm: View {
         FormSheet(title: "Emergency contact", canSave: !name.isBlank && phone.count > 8) {
             try await session.setContact(slot: slot, name: name, phone: phone)
         } fields: {
-            TextField("Name", text: $name)
-            TextField("Phone with country code", text: $phone).keyboardType(.phonePad)
+            TextField("Such as Mother", text: $name).field().named("Name")
+            TextField("Phone", text: $phone).keyboardType(.phonePad).field()
+                .named("Phone with country code")
         }
     }
 }

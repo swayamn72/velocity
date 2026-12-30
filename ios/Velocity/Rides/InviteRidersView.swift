@@ -45,46 +45,33 @@ struct InviteRidersView: View {
     @State private var following: [RiderName] = []
     @State private var query = ""
     @State private var found: [RiderName]?
+    @State private var question: Question?
     @State private var error: (any Error)?
 
     var body: some View {
-        GlassList {
+        Page("Invite riders", leave: .close) {
+            SearchField(name: "Name or @username", text: $query) { await search() }
             if let found {
-                Section("Search results") {
-                    if found.isEmpty {
-                        Text("No riders with this name.").foregroundStyle(.secondary)
-                    }
-                    ForEach(found) { row($0) }
-                }
+                if found.isEmpty { Text("No riders with this name.").note() }
+                ForEach(found) { row($0) }
             } else if let invites {
                 if !invites.isEmpty {
-                    Section("Invited") { ForEach(invites) { row($0.rider) } }
+                    SectionTitle("Invited")
+                    ForEach(invites) { row($0.rider) }
                 }
-                Section {
-                    if others.isEmpty {
-                        Text("Search for a name or @username.").foregroundStyle(.secondary)
-                    }
-                    ForEach(others) { row($0) }
-                } header: {
-                    Text("Riders you follow")
-                } footer: {
-                    Text("Riders you invite are in as soon as they say yes. You don't have to "
-                        + "approve them again.")
-                }
+                SectionTitle("Riders you follow")
+                if others.isEmpty { Text("Search for a name or @username.").note() }
+                ForEach(others) { row($0) }
+                Text("Riders you invite are in as soon as they say yes. You don't have to "
+                    + "approve them again.").note()
+            } else if error == nil {
+                Waiting()
             }
         }
-        .overlay { if invites == nil, error == nil { ProgressView() } }
-        .navigationTitle("Invite riders")
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $query, placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "Name or @username")
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .onSubmit(of: .search) { Task { await search() } }
         .onChange(of: query) { if query.isEmpty { found = nil } }
         .task { await load() }
         .refreshable { await load() }
+        .ask($question)
         .errorAlert($error)
     }
 
@@ -95,17 +82,13 @@ struct InviteRidersView: View {
     private func row(_ rider: RiderName) -> some View {
         RiderRow(rider: rider) {
             if members.contains(rider.userId) {
-                Text("Joined").foregroundStyle(.secondary)
+                Text("Joined").note()
             } else {
                 switch invites?.first(where: { $0.userId == rider.userId })?.status {
                 case .open:
-                    Menu("Invited") {
-                        Button("Take back invitation", role: .destructive) {
-                            Task { await withdraw(rider) }
-                        }
-                    }
+                    Button("Invited") { question = takeBack(rider) }.buttonStyle(.words)
                 case .declined:
-                    Text("Can't come").foregroundStyle(.secondary)
+                    Text("Can't come").note()
                 case nil:
                     AsyncButton {
                         try await session.api.invite(rider.userId, to: rideId)
@@ -113,20 +96,23 @@ struct InviteRidersView: View {
                     } label: {
                         Text("Invite")
                     }
-                    .buttonStyle(.pill(.solid, isWide: false, height: 40))
+                    .buttonStyle(.chip(isOn: true))
                     .accessibilityLabel("Invite \(rider.displayName)")
                 }
             }
         }
     }
 
-    private func withdraw(_ rider: RiderName) async {
-        do {
-            try await session.api.withdrawInvite(of: rider.userId, to: rideId)
-            invites = try await session.api.invites(to: rideId)
-        } catch {
-            self.error = error
-        }
+    private func takeBack(_ rider: RiderName) -> Question {
+        Question(
+            title: "Take back the invitation?",
+            text: "\(rider.displayName) can't join with it any more.",
+            choices: [
+                .work("Take it back") {
+                    try await session.api.withdrawInvite(of: rider.userId, to: rideId)
+                    invites = try await session.api.invites(to: rideId)
+                }
+            ])
     }
 
     private func load() async {

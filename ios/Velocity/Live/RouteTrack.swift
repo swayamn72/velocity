@@ -16,11 +16,7 @@ struct RouteTrack {
     private let lengths: [Double]
     private let origin: Point
 
-    init?(_ route: Route) {
-        self.init(
-            line: route.line.map { Point(lat: $0.latitude, lng: $0.longitude) },
-            seconds: route.seconds)
-    }
+    init?(_ route: Route) { self.init(line: route.line, seconds: route.seconds) }
 
     init?(line: [Point], seconds: TimeInterval) {
         guard let first = line.first, line.count > 1, seconds > 0 else { return nil }
@@ -40,10 +36,22 @@ struct RouteTrack {
     }
 
     /// Metres from the start, or empty when the rider is not on the route.
+    func progress(of point: Point, after previous: Double? = nil) -> Double? {
+        position(of: point, after: previous)?.along
+    }
+
+    /// How far along the road a point of its line is.
+    func meters(toPoint number: Int) -> Double {
+        lengths[min(max(number, 0), lengths.count - 1)]
+    }
+
+    /// How far along the road the rider is, and how far away from it.
     ///
     /// A road there and back passes the same place twice. Then the place that fits best with
     /// where the rider was before is used, and going forward is more likely than going back.
-    func progress(of point: Point, after previous: Double? = nil) -> Double? {
+    func position(
+        of point: Point, after previous: Double? = nil
+    ) -> (along: Double, away: Double)? {
         let (x, y) = Self.flatten(point, from: origin)
         var pieces: [(away: Double, along: Double)] = []
         var nearest = Double.infinity
@@ -72,14 +80,14 @@ struct RouteTrack {
             isPassing = isNear
         }
         // Someone who has just started a round trip is at its start, not at its end.
-        guard let previous else { return passes.first?.along }
+        guard let previous else { return passes.first.map { ($0.along, $0.away) } }
         func cost(_ along: Double) -> Double {
             along >= previous ? along - previous : (previous - along) * 3
         }
-        return passes.map(\.along).min { cost($0) < cost($1) }
+        return passes.min { cost($0.along) < cost($1.along) }.map { ($0.along, $0.away) }
     }
 
-    /// Riding time from here to the end, as Apple Maps expects it, without breaks.
+    /// Riding time from here to the end, without breaks.
     func secondsLeft(from along: Double) -> TimeInterval {
         seconds * max(0, meters - along) / meters
     }

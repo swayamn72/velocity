@@ -11,25 +11,42 @@ struct RiderRow<Action: View>: View {
     @ViewBuilder let action: Action
 
     var body: some View {
-        HStack(spacing: 14) {
+        Row(rider.displayName, rider.handle) {
             RiderPicture(rider: rider.userId, photo: rider.photoId)
-            VStack(alignment: .leading) {
-                Text(rider.displayName).font(.headline)
-                if let handle = rider.handle {
-                    Text(handle).font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 0)
+        } end: {
             action
         }
-        .contentShape(.rect)
+        .box(padding: 10)
+    }
+}
+
+/// Searches when the rider taps the button on the keyboard.
+struct SearchField: View {
+    let name: String
+    @Binding var text: String
+    let search: () async -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Symbol(.search, size: 22)
+            TextField(name, text: $text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit { Task { await search() } }
+            if !text.isEmpty {
+                Button { text = "" } label: { Symbol(.close, size: 20).frame(width: 34, height: 34) }
+                    .buttonStyle(.press)
+                    .accessibilityLabel("Clear")
+            }
+        }
+        .field()
     }
 }
 
 /// Finding other riders, and the ones I follow.
-struct RidersView: View {
+struct FriendsView: View {
     @Environment(Session.self) private var session
-    @Binding var section: CommunityView.Section
 
     @State private var following: [RiderName]?
     @State private var query = ""
@@ -38,43 +55,37 @@ struct RidersView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        GlassList {
-            CommunityPicker(section: $section)
+        VStack(alignment: .leading, spacing: 12) {
+            SearchField(name: "Name or @username", text: $query) { await search() }
             if let found {
-                Section("Search results") {
-                    if found.isEmpty {
-                        Text("No riders with this name.").foregroundStyle(.secondary)
-                    }
-                    rows(found)
+                if found.isEmpty { Text("No riders with this name.").note() }
+                rows(found)
+            } else if let following {
+                NavigationLink { FollowersView() } label: {
+                    Row(opening: .heart, "Your followers").box()
                 }
-            } else {
-                Section("Riders you follow") {
-                    if let following, following.isEmpty {
-                        Text("Search for a name or @username to find your friends.")
-                            .foregroundStyle(.secondary)
-                    }
-                    rows(following ?? [])
+                .buttonStyle(.press)
+                SectionTitle("Riders you follow")
+                if following.isEmpty {
+                    Text("Search for a name or @username to find your friends.").note()
                 }
-                Section {
-                    NavigationLink("Followers") { FollowersView() }
-                }
+                rows(following)
+            } else if error == nil {
+                Waiting()
             }
         }
-        .searchable(text: $query, prompt: "Name or @username")
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .onSubmit(of: .search) { Task { await search() } }
         .onChange(of: query) { if query.isEmpty { found = nil } }
-        .sheet(item: $showing, onDismiss: { Task { await load() } }) { RiderView(id: $0.userId) }
+        .sheet(item: $showing, onDismiss: { Task { await load() } }) {
+            RiderView(id: $0.userId, leave: .close)
+        }
         .task { await load() }
-        .refreshable { await load() }
         .errorAlert($error)
     }
 
     private func rows(_ riders: [RiderName]) -> some View {
         ForEach(riders) { rider in
-            Button { showing = rider } label: { RiderRow(rider: rider) { EmptyView() } }
-                .foregroundStyle(.primary)
+            Button { showing = rider } label: { RiderRow(rider: rider) { Forward() } }
+                .buttonStyle(.press)
         }
     }
 

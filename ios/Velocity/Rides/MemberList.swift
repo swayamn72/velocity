@@ -1,140 +1,127 @@
 import SwiftUI
 
 /// The riders in a ride, with what this rider can do about each of them.
-struct MemberList: View {
+struct RidersView: View {
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     let ride: RideSummary
-    let members: [Member]
+    @State var members: [Member]
     let onChange: (Ride) -> Void
 
+    @State private var question: Question?
     @State private var showing: Member?
     @State private var reading: Member?
     @State private var reporting: Member?
-    @State private var blocking: Member?
-    @State private var error: (any Error)?
+
+    private var isHost: Bool { ride.hostId == session.profile?.id }
 
     var body: some View {
-        Section {
+        Page("Riders") {
             ForEach(members) { member in
-                HStack(spacing: 14) {
-                    RiderPicture(rider: member.userId, photo: member.photoId)
-                    VStack(alignment: .leading) {
-                        Text(member.displayName).font(.headline)
-                        if let bike = member.bike {
-                            Text(bike).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        if let meters = member.distanceM {
-                            Text(meters.asDistance)
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    if member.inClosedChannel == true {
-                        Image(systemName: "lock.fill")
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("In the closed channel")
-                    }
-                    if let label = member.role.label {
-                        Text(label).foregroundStyle(.secondary)
-                    }
-                    if member.userId != session.profile?.id {
-                        menu(for: member)
-                    }
+                if member.userId == session.profile?.id {
+                    row(member).box()
+                } else {
+                    Button { question = options(for: member) } label: { row(member).box() }
+                        .buttonStyle(.press)
+                        .accessibilityHint("Shows what you can do")
                 }
             }
-        } header: {
-            Text("Riders")
-        } footer: {
-            if ride.hostId == session.profile?.id, !ride.isOver {
+            if isHost, !ride.isOver {
                 Text("The closed channel is a second walkie-talkie channel. Only you and the "
-                    + "riders you add can hear it.")
+                    + "riders you add can hear it.").note()
             }
         }
-        .sheet(item: $showing) { RiderView(id: $0.userId) }
+        .ask($question)
+        .sheet(item: $showing) { RiderView(id: $0.userId, leave: .close) }
         .sheet(item: $reading) { member in
-            NavigationStack {
-                GlassList {
-                    if let answers = member.answers { JoinAnswersView(answers: answers) }
-                }
-                .navigationTitle(member.displayName)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Done") { reading = nil } }
+            Page(member.displayName, leave: .close) {
+                if let answers = member.answers { JoinAnswersView(answers: answers).box() }
             }
-            .presentationDetents([.medium, .large])
         }
-        .sheet(item: $reporting) { ReportForm(rider: $0.userId, name: $0.displayName, ride: ride.id) }
-        .confirmationDialog(
-            "Block \(blocking?.displayName ?? "")?",
-            isPresented: Binding(get: { blocking != nil }, set: { if !$0 { blocking = nil } }),
-            titleVisibility: .visible, presenting: blocking
-        ) { member in
-            Button("Block", role: .destructive) {
-                attempt {
+        .sheet(item: $reporting) {
+            ReportForm(rider: $0.userId, name: $0.displayName, ride: ride.id)
+        }
+    }
+
+    private func row(_ member: Member) -> some View {
+        let isMe = member.userId == session.profile?.id
+        let facts = [member.role.label, member.bike, member.distanceM?.asDistance]
+            .compactMap(\.self).joined(separator: ", ")
+        return Row(isMe ? "You" : member.displayName, facts.isEmpty ? nil : facts) {
+            RiderPicture(rider: member.userId, photo: member.photoId)
+        } end: {
+            if member.inClosedChannel == true {
+                Symbol(.lock, size: 20).accessibilityLabel("In the closed channel")
+            }
+            if !isMe { Symbol(.more, size: 20).foregroundStyle(Theme.dim) }
+        }
+    }
+
+    // MARK: - Options
+
+    private func options(for member: Member) -> Question {
+        var choices: [Question.Choice] = [.open("View profile", .user) { showing = member }]
+        if member.answers != nil {
+            choices.append(.open("View join answers", .info) { reading = member })
+        }
+        if isHost, !ride.isOver {
+            for role in [Role.lead, .sweep, .rider] where role != member.role {
+                choices.append(
+                    .work("Make \(role.label?.lowercased() ?? "normal rider")", role.icon, kind: .quiet) {
+                        change(
+                            try await session.api.setRole(role, of: member.userId, in: ride.id))
+                    })
+            }
+            let isIn = member.inClosedChannel == true
+            choices.append(
+                .work(
+                    isIn ? "Take out of closed channel" : "Add to closed channel", .lock,
+                    kind: .quiet
+                ) {
+                    change(
+                        try await session.api.setClosedChannel(
+                            !isIn, of: member.userId, in: ride.id))
+                })
+            choices.append(.open("Remove from ride", .minus) { question = remove(member) })
+        }
+        choices.append(.open("Report", .flag) { reporting = member })
+        choices.append(.open("Block", .block) { question = block(member) })
+        return Question(title: member.displayName, choices: choices)
+    }
+
+    private func remove(_ member: Member) -> Question {
+        Question(
+            title: "Remove \(member.displayName)?",
+            text: "They can't see the ride or the group any more.",
+            choices: [
+                .work("Remove") {
+                    change(
+                        try await session.api.setStatus(.removed, of: member.userId, in: ride.id))
+                }
+            ])
+    }
+
+    private func block(_ member: Member) -> Question {
+        Question(
+            title: "Block \(member.displayName)?",
+            text: "You won't see each other's rides. If one of you hosts a ride the other is in, "
+                + "that rider is taken out of it.",
+            choices: [
+                .work("Block") {
                     try await session.api.block(member.userId)
                     // If the blocked rider hosts this ride, I'm out of it now.
                     if member.role == .host {
                         dismiss()
                     } else {
-                        onChange(try await session.api.ride(ride.id))
+                        change(try await session.api.ride(ride.id))
                     }
                 }
-            }
-        } message: { _ in
-            Text("You won't see each other's rides. If one of you hosts a ride the other is in, "
-                + "that rider is taken out of it.")
-        }
-        .errorAlert($error)
+            ])
     }
 
-    private func menu(for member: Member) -> some View {
-        Menu {
-            if ride.hostId == session.profile?.id, !ride.isOver {
-                ForEach([Role.lead, .sweep, .rider], id: \.self) { role in
-                    if role != member.role {
-                        Button("Make \(role.label ?? "normal rider")") {
-                            attempt {
-                                onChange(
-                                    try await session.api.setRole(
-                                        role, of: member.userId, in: ride.id))
-                            }
-                        }
-                    }
-                }
-                let isIn = member.inClosedChannel == true
-                Button(isIn ? "Take out of closed channel" : "Add to closed channel") {
-                    attempt {
-                        onChange(
-                            try await session.api.setClosedChannel(
-                                !isIn, of: member.userId, in: ride.id))
-                    }
-                }
-                Button("Remove from ride", role: .destructive) {
-                    attempt {
-                        onChange(
-                            try await session.api.setStatus(
-                                .removed, of: member.userId, in: ride.id))
-                    }
-                }
-            }
-            Button("View profile") { showing = member }
-            if member.answers != nil {
-                Button("View join answers") { reading = member }
-            }
-            Button("Report") { reporting = member }
-            Button("Block", role: .destructive) { blocking = member }
-        } label: {
-            Image(systemName: "ellipsis")
-                .frame(width: 44, height: 32)
-                .contentShape(.rect)
-        }
-        .accessibilityLabel("Options for \(member.displayName)")
-    }
-
-    private func attempt(_ action: @escaping () async throws -> Void) {
-        Task {
-            do { try await action() } catch { self.error = error }
-        }
+    private func change(_ ride: Ride) {
+        if let new = ride.details?.members { members = new }
+        onChange(ride)
     }
 }
 
@@ -146,6 +133,15 @@ extension Role {
         case .lead: "Lead"
         case .sweep: "Sweep"
         case .rider: nil
+        }
+    }
+
+    var icon: Icon {
+        switch self {
+        case .host: .crown
+        case .lead: .star
+        case .sweep: .shield
+        case .rider: .user
         }
     }
 }
