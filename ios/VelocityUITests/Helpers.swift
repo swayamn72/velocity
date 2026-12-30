@@ -31,12 +31,13 @@ extension XCTestCase {
             capture("0-stuck")
             XCTFail("no button \(text)")
         }
-        for _ in 0..<6 {
+        // It may also be above, when the page was already scrolled.
+        for attempt in 0..<12 {
             if let button = all.allElementsBoundByIndex.first(where: \.isHittable) {
                 button.tap()
                 return
             }
-            scrollDown(app)
+            if attempt < 5 { scrollDown(app) } else { scrollUp(app) }
         }
         capture("0-stuck")
         XCTFail("can't tap \(text)")
@@ -61,6 +62,12 @@ extension XCTestCase {
     @MainActor func scrollDown(_ app: XCUIApplication) {
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
         let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        from.press(forDuration: 0.05, thenDragTo: to)
+    }
+
+    @MainActor func scrollUp(_ app: XCUIApplication) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
         from.press(forDuration: 0.05, thenDragTo: to)
     }
 
