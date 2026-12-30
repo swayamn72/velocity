@@ -7,12 +7,13 @@ Plan rides, ride together and find your riding community.
 - `android/` – Android app (Kotlin, Jetpack Compose)
 - `ios/` – iPhone app (Swift, SwiftUI)
 - `backend/` – server and database (Rust, Axum, PostgreSQL with PostGIS)
+- `map-style/` – makes the dark and the light map for both apps
 - `docs/` – product and technical decisions
 
 ## Status
 
 - **Backend:** Google and Apple login, profiles, rides, search, blocking, reporting, the live map, signals, clubs, following, notifications, and finding places and roads work. Sending notifications needs a key from a paid Apple Developer account.
-- **iPhone app:** everything the backend can do, plus ride recaps, bike reminders and nearby fuel and repair. It has only run with made-up data in a simulator. Google login is set up but nobody has logged in for real yet, and the live map needs testing on a real iPhone.
+- **iPhone app:** everything the backend can do, plus ride recaps, bike reminders and nearby fuel and repair. Google login works on a real iPhone. The live map, the spoken directions and the walkie-talkie still need testing on a real ride.
 - **Android app:** login, creating, finding and joining rides, invitations with a QR code, requests and the profile. Clubs, posts, the live map and the walkie-talkie follow. Google login needs its own Android ID in Google Cloud first.
 
 ## Run the backend
