@@ -252,6 +252,30 @@ async fn only_public_rides_can_be_joined_without_a_link(database: PgPool) {
 }
 
 #[sqlx::test]
+async fn followers_find_rides_that_are_open_to_them(database: PgPool) {
+    let app = TestApp::new(database);
+    let host = adult(&app, "host").await;
+    let fan = adult(&app, "fan").await;
+    let stranger = adult(&app, "stranger").await;
+    let mut ride = new_ride();
+    ride["visibility"] = json!("followers");
+    let (path, _) = create(&host, ride).await;
+
+    let follow = format!("/riders/{}/follow", host.id().await);
+    assert_eq!(join(&fan, &path).await, not_found());
+    fan.send(PUT, &follow, Value::Null).await;
+    let (_, rides) = fan.send(GET, "/me/following/rides", Value::Null).await;
+    assert_eq!(rides[0]["visibility"], "followers");
+    let (code, seen) = fan.send(GET, &path, Value::Null).await;
+    assert_eq!((code, &seen["details"]), (StatusCode::OK, &Value::Null));
+    assert_eq!(join(&fan, &path).await.0, StatusCode::OK);
+
+    assert_eq!(stranger.send(GET, &path, Value::Null).await, not_found());
+    assert_eq!(join(&stranger, &path).await, not_found());
+    assert!(titles(&search(&stranger, json!({})).await).is_empty());
+}
+
+#[sqlx::test]
 async fn the_last_place_is_given_only_once(database: PgPool) {
     let app = TestApp::new(database);
     let host = adult(&app, "host").await;
@@ -402,7 +426,11 @@ async fn search_finds_upcoming_public_rides_nearby(database: PgPool) {
     assert_eq!(titles(&page), ["Sooner", "Later"]);
     assert_eq!(page["next"], Value::Null);
     assert!(page["rides"][0]["distance_km"].as_i64().unwrap() <= 2);
-    for secret in ["Hill Road", "19.05", "invite_code", "details"] {
+    // The cafe is at 18.7546, 73.4062. The map only gets a place near it.
+    let near = |name: &str| page["rides"][0][name].as_f64().unwrap();
+    assert!((near("end_lat") - 18.75).abs() < 1e-9, "{page}");
+    assert!((near("end_lng") - 73.4).abs() < 1e-9, "{page}");
+    for secret in ["Hill Road", "19.05", "73.40", "invite_code", "details"] {
         assert!(!page.to_string().contains(secret), "shows {secret}");
     }
 

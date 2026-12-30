@@ -66,6 +66,8 @@ pub struct Place {
 #[serde(rename_all = "snake_case")]
 pub enum Visibility {
     Public,
+    /// Riders who follow the host.
+    Followers,
     InviteOnly,
 }
 
@@ -231,6 +233,8 @@ pub async fn edit(
         .transpose()?;
     let join_form = changes.join_form.map(JoinForm::check).transpose()?;
 
+    let new_places = start.is_some() || end.is_some() || stops.is_some();
+
     let mut transaction = state.database.begin().await?;
     let (status, _) = status::lock_as_host(&mut transaction, ride_id, user.user_id).await?;
     if status != "scheduled" {
@@ -289,6 +293,13 @@ pub async fn edit(
     if let Some(stops) = stops {
         stops::save(&mut transaction, ride_id, &stops).await?;
     }
+    if new_places {
+        // The old road no longer fits. The next rider who opens the ride gets a new one.
+        sqlx::query("DELETE FROM ride_routes WHERE ride_id = $1")
+            .bind(ride_id)
+            .execute(&mut *transaction)
+            .await?;
+    }
     transaction.commit().await?;
 
     let ride = view::load(&state.database, ride_id, user.user_id).await?;
@@ -312,6 +323,7 @@ impl Visibility {
     fn as_str(self) -> &'static str {
         match self {
             Self::Public => "public",
+            Self::Followers => "followers",
             Self::InviteOnly => "invite_only",
         }
     }

@@ -59,6 +59,10 @@ enum Message<'a> {
     Signal {
         signal: &'a Signal,
     },
+    /// The rider took their signal back, such as when they are OK again.
+    SignalOver {
+        id: Uuid,
+    },
     /// Someone joined, left or got a role, or the regroup point changed. The app should
     /// load the ride again.
     MembersChanged,
@@ -189,6 +193,12 @@ impl Live {
     fn signal(&self, ride_id: Uuid, signal: &Signal) {
         if let Some(ride) = self.find(ride_id) {
             ride.send(&Message::Signal { signal });
+        }
+    }
+
+    fn signal_over(&self, ride_id: Uuid, id: Uuid) {
+        if let Some(ride) = self.find(ride_id) {
+            ride.send(&Message::SignalOver { id });
         }
     }
 

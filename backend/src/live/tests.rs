@@ -338,6 +338,33 @@ async fn signals_reach_the_group_once(database: PgPool) {
 }
 
 #[sqlx::test]
+async fn riders_can_say_that_they_are_ok_again(database: PgPool) {
+    let app = TestApp::new(database);
+    let address = app.listen().await;
+    let host = adult(&app, "host").await;
+    let friend = adult(&app, "friend").await;
+    let (ride, _) = live_ride(&host, &friend).await;
+    let path = format!("{ride}/signals");
+    let (_, help) = friend.send(POST, &path, signal("help")).await;
+    let id = help["id"].as_str().unwrap();
+    let mut phone = Phone::connect(&address, &ride, &host.token).await.unwrap();
+    phone.expect("snapshot").await;
+
+    let one = format!("{path}/{id}");
+    host.send(DELETE, &one, Value::Null).await;
+    let (_, list) = host.send(GET, &path, Value::Null).await;
+    assert_eq!(list.as_array().unwrap().len(), 1, "only its sender can");
+    for _ in 0..2 {
+        let (code, _) = friend.send(DELETE, &one, Value::Null).await;
+        assert_eq!(code, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(phone.expect("signal_over").await["id"], id);
+    let (_, list) = host.send(GET, &path, Value::Null).await;
+    assert_eq!(list, json!([]));
+    phone.settle().await;
+}
+
+#[sqlx::test]
 async fn signals_are_limited(database: PgPool) {
     let app = TestApp::new(database);
     let host = adult(&app, "host").await;
@@ -376,6 +403,15 @@ async fn the_host_sees_emergency_contacts_only_after_help(database: PgPool) {
     assert_eq!(code, StatusCode::OK);
     assert_eq!(list[0]["name"], "Mother");
     assert_eq!(other.send(GET, &contacts, Value::Null).await, not_found());
+
+    let (_, list) = friend.send(GET, &signals, Value::Null).await;
+    let id = list[0]["id"].as_str().unwrap();
+    friend
+        .send(DELETE, &format!("{signals}/{id}"), Value::Null)
+        .await;
+    let hidden = host.send(GET, &contacts, Value::Null).await;
+    assert_eq!(hidden, not_found(), "the friend is OK again");
+    friend.send(POST, &signals, signal("help")).await;
 
     act(&host, &ride, "end").await;
     assert_eq!(

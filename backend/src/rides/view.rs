@@ -20,6 +20,8 @@ pub struct Summary {
     started_at: Option<DateTime<Utc>>,
     ended_at: Option<DateTime<Utc>>,
     max_riders: i32,
+    /// How long the road is. Empty until someone in the ride has opened it.
+    road_km: Option<i32>,
     pace: String,
     experience: String,
     min_engine_cc: i32,
@@ -91,6 +93,8 @@ macro_rules! select_summary {
         concat!(
             "SELECT r.id, r.title, r.status, r.visibility, r.start_area, r.end_area,
                  r.starts_at, r.started_at, r.ended_at, r.max_riders,
+                 (SELECT round((road.route->>'meters')::float8 / 1000)::int
+                  FROM ride_routes road WHERE road.ride_id = r.id) AS road_km,
                  r.pace, r.experience, r.min_engine_cc, r.join_form,
                  (SELECT count(*) FROM ride_members m
                   WHERE m.ride_id = r.id AND m.status = 'approved') AS rider_count,
@@ -123,12 +127,15 @@ macro_rules! not_blocked_by_host {
 }
 pub(super) use not_blocked_by_host;
 
-/// True for a public ride, and for a ride of a club that the person looking (`$1`) is in.
+/// True for a public ride, for a ride of a club that the person looking (`$1`) is in, and for
+/// a ride that is open to followers if they follow the host.
 macro_rules! open_to_viewer {
     () => {
         "(r.visibility = 'public' OR EXISTS (
              SELECT FROM club_members cm
-             WHERE cm.club_id = r.club_id AND cm.user_id = $1 AND cm.status = 'approved'))"
+             WHERE cm.club_id = r.club_id AND cm.user_id = $1 AND cm.status = 'approved')
+          OR (r.visibility = 'followers' AND EXISTS (
+             SELECT FROM follows f WHERE f.followed_id = r.host_id AND f.follower_id = $1)))"
     };
 }
 pub(super) use open_to_viewer;
@@ -144,8 +151,8 @@ pub(super) use invited_viewer;
 
 /// Shows a ride to one person. This is the one place that decides who sees what:
 /// - riders in the ride see everything
-/// - people who asked to join or are invited, members of the ride's club, and anyone for a public ride, see
-///   the summary
+/// - people who asked to join or are invited, members of the ride's club, followers of the host if the
+///   ride is open to them, and anyone for a public ride, see the summary
 /// - for everyone else the ride is "not found", so they can't even tell that it exists
 pub async fn load(database: &PgPool, ride_id: Uuid, viewer: Uuid) -> Result<Ride, ApiError> {
     let summary: Summary = sqlx::query_as(select_summary!(
@@ -215,13 +222,13 @@ pub async fn list_invited(database: &PgPool, viewer: Uuid) -> sqlx::Result<Vec<S
     .await
 }
 
-/// Upcoming public rides of the riders this person follows, soonest first.
+/// Upcoming rides of the riders this person follows, soonest first.
 pub async fn list_followed(database: &PgPool, viewer: Uuid) -> sqlx::Result<Vec<Summary>> {
     // A block also ends following, so there is no need to check for it here.
     sqlx::query_as(select_summary!(
         "",
         "WHERE r.host_id IN (SELECT followed_id FROM follows WHERE follower_id = $1)
-           AND r.visibility = 'public' AND r.status = 'scheduled'
+           AND r.visibility IN ('public', 'followers') AND r.status = 'scheduled'
            AND (me.status IS NULL OR me.status NOT IN ('declined', 'removed'))
          ORDER BY r.starts_at, r.id LIMIT 50"
     ))

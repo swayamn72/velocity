@@ -352,7 +352,7 @@ async fn everyone_in_a_ride_follows_the_same_saved_road(database: PgPool) {
     let again = Rider::log_in(&offline, "friend").await;
     assert_eq!(
         again.send(GET, &path, Value::Null).await,
-        (StatusCode::OK, route)
+        (StatusCode::OK, route.clone())
     );
 
     // A new title keeps it. A new stop doesn't.
@@ -361,7 +361,12 @@ async fn everyone_in_a_ride_follows_the_same_saved_road(database: PgPool) {
     host.send(GET, &path, Value::Null).await;
     assert_eq!(questions.lock().unwrap().len(), 1);
     let stop = json!({ "lat": 18.7866, "lng": 73.3458, "name": "Khopoli" });
-    host.send(PATCH, &ride, json!({ "stops": [stop] })).await;
+    let km = |ride: &Value| ride["road_km"].as_i64();
+    let (_, before) = friend.send(GET, &ride, Value::Null).await;
+    let meters = route["meters"].as_f64().unwrap();
+    assert_eq!(km(&before), Some((meters / 1000.0).round() as i64));
+    let (_, changed) = host.send(PATCH, &ride, json!({ "stops": [stop] })).await;
+    assert_eq!(km(&changed), None, "the old road is gone");
     let (_, route) = friend.send(GET, &path, Value::Null).await;
     assert_eq!(route["legs"].as_array().unwrap().len(), 2);
     assert_eq!(

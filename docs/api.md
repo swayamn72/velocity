@@ -130,6 +130,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `POST /rides/{id}/leave` | Leave the ride, or take back a request |
 | `POST /rides/{id}/start`, `/end`, `/cancel` | Host controls the ride |
 | `POST`, `GET /rides/{id}/signals` | Send fuel, stop or help, or see the last 100, newest first |
+| `DELETE /rides/{id}/signals/{signalId}` | Take back my own signal, such as "I'm OK now" after help |
 | `GET /rides/{id}/members/{userId}/contacts` | Host sees the emergency contacts of a rider who sent help |
 | `GET /rides/{id}/route` | The road through all places, for approved riders. See Maps |
 | `PUT`, `DELETE /rides/{id}/regroup` | Host or lead sets where the group meets, or clears it |
@@ -150,7 +151,7 @@ To create a ride, send:
 }
 ```
 
-`visibility` is `public` or `invite_only`. `area`, `stops` and `bike_id` are optional. A ride can have 10 stops, in order. Sending `stops` in an edit replaces all of them. To edit, send only what changes. To ask to join, send `{"bike_id": null}` or the ID of one of your bikes.
+`visibility` is `public`, `followers` (riders who follow the host) or `invite_only`. `area`, `stops` and `bike_id` are optional. A ride can have 10 stops, in order. Sending `stops` in an edit replaces all of them. To edit, send only what changes. To ask to join, send `{"bike_id": null}` or the ID of one of your bikes.
 
 So that riders find a ride that suits them, a ride can also have `pace` (`relaxed` or `steady`, which is about breaks and never speed), `experience` (`anyone`, `some` or `experienced`) and `min_engine_cc` (0 means any bike). It is only advice, and the host still decides. A search can send `pace`, the rider's own `experience` and the `engine_cc` of their bike, all optional. Rides that ask for more are left out.
 
@@ -180,7 +181,9 @@ Send `{"lat": 19.06, "lng": 72.83, "radius_km": 50}`. The radius is 1 to 200. Op
 - `from` and `to`: only rides that start in this period
 - `after`: for the next page, send back `next` from the last reply
 
-The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first. `next` is `null` on the last page. Each ride also has `distance_km`, which can be off by a kilometre or two on purpose, to keep the exact start private.
+The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first. `next` is `null` on the last page. Each ride also has `distance_km`, which can be off by a kilometre or two on purpose, to keep the exact start private, and `end_lat` and `end_lng` for the map, which can be off by a few kilometres.
+
+Every ride people may see has `road_km`, the length of the road. It is `null` until someone in the ride has opened the route.
 
 ### Who sees what
 
@@ -328,7 +331,7 @@ The server needs these settings to send them. Without `APNS_KEY` it sends nothin
 | `POST /riders/search` | Find riders by a part of their name or username. Send `{"text": "..."}`, at least 2 letters. 30 at most |
 | `PUT`, `DELETE /riders/{id}/follow` | Follow or unfollow a rider |
 | `GET /me/following`, `/me/followers` | Riders I follow, or who follow me, latest first |
-| `GET /me/following/rides` | Upcoming public rides of riders I follow |
+| `GET /me/following/rides` | Upcoming rides of riders I follow, public or for followers |
 | `POST /clubs` | Create a club. Send `{"name", "about", "area"}`; the last two are optional |
 | `GET`, `PUT`, `DELETE /clubs/{id}` | View a club, or edit or delete it (owner) |
 | `GET /me/clubs` | Clubs I'm in or asked to join |
@@ -379,6 +382,7 @@ The server needs these settings to send them. Without `APNS_KEY` it sends nothin
 | `snapshot` | All known `locations`. Comes first, and again if the phone fell behind. Replace the whole map |
 | `locations` | The `locations` that changed, at most once a second. This includes the rider's own |
 | `signal` | Someone sent the `signal` |
+| `signal_over` | The rider took back the signal with this `id`. Take it off the map |
 | `members_changed` | The riders, their roles or the regroup point changed. Load the ride again, and take riders who are gone off the map |
 | `ride_ended` | The ride is over. The connection closes |
 | `removed` | This rider is no longer in the ride. The connection closes |
@@ -395,6 +399,7 @@ Send `{"id": "...", "type": "help", "lat": 19.05, "lng": 72.82}`. The type is `f
 - The app makes a new UUID for `id`. If no reply comes, send the same signal with the same `id` until one does. The group is told only once.
 - The location is saved only for help, and it is optional. It is hidden once the ride is over.
 - The host can see the emergency contacts of a rider who sent help, during the ride and for 24 hours after it.
+- A rider can take their own signal back. After help the group is told that they are OK now, and the host can no longer see the contacts.
 - Everyone else in the ride also gets a notification, so it reaches phones without the live map open.
 
 ### Limits

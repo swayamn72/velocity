@@ -91,6 +91,10 @@ pub fn router(state: AppState) -> Router {
             "/rides/{id}/signals",
             get(signals::list).post(signals::send),
         )
+        .route(
+            "/rides/{id}/signals/{signal_id}",
+            delete(signals::take_back),
+        )
         .route("/rides/{id}/leave", post(members::leave))
         .route(
             "/rides/{id}/regroup",

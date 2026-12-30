@@ -93,7 +93,7 @@ pub async fn send(
     .await?;
     if let Some(signal) = new {
         state.live.signal(ride_id, &signal);
-        notify_group(&state, ride_id, &signal).await;
+        notify(&state, ride_id, signal.user_id, signal.id, &signal.kind).await;
         return Ok((StatusCode::CREATED, Json(signal)));
     }
 
@@ -113,41 +113,70 @@ pub async fn send(
 }
 
 /// For phones that don't have the live map open.
-async fn notify_group(state: &AppState, ride_id: Uuid, signal: &Signal) {
+async fn notify(state: &AppState, ride_id: Uuid, sender: Uuid, id: Uuid, news: &str) {
     let found: sqlx::Result<(Option<String>, String)> = sqlx::query_as(
         "SELECT u.name, r.title FROM users u, rides r WHERE u.id = $1 AND r.id = $2",
     )
-    .bind(signal.user_id)
+    .bind(sender)
     .bind(ride_id)
     .fetch_one(&state.database)
     .await;
     // The signal itself is already sent, so a problem here must not look like a failure.
     let Ok((name, ride)) = found else { return };
     let name = name.unwrap_or_else(|| "A rider".to_owned());
-    let title = match signal.kind.as_str() {
+    let title = match news {
         "fuel" => format!("{name} needs fuel"),
         "stop" => format!("{name} wants to stop"),
+        "help_over" => format!("{name} is OK now"),
         _ => format!("{name} needs help"),
     };
     let to = To::Group {
         ride_id,
-        except: signal.user_id,
+        except: sender,
     };
     let notification = Notification {
         opens: Opens::Ride(ride_id),
-        kind: if signal.kind == "help" {
+        kind: if news.starts_with("help") {
             push::Kind::Help
         } else {
             push::Kind::Signals
         },
         title,
         body: ride,
-        id: signal.id,
+        // The same ID replaces "needs help" on the phones that already show it.
+        id,
     };
     state.push.send(&state.database, to, notification);
 }
 
-/// `GET /rides/{id}/signals`: the last 100, newest first. The app loads them after it
+/// `DELETE /rides/{id}/signals/{signalId}`: the rider takes their own signal back. After help
+/// the group is told that they are OK, because people may already be on their way.
+pub async fn take_back(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    PathPart((ride_id, id)): PathPart<(Uuid, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    check_member(&state, ride_id, user.user_id).await?;
+    let kind: Option<String> = sqlx::query_scalar(
+        "UPDATE ride_signals SET over_at = now()
+         WHERE id = $1 AND ride_id = $2 AND user_id = $3 AND over_at IS NULL RETURNING type",
+    )
+    .bind(id)
+    .bind(ride_id)
+    .bind(user.user_id)
+    .fetch_optional(&state.database)
+    .await?;
+    // Doing it twice is fine. The reply to the first try may have been lost.
+    if let Some(kind) = kind {
+        state.live.signal_over(ride_id, id);
+        if kind == "help" {
+            notify(&state, ride_id, user.user_id, id, "help_over").await;
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /rides/{id}/signals`: the last 100, newest first. Those that were taken back are left out. The app loads them after it
 /// reconnects. Locations are only shown while the ride is live.
 pub async fn list(
     State(state): State<AppState>,
@@ -159,7 +188,7 @@ pub async fn list(
         "SELECT id, user_id, type,
              CASE WHEN $2 THEN ST_Y(location::geometry) END AS lat,
              CASE WHEN $2 THEN ST_X(location::geometry) END AS lng, created_at
-         FROM ride_signals WHERE ride_id = $1 ORDER BY created_at DESC LIMIT 100",
+         FROM ride_signals WHERE ride_id = $1 AND over_at IS NULL ORDER BY created_at DESC LIMIT 100",
     )
     .bind(ride_id)
     .bind(live)
@@ -169,7 +198,8 @@ pub async fn list(
 }
 
 /// `GET /rides/{id}/members/{userId}/contacts`: the emergency contacts of a rider who asked
-/// for help. Only for the host, during the ride and for a day after it.
+/// for help. Only for the host, during the ride and for a day after it, and no longer once the
+/// rider said that they are OK.
 pub async fn emergency_contacts(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -179,6 +209,7 @@ pub async fn emergency_contacts(
         "SELECT EXISTS (
              SELECT FROM rides r JOIN ride_signals s ON s.ride_id = r.id
              WHERE r.id = $1 AND r.host_id = $2 AND s.user_id = $3 AND s.type = 'help'
+               AND s.over_at IS NULL
                AND (r.status = 'live' OR r.ended_at > now() - interval '1 day'))",
     )
     .bind(ride_id)
