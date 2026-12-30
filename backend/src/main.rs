@@ -6,6 +6,7 @@ mod database;
 mod error;
 mod limits;
 mod live;
+mod maps;
 mod profile;
 mod push;
 mod rides;
@@ -20,6 +21,7 @@ use auth::provider::{Company, Provider};
 use config::Config;
 use limits::{LoginLimits, RequestLimits};
 use live::Live;
+use maps::Maps;
 use push::Push;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -43,6 +45,7 @@ async fn main() -> anyhow::Result<()> {
         limits: RequestLimits::default(),
         logins: LoginLimits::new(config.address_header),
         push: Push::new(config.push),
+        maps: Maps::new(config.maps, config.map_credits_per_day),
     };
     tokio::spawn(database::clean_up_every_minute(state.clone()));
 

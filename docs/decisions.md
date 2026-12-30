@@ -9,7 +9,7 @@
 7. **Rides are found by distance** from the start point, not by city. The search uses a rough start point, moved to a grid of about 2 km, so nobody can work out the exact one.
 8. **Google login, plus Apple login on iPhone.** There are no phone numbers or SMS codes. Apple usually requires its own login next to Google's. It stays off until there is a paid Apple Developer account.
 9. **The iPhone app is built on GitHub's Macs,** because we have no Mac. A build starts only when we push a tag such as `iphone-1`, after a batch of features. It runs the tests and takes pictures of the screens. The repository is public, so this is free.
-10. **Apple Maps on iPhone.** It is built in and free, and needs no account.
+10. **One map for both phones.** MapLibre draws the map of OpenFreeMap in our own colours. The backend asks Geoapify for places and roads, so the key stays secret and we can switch companies without a new app. Apple allows its search and routes only on Apple's own map and not in our database, and it has no map for Android. The iPhone app still uses Apple Maps until its new design is built.
 11. **Invites are codes and QR codes, not web links,** for now. Links that open the app need a website and a paid Apple Developer account.
 12. **Locations are sent every 3 seconds when moving and every 30 when stopped.** It saves battery and data. Speed is never sent.
 13. **Crash detection is off by default** until it is tested on real roads. It asks the group for help, never emergency services.
@@ -30,3 +30,5 @@
 28. **A rider the host invites personally is in as soon as they say yes,** because the host already chose them. Codes, links and public rides still need the host's approval.
 29. **Riders are found by name or username,** never by email or phone number. Blocked riders can't find each other.
 30. **Help always makes a sound,** and so does a ride that starts or is cancelled. Riders choose the rest. Likes and comments are off at first.
+31. **The planned road is saved once per ride,** so that everyone follows the same one and a big group costs no more than one rider. Only a wrong turn needs a new route.
+32. **The map company never learns who asks.** For searches it gets a position rounded to about 10 km, and for nearby places about 1 km. A route needs the exact places.

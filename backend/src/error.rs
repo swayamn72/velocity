@@ -37,6 +37,8 @@ pub enum ApiError {
     GoogleUnavailable,
     InvalidAppleToken,
     AppleUnavailable,
+    NoRoute,
+    MapsUnavailable,
     Internal,
 }
 
@@ -71,6 +73,8 @@ impl IntoResponse for ApiError {
             Self::GoogleUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "google_unavailable"),
             Self::InvalidAppleToken => (StatusCode::UNAUTHORIZED, "invalid_apple_token"),
             Self::AppleUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "apple_unavailable"),
+            Self::NoRoute => (StatusCode::NOT_FOUND, "no_route"),
+            Self::MapsUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "maps_unavailable"),
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
         };
         (status, Json(json!({ "error": name }))).into_response()

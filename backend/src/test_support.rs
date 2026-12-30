@@ -4,6 +4,7 @@ use crate::app::{AppState, router};
 use crate::auth::provider::{Company, Provider};
 use crate::limits::{LoginLimits, RequestLimits};
 use crate::live::Live;
+use crate::maps::Maps;
 use crate::push::Push;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
@@ -55,6 +56,12 @@ impl TestApp {
         Self::with_push(database, Push::default())
     }
 
+    pub fn with_maps(database: PgPool, maps: Maps) -> Self {
+        let mut app = Self::new(database);
+        app.state.maps = maps;
+        app
+    }
+
     pub fn with_push(database: PgPool, push: Push) -> Self {
         let mut public_key = Jwk::from_encoding_key(&google_key(), Algorithm::RS256).unwrap();
         public_key.common.key_id = Some(KEY_ID.to_owned());
@@ -74,6 +81,7 @@ impl TestApp {
             limits: RequestLimits::default(),
             logins: LoginLimits::new(Some("x-forwarded-for".to_owned())),
             push,
+            maps: Maps::new(None, 0),
         };
         Self { state }
     }

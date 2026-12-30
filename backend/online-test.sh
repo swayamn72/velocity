@@ -8,6 +8,13 @@ PATH="$PATH:/c/Program Files (x86)/cloudflared"
 docker compose up -d --wait
 cargo build --release
 
+# Our own secrets, such as GEOAPIFY_KEY for searching places and roads. Git ignores this file.
+if [ -f .env ]; then
+    set -a
+    . ./.env
+    set +a
+fi
+
 # The key in .cargo/config.toml is public, so with it anyone could log in as anyone.
 AUTH_SECRET=$(openssl rand -hex 32)
 export AUTH_SECRET

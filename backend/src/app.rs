@@ -2,10 +2,11 @@ use crate::auth::{self, provider::Provider};
 use crate::community::{self, clubs, photos, posts};
 use crate::limits::{LoginLimits, RequestLimits, limit_failed_logins};
 use crate::live::{Live, signals, socket};
+use crate::maps::{self, Maps};
 use crate::profile::{self, bikes, contacts, reminders};
 use crate::push::{self, Push, settings};
 use crate::rides::{
-    self, badges, expenses, invites, level, members, on_the_road, search, status, totals,
+    self, badges, expenses, invites, level, members, on_the_road, route, search, status, totals,
 };
 use crate::safety::{self, moderation};
 use axum::Router;
@@ -27,6 +28,7 @@ pub struct AppState {
     pub limits: RequestLimits,
     pub logins: LoginLimits,
     pub push: Push,
+    pub maps: Maps,
 }
 
 /// Lists the server's routes. Tests use this same function without a real network port.
@@ -103,11 +105,16 @@ pub fn router(state: AppState) -> Router {
             "/rides/{id}/expenses/{expense_id}",
             delete(expenses::remove),
         )
+        .route("/rides/{id}/route", get(route::show))
         .route("/rides/{id}/start", post(status::start))
         .route("/rides/{id}/end", post(status::end))
         .route("/rides/{id}/cancel", post(status::cancel))
         .route("/invites/{code}", get(members::show_invite))
         .route("/invites/{code}/join", post(members::join_by_invite))
+        .route("/maps/search", post(maps::search))
+        .route("/maps/name", post(maps::name))
+        .route("/maps/nearby", post(maps::nearby))
+        .route("/maps/route", post(maps::route))
         .route("/riders/search", post(community::find_riders))
         .route("/riders/{id}", get(community::show_rider))
         .route(

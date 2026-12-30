@@ -7,6 +7,7 @@
 //! - `status`: starting, ending and cancelling
 //! - `on_the_road`: the regroup point and the distance of each rider
 //! - `stops`: planned stops on the way
+//! - `route`: the road through all places
 //! - `totals`: how much someone has ridden, and `badges` for it
 //! - `level`: XP and levels
 //! - `expenses`: splitting what the ride cost
@@ -22,6 +23,7 @@ pub mod level;
 mod matching;
 pub mod members;
 pub mod on_the_road;
+pub mod route;
 pub mod search;
 pub mod status;
 mod stops;

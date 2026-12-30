@@ -11,7 +11,7 @@ Plan rides, ride together and find your riding community.
 
 ## Status
 
-- **Backend:** Google and Apple login, profiles, rides, search, blocking, reporting, the live map, signals, clubs, following and notifications work. Sending notifications needs a key from a paid Apple Developer account.
+- **Backend:** Google and Apple login, profiles, rides, search, blocking, reporting, the live map, signals, clubs, following, notifications, and finding places and roads work. Sending notifications needs a key from a paid Apple Developer account.
 - **iPhone app:** everything the backend can do, plus ride recaps, bike reminders and nearby fuel and repair. It has only run with made-up data in a simulator. Google login is set up but nobody has logged in for real yet, and the live map needs testing on a real iPhone.
 - **Android app:** login, creating, finding and joining rides, invitations with a QR code, requests and the profile. Clubs, posts, the live map and the walkie-talkie follow. Google login needs its own Android ID in Google Cloud first.
 
@@ -26,7 +26,7 @@ cargo run
 
 On first start the server creates the tables. Then open http://localhost:8080/health, which should say `ok`.
 
-For hosting, build `backend/Dockerfile` and set `DATABASE_URL`, `AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `APPLE_APP_ID`. `docs/api.md` lists the settings for notifications.
+For hosting, build `backend/Dockerfile` and set `DATABASE_URL`, `AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `APPLE_APP_ID`. `docs/api.md` lists the settings for maps and notifications.
 
 Run the tests with `cargo test`. The database must be running. Each test gets its own temporary database, so your data is not touched.
 

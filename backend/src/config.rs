@@ -1,3 +1,4 @@
+use crate::maps::geoapify::{self, Geoapify};
 use crate::push::apple::{self, Apple};
 use anyhow::{Context, ensure};
 use base64::prelude::{BASE64_STANDARD, Engine};
@@ -18,6 +19,10 @@ pub struct Config {
     pub address_header: Option<String>,
     /// Sends notifications to iPhones. Without it, nothing is sent.
     pub push: Option<Apple>,
+    /// Finds places and roads. Without it, the apps can't search or show the way.
+    pub maps: Option<Geoapify>,
+    /// Stops a mistake from becoming expensive. The free plan has 3,000 credits a day.
+    pub map_credits_per_day: u32,
 }
 
 impl Config {
@@ -37,9 +42,26 @@ impl Config {
             google_client_id: required("GOOGLE_CLIENT_ID")?,
             address_header: env::var("CLIENT_ADDRESS_HEADER").ok(),
             push: push(&apple_app_id)?,
+            maps: maps()?,
+            map_credits_per_day: match env::var("GEOAPIFY_CREDITS_PER_DAY") {
+                Ok(credits) => credits
+                    .parse()
+                    .context("GEOAPIFY_CREDITS_PER_DAY is not a number")?,
+                Err(_) => 3000,
+            },
             apple_app_id,
         })
     }
+}
+
+/// `GEOAPIFY_KEY` is a real secret.
+fn maps() -> anyhow::Result<Option<Geoapify>> {
+    let key = env::var("GEOAPIFY_KEY").unwrap_or_default();
+    if key.is_empty() {
+        tracing::warn!("GEOAPIFY_KEY is not set, so places and roads can't be found");
+        return Ok(None);
+    }
+    Ok(Some(Geoapify::new(geoapify::URL, key)?))
 }
 
 /// `APNS_KEY` is the text of the key file from Apple. It is a real secret.

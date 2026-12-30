@@ -62,7 +62,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `too_many_expenses` | 409 | A ride can have 100 costs |
 | `too_many_reports` | 429 | 20 reports a day |
 | `too_many_signals` | 429 | 20 signals a minute |
-| `too_many_requests` | 429 | 300 requests a minute. Wait a moment and try again |
+| `too_many_requests` | 429 | 300 requests a minute, or 300 map credits a day. Wait and try again |
 | `age_not_confirmed` | 403 | Confirm being 18 or older first |
 | `cannot_join` | 403 | The host declined or removed this rider |
 | `host_cannot_leave` | 409 | End or cancel the ride instead |
@@ -80,6 +80,8 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `google_unavailable` | 503 | The backend could not reach Google. Try again |
 | `invalid_apple_token` | 401 | The same for an Apple login |
 | `apple_unavailable` | 503 | The backend could not reach Apple. Try again |
+| `no_route` | 404 | No road for motorcycles connects these places |
+| `maps_unavailable` | 503 | The map service doesn't answer, or today's credits are used |
 | `internal` | 500 | Our mistake. Details are in the server log |
 
 ## Profile
@@ -129,6 +131,7 @@ A failed request replies with a short name, such as `{"error": "not_logged_in"}`
 | `POST /rides/{id}/start`, `/end`, `/cancel` | Host controls the ride |
 | `POST`, `GET /rides/{id}/signals` | Send fuel, stop or help, or see the last 100, newest first |
 | `GET /rides/{id}/members/{userId}/contacts` | Host sees the emergency contacts of a rider who sent help |
+| `GET /rides/{id}/route` | The road through all places, for approved riders. See Maps |
 | `PUT`, `DELETE /rides/{id}/regroup` | Host or lead sets where the group meets, or clears it |
 | `PUT /rides/{id}/my-distance` | Save how far this rider rode. Send `{"distance_m": 84200}` |
 
@@ -202,6 +205,38 @@ The reply is `{"rides": [...], "next": ...}` with 20 rides a page, soonest first
 - The regroup point is `{"lat", "lng", "name"}`. It can be set only while the ride is live, and disappears from `details` when it ends.
 - The phone measures the distance itself, because the backend keeps no locations. It can be sent while the ride is live and for 7 days after, and sending it again replaces it. Riders in the ride see each other's distance in `members`.
 - Deleting an account cancels or ends the rides it hosts and leaves the others.
+
+## Maps
+
+The backend asks Geoapify, so that the key stays secret. Set `GEOAPIFY_KEY`, and `GEOAPIFY_CREDITS_PER_DAY` if the plan has more than 3,000 credits. Without a key these requests reply `maps_unavailable`. The apps must show "Powered by Geoapify" and "© OpenStreetMap contributors".
+
+| Request | JSON to send | Reply |
+|---|---|---|
+| `POST /maps/search` | `{"text": "tiger", "near": {"lat": 19.06, "lng": 72.83}}`, `near` is optional | Up to 8 places: `[{"lat", "lng", "name", "address", "area"}]` |
+| `POST /maps/name` | `{"lat": 19.06, "lng": 72.83}` | `{"name", "address", "area"}` for a pin on the map, or `null` |
+| `POST /maps/nearby` | `{"kind": "fuel", "lat": 19.06, "lng": 72.83}`, or `food`, `repair`, `hospital` | Up to 20 places within about 30 km, closest first, also with `phone`, `opening_hours` and `distance_m` |
+| `POST /maps/route` | `{"places": [{"lat": 19.06, "lng": 72.83}, ...]}`, 2 to 12 places | A route |
+| `GET /rides/{id}/route` | Nothing | The saved route of the ride |
+
+```json
+{
+  "meters": 83200, "seconds": 7380,
+  "line": "_p~iF~ps|U_ulLnnqC",
+  "legs": [{ "meters": 83200, "seconds": 7380, "ends_at": 2140 }],
+  "turns": [{
+    "at": 412, "kind": "left", "text": "Turn left onto Khopoli Road.",
+    "road": "Khopoli Road", "exit": null, "meters": 9100, "seconds": 610
+  }]
+}
+```
+
+- `line` is Google's "encoded polyline" format with 5 decimals. `at` and `ends_at` count its points from 0.
+- `legs` go from each place to the next.
+- `kind` is `start`, `straight`, `slight_left`, `left`, `sharp_left`, the same for `right`, `turn_around`, `keep_left`, `keep_right`, `exit_left`, `exit_right`, `merge`, `roundabout` (`exit` says which one), `ferry` or `arrive`.
+- `seconds` has no breaks and no traffic.
+- The route of a ride is made when someone first asks for it, and again after the host changes a place.
+- Answers are remembered for a day. A search waits until the rider stops typing for a moment, because each new one costs a credit.
+- After a wrong turn, the app asks `/maps/route` for a way from the rider to the places that are left.
 
 ## After the ride
 
