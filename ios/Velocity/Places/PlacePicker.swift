@@ -84,7 +84,8 @@ struct PlacePicker: View {
             }
         }
         return VelocityMap(
-            focus: focus, focusCount: focusCount, markers: [spot].compactMap(\.self), onDrag: { isTyping = false },
+            focus: focus, focusCount: focusCount, markers: [spot].compactMap(\.self),
+            onDrag: { isTyping = false },
             onStop: { point, zoom in
                 // When zoomed far out, the pin isn't on a real choice.
                 let new = zoom > 10 ? point : nil

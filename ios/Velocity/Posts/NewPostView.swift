@@ -36,16 +36,17 @@ struct NewPostView: View {
                 PhotosPicker(selection: $item, matching: .images) {
                     HStack {
                         Symbol(.photo)
-                        Text(photo == nil ? "Add a photo" : "Change photo")
+                        Text(hasPhoto ? "Change photo" : "Add a photo")
                     }
                 }
                 .buttonStyle(.go(.quiet))
-                if photo != nil {
+                if hasPhoto {
                     RoundButton(icon: .trash, name: "Remove photo", size: 54) { item = nil }
                 }
             }
             if !rides.isEmpty {
-                ChipPicker(selection: $rideId, choices: [UUID?.none] + rides.map(\.id).map(Optional.some)) { id in
+                let choices = [UUID?.none] + rides.map(\.id).map(Optional.some)
+                ChipPicker(selection: $rideId, choices: choices) { id in
                     rides.first { $0.id == id }?.title ?? "No ride"
                 }
                 .named("About this ride")
@@ -62,6 +63,7 @@ struct NewPostView: View {
         .errorAlert($error)
     }
 
+    private var hasPhoto: Bool { photo != nil }
     private var canPost: Bool {
         (!text.isBlank || photo != nil) && text.count <= 1000 && !isLoadingPhoto
     }

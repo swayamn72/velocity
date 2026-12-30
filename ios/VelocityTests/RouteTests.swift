@@ -98,8 +98,10 @@ struct RouteTests {
         let items = try #require(URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems)
         #expect(items.first { $0.name == "destination" }?.value == "19.02,72.8")
         #expect(items.first { $0.name == "waypoints" }?.value == "19.0,72.8|19.01,72.8")
+        // Google allows nine places on the way.
         let many = try #require(GoogleMaps.way(through: north + north))
-        #expect(many.absoluteString.count(where: { $0 == "|" }) <= 8)
+        let query = try #require(URLComponents(url: many, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(query.first { $0.name == "waypoints" }?.value?.split(separator: "|").count == 9)
     }
 
     @Test func theGapSaysWhoIsInFront() {
