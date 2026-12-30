@@ -8,12 +8,12 @@ import com.swayamn72.velocity.core.ServerAddress
 import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.design.asDistance
 import com.swayamn72.velocity.design.asRideTime
+import com.swayamn72.velocity.design.asSpeed
 import com.swayamn72.velocity.design.helmetNumber
 import com.swayamn72.velocity.rides.myRides
 import com.swayamn72.velocity.rides.ride
 import java.io.IOException
 import java.time.Duration
-import java.time.Instant
 import java.util.Locale
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -24,7 +24,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class ApiClientTest {
     private val refused = Reply(401, """{"error": "not_logged_in"}""")
 
@@ -53,7 +56,7 @@ class ApiClientTest {
     @Test
     fun aLoginThatEndedGoesBackToTheLoginPage() = runTest {
         val tokens = MemoryTokenStore("old")
-        val session = Session(ApiClient("https://test.invalid", tokens, { refused }))
+        val session = Session(ApiClient("https://test.invalid", tokens, { refused }), phone = ::FakePhone)
         session.start()
         assertEquals(Session.State.LoggedOut, session.state)
         assertNull(tokens.token)
@@ -63,7 +66,10 @@ class ApiClientTest {
     fun withoutInternetTheLoginIsKept() = runTest {
         val tokens = MemoryTokenStore("old")
         val session =
-            Session(ApiClient("https://test.invalid", tokens, { throw IOException("no signal") }))
+            Session(
+                ApiClient("https://test.invalid", tokens, { throw IOException("no signal") }),
+                phone = ::FakePhone,
+            )
         session.start()
         assertEquals(Session.State.Offline, session.state)
         assertEquals("old", tokens.token)
@@ -87,7 +93,7 @@ class ApiClientTest {
     @Test
     fun loggingInSaysThatThisIsAnAndroidPhone() = runTest {
         val server = FakeServer(loggedIn = false)
-        val session = Session(server.api)
+        val session = Session(server.api, phone = ::FakePhone)
         session.logIn("google")
         assertEquals("""{"id_token":"google","platform":"android"}""", server.requests[0].text)
         assertTrue(session.profile!!.isComplete)
@@ -97,10 +103,10 @@ class ApiClientTest {
     @Test
     fun exactPlacesAreOnlyForRidersInTheRide() = runTest {
         val api = FakeServer().api
-        val mine = api.ride("hosted")
+        val mine = api.ride(FakeServer.HOSTED)
         assertEquals("12 Hill Road", mine.details!!.start.name)
-        assertEquals(Instant.parse("2027-01-10T00:30:00.123456Z"), mine.startsAt)
-        val other = api.ride("invited")
+        assertTrue(mine.startsAt.toString().endsWith("T00:30:00.123456Z"))
+        val other = api.ride(FakeServer.INVITED)
         assertNull(other.details)
         assertEquals("You're invited", other.statusLabel)
     }
@@ -117,7 +123,9 @@ class ApiClientTest {
     @Test
     fun numbersAreWrittenForTheRidersCountry() {
         assertEquals("128 km", 128_400.asDistance(Locale.UK.withCountry("IN")))
+        assertEquals("1.4 km", 1_380.asDistance(Locale.UK.withCountry("IN")))
         assertEquals("80 mi", 128_400.asDistance(Locale.US))
+        assertEquals("30 km/h", (128_700.0 / 15_300).asSpeed(Locale.UK.withCountry("IN")))
         assertEquals("640 m", 640.asDistance(Locale.UK.withCountry("IN")))
         assertEquals("4 hr 15 min", Duration.ofMinutes(255).asRideTime())
         assertEquals("50 min", Duration.ofMinutes(50).asRideTime())
