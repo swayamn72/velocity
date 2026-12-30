@@ -233,9 +233,10 @@ The backend asks Geoapify, so that the key stays secret. Set `GEOAPIFY_KEY`, and
 - `line` is Google's "encoded polyline" format with 5 decimals. `at` and `ends_at` count its points from 0.
 - `legs` go from each place to the next.
 - `kind` is `start`, `straight`, `slight_left`, `left`, `sharp_left`, the same for `right`, `turn_around`, `keep_left`, `keep_right`, `exit_left`, `exit_right`, `merge`, `roundabout` (`exit` says which one), `ferry` or `arrive`.
-- `seconds` has no breaks and no traffic.
+- `seconds` is for a normal day, without breaks. It doesn't know the traffic of the moment.
+- Routes stay off ferries, and off roads where motorcycles are not allowed.
 - The route of a ride is made when someone first asks for it, and again after the host changes a place.
-- Answers are remembered for a day. A search waits until the rider stops typing for a moment, because each new one costs a credit.
+- Answers are remembered for a day. A search waits until the rider stops typing for a moment, because each new one costs 1 or 2 credits.
 - After a wrong turn, the app asks `/maps/route` for a way from the rider to the places that are left.
 
 ## After the ride

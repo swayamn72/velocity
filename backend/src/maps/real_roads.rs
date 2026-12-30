@@ -1,13 +1,19 @@
 //! Asks the real Geoapify about real roads and places around Mumbai and Lonavala, to see how
-//! good its data is. It needs our key and uses about 50 credits, so it only runs when asked:
+//! good its data is. It needs our key and uses about 100 credits, so it only runs when asked:
 //! `cargo test real_roads -- --ignored --nocapture`
 
 use super::geoapify::{Geoapify, URL};
-use super::{Kind, Point};
+use super::{Kind, Maps, Point};
+use uuid::Uuid;
 
 const BANDRA: Point = Point {
     lat: 19.0596,
     lng: 72.8295,
+};
+/// Next to a pier, so a route could take a boat.
+const GATEWAY: Point = Point {
+    lat: 18.9220,
+    lng: 72.8347,
 };
 const LONAVALA: Point = Point {
     lat: 18.7546,
@@ -42,7 +48,8 @@ const MALSHEJ: Point = Point {
 #[ignore = "asks the real Geoapify"]
 async fn around_mumbai_and_lonavala() {
     let key = std::env::var("GEOAPIFY_KEY").expect("set GEOAPIFY_KEY");
-    let geoapify = Geoapify::new(URL, key).unwrap();
+    let maps = Maps::new(Some(Geoapify::new(URL, key).unwrap()), 1000);
+    let rider = Uuid::nil();
 
     println!("\nROADS");
     for (name, places) in [
@@ -51,13 +58,14 @@ async fn around_mumbai_and_lonavala() {
             "Bandra - Khopoli - Lonavala",
             vec![BANDRA, KHOPOLI, LONAVALA],
         ),
+        ("Bandra - Gateway of India", vec![BANDRA, GATEWAY]),
         ("Bandra - Pune", vec![BANDRA, PUNE]),
         ("Pune - Mahabaleshwar", vec![PUNE, MAHABALESHWAR]),
         ("Bandra - Alibag", vec![BANDRA, ALIBAG]),
         ("Bandra - Nashik", vec![BANDRA, NASHIK]),
         ("Bandra - Malshej Ghat", vec![BANDRA, MALSHEJ]),
     ] {
-        match geoapify.route(&places).await {
+        match maps.route(rider, &places).await {
             Ok(route) => {
                 let roads: Vec<_> = route.turns.iter().filter_map(|t| t.road.as_ref()).collect();
                 let unnamed = route.turns.len() - roads.len();
@@ -105,8 +113,11 @@ async fn around_mumbai_and_lonavala() {
         "Kashid Beach",
         "Matheran",
         "Tamhini Ghat",
+        "khop",
+        "marine dr",
+        "mahabal",
     ] {
-        match geoapify.search(text, Some(BANDRA)).await {
+        match maps.search(rider, text, Some(BANDRA)).await {
             Ok(places) => {
                 println!("{text}: {} found", places.len());
                 for place in places.iter().take(3) {
@@ -130,7 +141,7 @@ async fn around_mumbai_and_lonavala() {
         ("Malshej", MALSHEJ),
     ] {
         for kind in [Kind::Fuel, Kind::Food, Kind::Repair, Kind::Hospital] {
-            match geoapify.nearby(kind, point).await {
+            match maps.nearby(rider, kind, point).await {
                 Ok(places) => {
                     let closest: Vec<_> = places
                         .iter()
@@ -157,8 +168,8 @@ async fn around_mumbai_and_lonavala() {
         ("Tiger Point", LONAVALA),
         ("Pune", PUNE),
     ] {
-        match geoapify.name_of(point).await {
-            Ok(places) => match places.first() {
+        match maps.name_of(rider, point).await {
+            Ok(place) => match &*place {
                 Some(place) => println!("{name}: {} | {:?}", place.name, place.area),
                 None => println!("{name}: nothing"),
             },

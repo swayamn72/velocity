@@ -17,19 +17,54 @@ type Questions = Arc<Mutex<Vec<HashMap<String, String>>>>;
 /// Plays the part of Geoapify, in the format of the examples in its documentation.
 /// There is no road to places south of the equator, and it breaks north of 50 degrees.
 pub async fn fake_geoapify() -> (Geoapify, Questions) {
-    async fn places(
+    /// Like the real one, it knows only hotels in another city for "marine drive".
+    async fn complete(
+        State(questions): State<Questions>,
+        Query(question): Query<HashMap<String, String>>,
+    ) -> Json<Value> {
+        let hotel = json!({ "lat": 19.79, "lon": 85.83, "name": "Swosti Premium",
+            "street": "Marine Drive Road", "city": "Puri", "state": "Odisha" });
+        let tiger = |lat: f64, name: &str| {
+            json!({ "lat": lat, "lon": 73.4062, "name": name,
+                "street": "Ambi Valley Road", "county": "Mawal Subdistrict",
+                "state": "Maharashtra", "address_line2": "Ambi Valley Road, - 402114, MH" })
+        };
+        let results = if question["text"].starts_with("marine") {
+            json!([hotel])
+        } else {
+            json!([
+                tiger(15.4, "Kali Tiger Reserve"),
+                tiger(18.7546, "Tiger Point"),
+                tiger(18.7549, "Tiger point"),
+            ])
+        };
+        questions.lock().unwrap().push(question);
+        Json(json!({ "results": results }))
+    }
+    async fn find(
         State(questions): State<Questions>,
         Query(question): Query<HashMap<String, String>>,
     ) -> Json<Value> {
         questions.lock().unwrap().push(question);
         Json(json!({ "results": [
-            { "lat": 18.7546, "lon": 73.4062, "name": "Tiger Point", "result_type": "amenity",
-              "address_line1": "Tiger Point", "address_line2": "Lonavala, Maharashtra, India",
-              "city": "Lonavala", "county": "Pune" },
-            { "lat": 19.0544, "lon": 72.8402, "result_type": "street",
-              "address_line1": "Hill Road", "address_line2": "Mumbai, Maharashtra, India",
-              "suburb": "Bandra West", "city": "Mumbai" },
-        ], "query": { "text": "something" } }))
+            { "lat": 18.9442, "lon": 72.8237, "name": "Marine Drive", "suburb": "C Ward",
+              "street": "Marine Drive", "city": "Mumbai", "state": "Maharashtra" },
+        ] }))
+    }
+    async fn reverse(
+        State(questions): State<Questions>,
+        Query(question): Query<HashMap<String, String>>,
+    ) -> Json<Value> {
+        let away = if question["lat"] == "18.7546" {
+            20.5
+        } else {
+            80.0
+        };
+        questions.lock().unwrap().push(question);
+        Json(json!({ "results": [
+            { "lat": 18.7547, "lon": 73.4063, "name": "Udipi Refreshment", "distance": away,
+              "street": "Old Highway", "city": "Lonavala", "state": "Maharashtra" },
+        ] }))
     }
     async fn nearby(
         State(questions): State<Questions>,
@@ -47,7 +82,7 @@ pub async fn fake_geoapify() -> (Geoapify, Questions) {
         Json(json!({ "type": "FeatureCollection", "features": [
             feature(Some("HP Khopoli"), 18.8, json!({ "address_line2": "Khopoli" })),
             feature(Some("Indian Oil"), 18.76, json!({
-                "opening_hours": "24/7", "contact": { "phone": "+91 22 1234 5678" } })),
+                "opening_hours": "24/7", "contact": { "phone": 912212345678_u64 } })),
             feature(None, 18.75, json!({})),
         ] }))
     }
@@ -101,8 +136,9 @@ pub async fn fake_geoapify() -> (Geoapify, Questions) {
     }
     let questions = Questions::default();
     let routes = Router::new()
-        .route("/v1/geocode/autocomplete", get(places))
-        .route("/v1/geocode/reverse", get(places))
+        .route("/v1/geocode/autocomplete", get(complete))
+        .route("/v1/geocode/search", get(find))
+        .route("/v1/geocode/reverse", get(reverse))
         .route("/v2/places", get(nearby))
         .route("/v1/routing", get(road))
         .with_state(questions.clone());
@@ -140,13 +176,14 @@ async fn places_are_found_by_name_and_remembered(database: PgPool) {
 
     let search = json!({ "text": " Tiger ", "near": { "lat": 19.0596, "lng": 72.8295 } });
     let places = ask(&asha, "search", search).await;
+    // The one that starts with "Tiger" comes first, and only once.
     assert_eq!(
         places,
         json!([
             { "lat": 18.7546, "lng": 73.4062, "name": "Tiger Point",
-              "address": "Lonavala, Maharashtra, India", "area": "Lonavala" },
-            { "lat": 19.0544, "lng": 72.8402, "name": "Hill Road",
-              "address": "Mumbai, Maharashtra, India", "area": "Bandra West" },
+              "address": "Ambi Valley Road, Mawal, Maharashtra", "area": "Mawal" },
+            { "lat": 15.4, "lng": 73.4062, "name": "Kali Tiger Reserve",
+              "address": "Ambi Valley Road, Mawal, Maharashtra", "area": "Mawal" },
         ])
     );
 
@@ -166,15 +203,38 @@ async fn places_are_found_by_name_and_remembered(database: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_search_that_finds_nothing_good_looks_further(database: PgPool) {
+    let (app, questions) = app(database).await;
+    let asha = Rider::log_in(&app, "asha").await;
+    let places = ask(&asha, "search", json!({ "text": "Marine Drive" })).await;
+    assert_eq!(
+        places[0],
+        json!({ "lat": 18.9442, "lng": 72.8237, "name": "Marine Drive",
+            "address": "Mumbai, Maharashtra", "area": "Mumbai" })
+    );
+    assert_eq!(places[1]["name"], "Swosti Premium");
+    assert_eq!(questions.lock().unwrap().len(), 2);
+
+    // The hotel in Puri has only some of these words, and is far away.
+    let search = json!({ "text": "marine lines", "near": { "lat": 19.06, "lng": 72.83 } });
+    let places = ask(&asha, "search", search).await;
+    assert_eq!(places.as_array().unwrap().len(), 1);
+    assert_eq!(places[0]["name"], "Marine Drive");
+}
+
+#[sqlx::test]
 async fn a_pin_gets_a_name(database: PgPool) {
     let (app, questions) = app(database).await;
     let asha = Rider::log_in(&app, "asha").await;
     let named = ask(&asha, "name", json!({ "lat": 18.75461, "lng": 73.40622 })).await;
     assert_eq!(
         named,
-        json!({ "name": "Tiger Point", "address": "Lonavala, Maharashtra, India",
+        json!({ "name": "Udipi Refreshment", "address": "Old Highway, Lonavala, Maharashtra",
             "area": "Lonavala" })
     );
+    // 80 metres away it is something else, but still the same street.
+    let named = ask(&asha, "name", json!({ "lat": 18.7554, "lng": 73.40622 })).await;
+    assert_eq!(named["name"], "Old Highway");
     let questions = questions.lock().unwrap();
     assert_eq!(
         (&*questions[0]["lat"], &*questions[0]["lon"]),
@@ -193,7 +253,8 @@ async fn nearby_places_come_closest_first(database: PgPool) {
     // The one without a name is left out.
     assert_eq!(places.as_array().unwrap().len(), 2);
     assert_eq!(places[0]["name"], "Indian Oil");
-    assert_eq!(places[0]["phone"], "+91 22 1234 5678");
+    // It was a number, not text.
+    assert_eq!(places[0]["phone"], "912212345678");
     assert_eq!(places[0]["opening_hours"], "24/7");
     assert_eq!(places[1]["name"], "HP Khopoli");
     let distance = places[0]["distance_m"].as_i64().unwrap();
@@ -260,6 +321,7 @@ async fn a_route_has_one_line_and_its_turns(database: PgPool) {
     let questions = questions.lock().unwrap();
     assert_eq!(questions.len(), 1);
     assert_eq!(questions[0]["mode"], "motorcycle");
+    assert_eq!(questions[0]["avoid"], "ferries");
     assert_eq!(
         questions[0]["waypoints"],
         "38.5,-120.2|40.7,-120.95|43.252,-126.453"
@@ -353,26 +415,24 @@ async fn nobody_can_use_up_all_credits(database: PgPool) {
     let app = TestApp::with_maps(database, maps);
     let asha = Rider::log_in(&app, "asha").await;
     let ravi = Rider::log_in(&app, "ravi").await;
-    let search = |text: String| json!({ "text": text });
+    let pin = |number: u32| json!({ "lat": 10.0 + f64::from(number) / 100.0, "lng": 73.0 });
     for number in 0..RIDER_CREDITS_PER_DAY {
         // The limit on all requests is counted by the minute.
         app.state().limits.reset();
-        ask(&asha, "search", search(format!("place {number}"))).await;
+        ask(&asha, "name", pin(number)).await;
     }
     app.state().limits.reset();
     assert_eq!(
-        asha.send(POST, "/maps/search", search("one more".into()))
-            .await,
+        asha.send(POST, "/maps/name", pin(1000)).await,
         error(StatusCode::TOO_MANY_REQUESTS, "too_many_requests")
     );
     // What is already known costs nothing.
-    ask(&asha, "search", search("place 1".into())).await;
+    ask(&asha, "name", pin(1)).await;
 
     // One credit is left for everyone else, and then the day is over.
-    ask(&ravi, "search", search("one more".into())).await;
+    ask(&ravi, "name", pin(1000)).await;
     assert_eq!(
-        ravi.send(POST, "/maps/search", search("another".into()))
-            .await,
+        ravi.send(POST, "/maps/name", pin(1001)).await,
         unavailable()
     );
 }

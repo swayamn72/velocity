@@ -6,6 +6,7 @@ use crate::error::ApiError;
 use reqwest::{StatusCode, Url};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use std::time::Duration;
 
 pub const URL: &str = "https://api.geoapify.com";
@@ -32,8 +33,23 @@ impl Geoapify {
         })
     }
 
-    pub async fn search(
+    /// Fits half a word too, such as "khop", but misses some places.
+    pub async fn complete(
         &self,
+        text: &str,
+        near: Option<Point>,
+    ) -> Result<Vec<FoundPlace>, ApiError> {
+        self.search("/v1/geocode/autocomplete", text, near).await
+    }
+
+    /// Only for whole words, but finds more.
+    pub async fn find(&self, text: &str, near: Option<Point>) -> Result<Vec<FoundPlace>, ApiError> {
+        self.search("/v1/geocode/search", text, near).await
+    }
+
+    async fn search(
+        &self,
+        path: &str,
         text: &str,
         near: Option<Point>,
     ) -> Result<Vec<FoundPlace>, ApiError> {
@@ -41,17 +57,18 @@ impl Geoapify {
             ("text", text.to_owned()),
             ("filter", COUNTRIES.to_owned()),
             ("lang", "en".to_owned()),
-            ("limit", "8".to_owned()),
+            ("limit", "10".to_owned()),
             ("format", "json".to_owned()),
         ];
         if let Some(near) = near {
             query.push(("bias", format!("proximity:{},{}", near.lng, near.lat)));
         }
-        self.places("/v1/geocode/autocomplete", &query).await
+        let found: Results = self.get(path, &query).await?.map_err(refused)?;
+        Ok(found.results.iter().filter_map(to_place).collect())
     }
 
     /// What is at this point.
-    pub async fn name_of(&self, point: Point) -> Result<Vec<FoundPlace>, ApiError> {
+    pub async fn name_of(&self, point: Point) -> Result<Option<FoundPlace>, ApiError> {
         let query = [
             ("lat", point.lat.to_string()),
             ("lon", point.lng.to_string()),
@@ -59,13 +76,22 @@ impl Geoapify {
             ("limit", "1".to_owned()),
             ("format", "json".to_owned()),
         ];
-        self.places("/v1/geocode/reverse", &query).await
-    }
-
-    async fn places(&self, path: &str, query: &[Pair]) -> Result<Vec<FoundPlace>, ApiError> {
-        let found: Results<Properties> = self.get(path, query).await?.map_err(refused)?;
-        let places = found.results.into_iter();
-        Ok(places.filter_map(Properties::into_place).collect())
+        let found: Results = self
+            .get("/v1/geocode/reverse", &query)
+            .await?
+            .map_err(refused)?;
+        let Some(closest) = found.results.first() else {
+            return Ok(None);
+        };
+        let mut place = to_place(closest);
+        // The name of a shop further away would be wrong for this pin, but its street is right.
+        if closest["distance"].as_f64().is_some_and(|away| away > 50.0)
+            && let Some(place) = &mut place
+            && let Some(street) = text(closest, "street")
+        {
+            place.name = street;
+        }
+        Ok(place)
     }
 
     /// The 20 closest places, because more would cost more credits.
@@ -76,20 +102,8 @@ impl Geoapify {
         }
         #[derive(Deserialize)]
         struct Feature {
-            properties: Nearby,
+            properties: Value,
         }
-        #[derive(Deserialize)]
-        struct Nearby {
-            #[serde(flatten)]
-            place: Properties,
-            opening_hours: Option<String>,
-            contact: Option<Contact>,
-        }
-        #[derive(Deserialize)]
-        struct Contact {
-            phone: Option<String>,
-        }
-
         let categories = match kind {
             Kind::Fuel => "service.vehicle.fuel",
             Kind::Food => "catering.restaurant,catering.cafe,catering.fast_food",
@@ -105,16 +119,11 @@ impl Geoapify {
             ("limit", "20".to_owned()),
         ];
         let found: Found = self.get("/v2/places", &query).await?.map_err(refused)?;
-        let places = found.features.into_iter().filter_map(|feature| {
-            let Nearby {
-                place,
-                opening_hours,
-                contact,
-            } = feature.properties;
+        let places = found.features.iter().filter_map(|Feature { properties }| {
             Some(NearbyPlace {
-                place: place.into_place()?,
-                opening_hours,
-                phone: contact.and_then(|contact| contact.phone),
+                place: to_place(properties)?,
+                opening_hours: text(properties, "opening_hours"),
+                phone: text(&properties["contact"], "phone"),
             })
         });
         Ok(places.collect())
@@ -127,8 +136,13 @@ impl Geoapify {
             .collect();
         let query = [
             ("waypoints", waypoints.join("|")),
-            // Unlike a car, it stays off roads where motorcycles are not allowed.
+            // Unlike a car, it stays off roads where motorcycles are not allowed, such as the
+            // Mumbai-Pune Expressway.
             ("mode", "motorcycle".to_owned()),
+            // Otherwise it takes a boat trip to an island for a place near a pier.
+            ("avoid", "ferries".to_owned()),
+            // Its guess for a normal day. Without it, times are for empty roads.
+            ("traffic", "approximated".to_owned()),
             ("details", "instruction_details".to_owned()),
             ("lang", "en".to_owned()),
             ("format", "json".to_owned()),
@@ -177,35 +191,51 @@ fn refused(message: String) -> ApiError {
 }
 
 #[derive(Deserialize)]
-struct Results<T> {
+struct Results<T = Value> {
     results: Vec<T>,
 }
 
-#[derive(Deserialize)]
-struct Properties {
-    lat: f64,
-    lon: f64,
-    name: Option<String>,
-    address_line1: Option<String>,
-    address_line2: Option<String>,
-    suburb: Option<String>,
-    city: Option<String>,
-    county: Option<String>,
+/// Anyone can edit OpenStreetMap, so a phone "number" is sometimes text, and a name can be a
+/// number. This accepts both.
+fn text(properties: &Value, name: &str) -> Option<String> {
+    match &properties[name] {
+        Value::String(text) if !text.trim().is_empty() => Some(text.trim().to_owned()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
 }
 
-impl Properties {
-    /// Nothing if it has no name at all.
-    fn into_place(self) -> Option<FoundPlace> {
-        Some(FoundPlace {
-            point: Point {
-                lat: self.lat,
-                lng: self.lon,
-            },
-            name: self.name.or(self.address_line1)?,
-            address: self.address_line2,
-            area: self.suburb.or(self.city).or(self.county),
-        })
+/// Nothing if it has no position or no name at all.
+fn to_place(found: &Value) -> Option<FoundPlace> {
+    // Nobody in Mumbai says "H/W Ward" for Bandra.
+    let suburb = text(found, "suburb").filter(|suburb| !suburb.ends_with("Ward"));
+    let town = text(found, "city").or_else(|| {
+        let county = text(found, "county")?;
+        let short = county.trim_end_matches(" District");
+        Some(short.trim_end_matches(" Subdistrict").to_owned())
+    });
+    let name = text(found, "name").or_else(|| text(found, "address_line1"))?;
+
+    let mut address: Vec<String> = vec![];
+    for part in [
+        text(found, "street"),
+        suburb.clone(),
+        town.clone(),
+        text(found, "state"),
+    ] {
+        if let Some(part) = part.filter(|part| *part != name && !address.contains(part)) {
+            address.push(part);
+        }
     }
+    Some(FoundPlace {
+        point: Point {
+            lat: found["lat"].as_f64()?,
+            lng: found["lon"].as_f64()?,
+        },
+        name,
+        address: (!address.is_empty()).then(|| address.join(", ")),
+        area: suburb.or(town),
+    })
 }
 
 #[derive(Deserialize)]
