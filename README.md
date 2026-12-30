@@ -14,7 +14,7 @@ Plan rides, ride together and find your riding community.
 
 - **Backend:** Google and Apple login, profiles, rides, search, blocking, reporting, the live map, signals, clubs, following, notifications, and finding places and roads work. Sending notifications needs a key from a paid Apple Developer account.
 - **iPhone app:** everything the backend can do, plus ride recaps, bike reminders and nearby fuel and repair. Google login works on a real iPhone. The live map, the spoken directions and the walkie-talkie still need testing on a real ride.
-- **Android app:** login, creating, finding and joining rides, invitations with a QR code, requests and the profile. Clubs, posts, the live map and the walkie-talkie follow. Google login needs its own Android ID in Google Cloud first.
+- **Android app:** the same pages and features as on the iPhone, with a pretend server in the tests. It hasn't run on a real phone yet. Google login needs its own Android ID in Google Cloud first, and notifications while the app is closed need a Firebase project.
 
 ## Run the backend
 
