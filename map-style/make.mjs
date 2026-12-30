@@ -10,20 +10,20 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const BASE = "https://tiles.openfreemap.org/styles/positron";
-const FOLDERS = ["../ios/Velocity/Resources/"];
+const FOLDERS = ["../ios/Velocity/Resources/", "../android/app/src/main/assets/"];
 
 const THEMES = {
   dark: {
     land: "#1d1330", green: "#2a1c48", town: "#231739", building: "#2b1f45",
     water: "#2f2a6b", road: "#6b558f", smallRoad: "#46356a", rail: "#3a2b58",
     border: "#8472a8", text: "#d9cdee", smallText: "#ab9bc6", waterText: "#9fa3e8",
-    route: ["#b79bff", "#f29be0", "#ffc596"], glow: 0.75,
+    route: ["#b79bff", "#dd9bee", "#f29be0", "#ffc596"], glow: 0.75,
   },
   light: {
     land: "#ebe4f8", green: "#ddd6f7", town: "#e4dbf5", building: "#d9cff0",
     water: "#c3cdfa", road: "#ffffff", smallRoad: "#f8f4ff", rail: "#cfc4e8",
     border: "#a797cc", text: "#4a3d66", smallText: "#6f6190", waterText: "#5563b8",
-    route: ["#7d4fe0", "#d0489f", "#ee8140"], glow: 0.45,
+    route: ["#7d4fe0", "#bb4ed6", "#e768c0", "#f59a6b"], glow: 0.45,
   },
 };
 
@@ -88,7 +88,9 @@ function routeLayers({ route, glow }) {
       paint: {
         "line-width": width(1),
         "line-gradient": [
-          "interpolate", ["linear"], ["line-progress"], 0, route[0], 0.55, route[1], 1, route[2],
+          // Never close to red, which is only for help.
+          "interpolate", ["linear"], ["line-progress"],
+          0, route[0], 0.35, route[1], 0.75, route[2], 1, route[3],
         ],
       },
     },

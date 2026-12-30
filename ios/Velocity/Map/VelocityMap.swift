@@ -256,7 +256,8 @@ final class MapDriver: NSObject, MLNMapViewDelegate {
             var all = points.map(\.coordinate)
             map.setVisibleCoordinates(
                 &all, count: UInt(all.count),
-                edgePadding: UIEdgeInsets(top: 34, left: 46, bottom: 34, right: 46),
+                // Names stand above their place, and reach to both sides of it.
+                edgePadding: UIEdgeInsets(top: 58, left: 78, bottom: 26, right: 78),
                 direction: 0, duration: isAnimated ? 0.6 : 0,
                 animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut),
                 completionHandler: nil)

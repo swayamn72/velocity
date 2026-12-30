@@ -102,8 +102,8 @@ struct PlanView: View {
     private var markers: [MapMarker] {
         var markers = draft.stops.enumerated().map { index, stop in
             MapMarker(
-                id: "stop-\(index)", point: stop.point, anchor: .bottom, name: "Stop: \(stop.name)"
-            ) { Bubble(icon: .coffee, text: stop.name) }
+                id: "stop-\(index)", point: stop.point, name: "Stop: \(stop.name)"
+            ) { StopDot() }
         }
         if let start = draft.start {
             markers.append(

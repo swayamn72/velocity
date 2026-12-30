@@ -57,17 +57,17 @@ struct CommunityView: View {
             case .friends: EmptyView()
             }
         }
-        .padding(.top, 150)
+        .padding(.top, 180)
         // The picture fades into the card.
         .background(alignment: .top) {
             Image("crew").resizable().scaledToFill()
-                .frame(height: 236)
+                .frame(height: 226)
                 .frame(maxWidth: .infinity)
                 .clipped()
                 .mask {
                     LinearGradient(
                         stops: [
-                            .init(color: .black, location: 0.55), .init(color: .clear, location: 1),
+                            .init(color: .black, location: 0.5), .init(color: .clear, location: 0.92),
                         ], startPoint: .top, endPoint: .bottom)
                 }
                 .padding(.horizontal, -16)

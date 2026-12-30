@@ -31,7 +31,7 @@ struct WhereFields: View {
         .buttonStyle(.press)
         .accessibilityIdentifier("destination")
         .ask($question)
-        .sheet(item: $picking) { spot in
+        .fullScreenCover(item: $picking) { spot in
             PlacePicker(title: spot.rawValue, near: near(spot)) { place in
                 switch spot {
                 case .start: draft.start = place

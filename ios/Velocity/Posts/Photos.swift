@@ -55,7 +55,10 @@ enum PhotoCache {
         if let photo = saved(id) { return photo }
         guard let data = try? await api.data("/photos/\(id)"), let photo = UIImage(data: data)
         else { return nil }
-        let ready = await photo.byPreparingForDisplay() ?? photo
+        // As sharp as the widest iPhone can show it, which needs much less memory.
+        let scale = min(1, 1320 / max(photo.size.width, photo.size.height))
+        let size = CGSize(width: photo.size.width * scale, height: photo.size.height * scale)
+        let ready = await photo.byPreparingThumbnail(ofSize: size) ?? photo
         photos.setObject(ready, forKey: id as NSUUID)
         return ready
     }
@@ -66,6 +69,8 @@ struct RemotePhoto: View {
     @Environment(Session.self) private var session
     let id: UUID
     @State private var photo: UIImage?
+    /// Photos far down the page wait until the rider scrolls closer, to save mobile data.
+    @State private var isNear = false
 
     var body: some View {
         Color.clear
@@ -77,7 +82,13 @@ struct RemotePhoto: View {
                 }
             }
             .clipped()
-            .task(id: id) { photo = await PhotoCache.load(id, using: session.api) }
+            .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY < 1800 } action: {
+                if $0 { isNear = true }
+            }
+            .task(id: isNear ? id : nil) {
+                guard isNear else { return }
+                photo = await PhotoCache.load(id, using: session.api)
+            }
     }
 }
 

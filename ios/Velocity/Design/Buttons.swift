@@ -57,7 +57,7 @@ struct WordStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        HStack(spacing: 6) { configuration.label }
             .text(.strong)
             .foregroundStyle(Theme.accent)
             .frame(minHeight: 44)

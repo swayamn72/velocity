@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Choose a place by searching, or by moving the map under the pin.
+/// Choose a place by searching, or by moving the map under the pin. Open it over the whole
+/// screen: pulling down a sheet would close it instead of moving the map.
 struct PlacePicker: View {
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss

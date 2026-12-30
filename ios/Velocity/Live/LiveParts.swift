@@ -63,7 +63,7 @@ extension Double {
     var asTurnDistance: String {
         switch self {
         case ..<30: "Now"
-        case ..<1000: "\(Int((self / 50).rounded(.up)) * 50) m"
+        case ..<1000: ((self / 50).rounded(.up) * 50).asDistance
         default: asDistance
         }
     }
@@ -144,6 +144,18 @@ struct RiderMarker: View {
                     .background(Color(hex: 0x1A1029).opacity(0.91), in: .rect(cornerRadius: 9))
                     .offset(x: needsHelp ? 74 : 54)
             }
+    }
+}
+
+/// A stop on the way. It has no name on the map, because stops are often close together.
+struct StopDot: View {
+    var body: some View {
+        Symbol(.coffee, size: 17)
+            .foregroundStyle(Theme.onGradient)
+            .frame(width: 34, height: 34)
+            .background(Theme.gradient, in: .circle)
+            .padding(3)
+            .background(Theme.page, in: .circle)
     }
 }
 

@@ -36,13 +36,13 @@ struct LiveView: View {
         .sensoryFeedback(.success, trigger: live.outgoing.last { $0.state == .sent }?.id) {
             $1 != nil
         }
-        .sheet(isPresented: $isChoosingRegroup) {
+        .fullScreenCover(isPresented: $isChoosingRegroup) {
             PlacePicker(title: "Regroup at", near: live.ride?.details?.regroup?.point ?? live.myPoint) {
                 setRegroup($0)
             }
         }
         .sheet(isPresented: $isShowingRiders) { GroupList(live: live) { show($0) } }
-        .sheet(isPresented: $isLookingNearby) { NearbyView(leave: .close) }
+        .fullScreenCover(isPresented: $isLookingNearby) { NearbyView(leave: .close) }
         .sheet(item: $contactsOf) {
             EmergencyContactsView(
                 riderId: $0.userId, name: live.name(of: $0.userId), rideId: live.rideId)
@@ -175,9 +175,8 @@ struct LiveView: View {
         guard let details else { return [] }
         let stops = (details.stops ?? []).enumerated().map { index, stop in
             MapMarker(
-                id: "stop-\(index)", point: stop.point, anchor: .bottom, name: "Stop: \(stop.name)",
-                order: 1
-            ) { Bubble(icon: .coffee, text: stop.name) }
+                id: "stop-\(index)", point: stop.point, name: "Stop: \(stop.name)"
+            ) { StopDot() }
         }
         return stops + [
             MapMarker(
@@ -247,7 +246,7 @@ struct LiveView: View {
             }
             .buttonStyle(.press)
             .accessibilityHint("Shows how far away everyone is")
-            .accessibilityIdentifier("riders")
+            .accessibilityIdentifier("group")
             RoundButton(icon: .more, name: "More") { question = more }
             RoundButton(icon: .down, name: "Close the map") { dismiss() }
         }

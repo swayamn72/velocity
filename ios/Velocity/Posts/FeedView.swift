@@ -18,7 +18,8 @@ struct FeedView: View {
     }
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 12) {
+        // Not a lazy one: inside a page with more than posts, scrolling it froze the app.
+        VStack(alignment: .leading, spacing: 12) {
             Button {
                 onlyFollowing.toggle()
             } label: {
@@ -32,7 +33,10 @@ struct FeedView: View {
                     post: post, onOpen: { path.append(link(to: post)) },
                     onChange: { replace(post.id, with: $0) }, onHide: hide
                 )
-                .task { if post.id == posts?.last?.id { await loadMore() } }
+            }
+            if hasMore {
+                AsyncButton { try await loadMore() } label: { Text("Show older posts") }
+                    .buttonStyle(.go(.quiet))
             }
             if let posts, posts.isEmpty {
                 Nothing(
@@ -72,16 +76,11 @@ struct FeedView: View {
         }
     }
 
-    private func loadMore() async {
-        guard hasMore, let last = posts?.last else { return }
-        hasMore = false
-        guard
-            let page = try? await session.api.posts(following: onlyFollowing, before: last.id),
-            posts?.last?.id == last.id
-        else {
-            hasMore = true
-            return
-        }
+    private func loadMore() async throws {
+        guard let last = posts?.last else { return }
+        let page = try await session.api.posts(following: onlyFollowing, before: last.id)
+        // Drop the page if the list was loaded again meanwhile.
+        guard posts?.last?.id == last.id else { return }
         posts? += page
         hasMore = page.count == APIClient.postsPerPage
     }

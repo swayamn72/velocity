@@ -11,6 +11,9 @@ extension XCTestCase {
     @MainActor func launch(_ demo: String, _ mode: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", demo] + (mode == "dark" ? ["-dark"] : [])
+            // The pictures should look like on a phone in Mumbai, with kilometres.
+            + ["-AppleLocale", "en_IN", "-AppleLanguages", "(en-IN)"]
+        app.launchEnvironment["TZ"] = "Asia/Kolkata"
         app.launch()
         return app
     }

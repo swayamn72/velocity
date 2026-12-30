@@ -17,8 +17,6 @@ enum Demo {
             return nil
         }
         let mode = arguments[index + 1]
-        // The rides are near Mumbai, and the pictures should show the time there.
-        if let mumbai = TimeZone(identifier: "Asia/Kolkata") { NSTimeZone.default = mumbai }
         return Session(
             api: APIClient(
                 baseURL: URL(string: "https://demo.invalid")!,
@@ -50,7 +48,9 @@ enum Demo {
         case "/maps/name":
             #"{"name": "12 Hill Road", "address": "12 Hill Road, Bandra", "area": "Bandra"}"#
         case "/maps/nearby":
-            nearbyPlaces
+            String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("hospital")
+                ? nearbyPlaces.replacingOccurrences(of: "Hill Road Fuel", with: "City Hospital")
+                : nearbyPlaces
         // The finished ride took another road, which we don't have.
         case let path where path.hasSuffix("F5/route"):
             "{}"

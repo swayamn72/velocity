@@ -12,7 +12,8 @@ struct ExploreView: View {
     @State private var isLoadingMore = false
     /// The ride on the card. Its place on the map stands out.
     @State private var selected: UUID?
-    @State private var sheet: Sheet?
+    @State private var page: MapPageKind?
+    @State private var isChoosing = false
     @State private var error: (any Error)?
     @State private var finder = LocationFinder()
 
@@ -24,8 +25,9 @@ struct ExploreView: View {
         var match = RideMatch.load()
     }
 
-    private enum Sheet: String, Identifiable {
-        case place, choices, nearby
+    /// These have a map, so they cover the whole screen.
+    private enum MapPageKind: String, Identifiable {
+        case place, nearby
         var id: Self { self }
     }
 
@@ -40,19 +42,19 @@ struct ExploreView: View {
             }
             .mapButtons {
                 RoundButton(icon: .fuel, name: "Fuel, food and repair nearby", size: 52) {
-                    sheet = .nearby
+                    page = .nearby
                 }
             }
             .navigationDestination(for: RideView.Source.self) { RideView(source: $0) }
         }
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
+        .fullScreenCover(item: $page) { page in
+            switch page {
             case .place:
                 PlacePicker(title: "Rides near", near: area.place?.point ?? here) { area.place = $0 }
-            case .choices: ExploreChoices(area: $area)
             case .nearby: NearbyView(leave: .close)
             }
         }
+        .sheet(isPresented: $isChoosing) { ExploreChoices(area: $area) }
         .onChange(of: area.match) { area.match.save() }
         .task(id: area) { await search() }
         .errorAlert($error)
@@ -60,7 +62,7 @@ struct ExploreView: View {
 
     private var top: some View {
         HStack(spacing: 6) {
-            Button { sheet = .place } label: {
+            Button { page = .place } label: {
                 HStack(spacing: 12) {
                     Symbol(.search)
                     Text(area.place?.name ?? "Rides near you").text(.strong).lineLimit(1)
@@ -77,7 +79,7 @@ struct ExploreView: View {
                 .buttonStyle(.press)
                 .accessibilityLabel("Rides near me")
             }
-            Button { sheet = .choices } label: {
+            Button { isChoosing = true } label: {
                 Symbol(.filter, size: 22).frame(width: 44, height: 44)
             }
             .buttonStyle(.press)
@@ -157,13 +159,13 @@ struct ExploreView: View {
         } else if rides != nil {
             Text("No rides here yet").text(.heading)
             Text("Look somewhere else, or plan one yourself with +.").foregroundStyle(Theme.dim)
-            Button("Change the search") { sheet = .choices }.buttonStyle(.go(.quiet))
+            Button("Change the search") { isChoosing = true }.buttonStyle(.go(.quiet))
         } else if error == nil, area.place != nil || here != nil {
             Waiting()
         } else {
             Text("Where do you want to ride?").text(.heading)
             Text("Allow location in Settings, or choose a place.").foregroundStyle(Theme.dim)
-            Button("Choose a place") { sheet = .place }.buttonStyle(.go())
+            Button("Choose a place") { page = .place }.buttonStyle(.go())
         }
     }
 

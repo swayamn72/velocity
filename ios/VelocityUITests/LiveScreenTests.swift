@@ -17,7 +17,7 @@ final class LiveScreenTests: XCTestCase {
             waitForMap()
             capture("11-live-\(mode)")
 
-            app.buttons["riders"].tap()
+            app.buttons["group"].tap()
             waitFor("ahead of you", in: app)
             capture("27-riders-\(mode)")
             tap("Close", in: app)
