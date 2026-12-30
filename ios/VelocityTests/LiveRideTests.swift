@@ -46,6 +46,7 @@ private final class Backend {
     var signals = "[]"
     var isOffline = false
     var signalIds: [String] = []
+    var takenBack: [String] = []
     var sockets: [FakeSocket] = []
     var requests: [URLRequest] = []
 
@@ -72,6 +73,11 @@ private final class Backend {
             let sent = try JSONSerialization.jsonObject(with: request.httpBody!) as! NSDictionary
             signalIds.append(sent["id"] as! String)
             if isOffline { throw URLError(.notConnectedToInternet) }
+            body = "{}"
+        } else if request.httpMethod == "DELETE" {
+            takenBack.append(request.url!.lastPathComponent)
+            if isOffline { throw URLError(.notConnectedToInternet) }
+        } else if path.hasSuffix("/route") {
             body = "{}"
         } else if path.hasSuffix("/signals") {
             body = signals
@@ -239,6 +245,33 @@ struct LiveRideTests {
         live.dismiss(live.visibleSignals()[0])
         #expect(live.visibleSignals().map(\.kind) == [.fuel])
         live.stop()
+    }
+
+    @Test func aRiderWhoIsOKAgainIsNotShownAnyMore() async {
+        let live = backend.liveRide()
+        live.start(sharingLocation: false)
+        await eventually { backend.sockets.count == 1 }
+        let id = UUID()
+        backend.sockets[0].push(
+            "{\"type\": \"signal\", \"signal\": \(backend.signal("help", id: id))}")
+        await eventually { live.visibleSignals().count == 1 }
+        backend.sockets[0].push("{\"type\": \"signal_over\", \"id\": \"\(id)\"}")
+        await eventually { live.visibleSignals().isEmpty }
+        live.stop()
+    }
+
+    @Test func helpCanBeTakenBack() async throws {
+        let live = backend.liveRide()
+        live.send(.help)
+        await eventually { live.myHelp?.state == .sent }
+        let help = try #require(live.myHelp)
+        backend.isOffline = true
+        await #expect(throws: (any Error).self) { try await live.takeBack(help) }
+        #expect(live.myHelp != nil, "the group still thinks that they need help")
+        backend.isOffline = false
+        try await live.takeBack(help)
+        #expect(live.myHelp == nil)
+        #expect(backend.takenBack.last == help.id.uuidString)
     }
 
     @Test func helpIsAskedWhenARiderDoesNotAnswerAfterACrash() async {

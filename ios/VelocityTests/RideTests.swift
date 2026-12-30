@@ -123,10 +123,71 @@ struct RideTests {
         ])
     }
 
+    @Test func aRideWithoutANameIsNamedAfterTheRoughPlace() {
+        var draft = RideDraft()
+        draft.end = Place(lat: 18.75, lng: 73.4, name: "Tiger Point Cafe", area: "Lonavala")
+        #expect(draft.asNewRide.title == "Lonavala")
+        draft.end?.area = nil
+        #expect(draft.asNewRide.title?.contains("Tiger") == false, "strangers may see the name")
+        draft.title = "Coffee run"
+        #expect(draft.asNewRide.title == "Coffee run")
+    }
+
+    @Test func theTimeStaysOnItsDayAndInTheFuture() throws {
+        let calendar = Calendar.current
+        func time(_ day: Int, _ hour: Int, _ minute: Int = 0) throws -> Date {
+            try #require(
+                calendar.date(
+                    from: DateComponents(year: 2027, month: 3, day: day, hour: hour, minute: minute)))
+        }
+        let now = try time(10, 9, 5)
+        var draft = RideDraft()
+        draft.startsAt = try time(12, 6)
+        draft.moveDay(to: try time(14, 0), now: now)
+        #expect(try draft.startsAt == time(14, 6))
+        draft.moveDay(to: try time(10, 0), now: now)
+        #expect(try draft.startsAt == time(10, 9, 15), "6:00 has passed today")
+        draft.moveTime(byMinutes: -15, now: now)
+        #expect(try draft.startsAt == time(10, 9, 15))
+        draft.moveTime(byMinutes: 15, now: now)
+        #expect(try draft.startsAt == time(10, 9, 30))
+        draft.startsAt = try time(11, 23, 45)
+        draft.moveTime(byMinutes: 15, now: now)
+        #expect(try draft.startsAt == time(11, 23, 45))
+    }
+
+    @Test func datesAreWrittenTheWayRidersSayThem() {
+        // At noon, so that a change to summer time doesn't matter.
+        let now = Calendar.current.startOfDay(for: .now).addingTimeInterval(12 * 60 * 60)
+        func date(_ days: Double) -> String {
+            now.addingTimeInterval(days * 24 * 60 * 60).asRideDate(now: now)
+        }
+        #expect(date(0).hasPrefix("Today, "))
+        #expect(date(1).hasPrefix("Tomorrow, "))
+        #expect(date(4).hasSuffix(", in 4 days"))
+        #expect(date(-1) == "Yesterday")
+    }
+
+    @Test func theNextRideIsTheLiveOneOrTheSoonest() {
+        func ride(_ hours: Double, _ status: RideStatus, _ mine: MemberStatus) -> RideSummary {
+            RideSummary(
+                id: UUID(), title: "Ride", status: status, visibility: .everyone, startArea: nil,
+                endArea: nil, startsAt: .now.addingTimeInterval(hours * 3600), maxRiders: 5,
+                riderCount: 2, hostId: UUID(), hostName: nil, myStatus: mine)
+        }
+        let late = ride(48, .scheduled, .approved)
+        let soon = ride(5, .scheduled, .approved)
+        let asked = ride(1, .scheduled, .requested)
+        let live = ride(-1, .live, .approved)
+        #expect(HomeView.next(of: [late, soon, asked]) == soon)
+        #expect(HomeView.next(of: [late, soon, live]) == live)
+        #expect(HomeView.next(of: [asked, ride(-5, .ended, .approved)]) == nil)
+    }
+
     @Test func theJoinFormSendsOnlyWhatTheHostAsks() async throws {
         let backend = Recorder(reply: "{\(Self.summary), \"details\": null}")
         var draft = RideDraft()
-        #expect(draft.joinForm.label == "Off")
+        #expect(draft.joinForm.label == "Nothing")
         draft.joinForm.phone = true
         draft.joinForm[question: 2] = " Where will you meet us? "
         #expect(draft.joinForm.label == "Phone, 1 question")

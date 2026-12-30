@@ -1,26 +1,28 @@
 import XCTest
 
-/// The same for the live map.
+/// The same for the riding screen.
 final class LiveScreenTests: XCTestCase {
-    @MainActor func testLiveMap() {
+    @MainActor private func openMap(_ demo: String, _ mode: String) -> XCUIApplication {
+        let app = launch(demo, mode)
+        tap("Open ride", in: app)
+        tap("Open live map", in: app)
+        waitFor("Turn left", in: app)
+        return app
+    }
+
+    @MainActor func testRiding() {
         inBothModes { mode in
-            let app = launch("live", mode)
-            XCTAssert(ride("Sunday coffee run", in: app).waitForExistence(timeout: 20))
-            ride("Sunday coffee run", in: app).tap()
-            let open = app.buttons["Open live map"]
-            XCTAssert(open.waitForExistence(timeout: 10))
-            open.tap()
-            XCTAssert(app.staticTexts["Meera needs help"].waitForExistence(timeout: 15))
-            // Gives the map a moment to draw.
-            _ = app.staticTexts["never there"].waitForExistence(timeout: 4)
-            capture("11-live-map-\(mode)")
+            let app = openMap("live", mode)
+            waitFor("Meera is", in: app)
+            waitForMap()
+            capture("11-live-\(mode)")
 
-            app.buttons["Riders"].tap()
-            XCTAssert(app.navigationBars["Riders"].waitForExistence(timeout: 10))
+            app.buttons["riders"].tap()
+            waitFor("ahead of you", in: app)
             capture("27-riders-\(mode)")
-            app.buttons["Done"].tap()
+            tap("Close", in: app)
 
-            app.buttons["Walkie-talkie"].tap()
+            tap("Walkie-talkie", in: app)
             let talk = app.buttons["Hold to talk"]
             XCTAssert(talk.waitForExistence(timeout: 10))
             capture("29-walkie-\(mode)")
@@ -33,17 +35,34 @@ final class LiveScreenTests: XCTestCase {
             capture("30-talking-\(mode)")
             talking.tap()
             XCTAssert(talk.waitForExistence(timeout: 10))
-            app.buttons["Turn off walkie-talkie"].tap()
+            tap("Turn off walkie-talkie", in: app)
 
-            app.buttons["Emergency contacts"].tap()
-            XCTAssert(app.staticTexts["Father"].waitForExistence(timeout: 10))
-            app.buttons["Done"].tap()
+            tap("More", in: app)
+            waitFor("End the ride", in: app)
+            capture("50-live-more-\(mode)")
+            tap("Back to the map", in: app)
+        }
+    }
+
+    @MainActor func testHelp() {
+        inBothModes { mode in
+            let app = openMap("help", mode)
+            waitFor("Meera needs help", in: app)
+            waitForMap()
+            capture("51-someone-needs-help-\(mode)")
+            tap("Contacts", in: app)
+            waitFor("Father", in: app)
+            tap("Close", in: app)
+
             app.buttons["Help"].tap()
-            XCTAssert(app.buttons["Send help"].waitForExistence(timeout: 10))
+            waitFor("Send help", in: app)
             capture("12-help-\(mode)")
-            app.buttons["Send help"].tap()
-            XCTAssert(app.staticTexts["Help sent to the group"].waitForExistence(timeout: 10))
-            capture("25-help-sent-\(mode)")
+            tap("Send help", in: app)
+            waitFor("Help is asked for", in: app)
+            waitForMap()
+            capture("25-help-asked-\(mode)")
+            tap("I'm OK now", in: app)
+            waitFor("Turn left", in: app)
         }
     }
 }

@@ -6,8 +6,7 @@ final class ScreenTests: XCTestCase {
     @MainActor func testLogin() {
         inBothModes { mode in
             let app = launch("new", mode)
-            XCTAssert(app.buttons["Continue with Google"].waitForExistence(timeout: 20))
-            XCTAssert(app.buttons["Continue with Apple"].exists)
+            waitFor("Continue with Google", in: app)
             capture("1-login-\(mode)")
         }
     }
@@ -18,11 +17,11 @@ final class ScreenTests: XCTestCase {
         let title = app.staticTexts["Velocity"]
         XCTAssert(title.waitForExistence(timeout: 20))
         title.press(forDuration: 2)
-        XCTAssert(app.alerts["Test server"].waitForExistence(timeout: 10))
+        waitFor("Test server", in: app)
         capture("24-server-light")
         // Not saved, because the next tests need the normal address.
-        app.alerts.buttons["Cancel"].tap()
-        XCTAssert(app.buttons["Continue with Google"].exists)
+        tap("Close", in: app)
+        waitFor("Continue with Google", in: app)
     }
 
     /// The real app, up to Google's own page. Logging in needs a person.
@@ -30,10 +29,9 @@ final class ScreenTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        let google = app.buttons["Continue with Google"]
-        XCTAssert(google.waitForExistence(timeout: 20))
+        waitFor("Continue with Google", in: app)
         XCTAssertFalse(app.buttons["Continue with Apple"].exists, "needs a paid account first")
-        google.tap()
+        tap("Continue with Google", in: app)
         // iOS asks whether Velocity may use google.com.
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = system.alerts.buttons["Continue"]
@@ -51,70 +49,83 @@ final class ScreenTests: XCTestCase {
             XCTAssert(next.waitForExistence(timeout: 20))
             XCTAssertFalse(next.isEnabled, "needs the age confirmation")
             capture("2-setup-\(mode)")
-            app.switches["I am 18 or older"].switches.firstMatch.tap()
-            XCTAssert(next.isEnabled)
+            app.switches["I am 18 or older"].tap()
+            waitUntilEnabled(next)
         }
     }
 
-    @MainActor func testRidesAndProfile() {
+    @MainActor func testRideAndGarage() {
         inBothModes { mode in
             let app = launch("rider", mode)
-            XCTAssert(app.navigationBars["Hi, Asha"].waitForExistence(timeout: 20))
-            XCTAssert(ride("Sunday coffee run", in: app).waitForExistence(timeout: 10))
-            capture("3-rides-\(mode)")
-            app.tabBars.buttons["Profile"].tap()
-            XCTAssert(app.navigationBars["Profile"].waitForExistence(timeout: 10))
-            capture("4-profile-\(mode)")
-            app.buttons["Edit profile"].tap()
+            waitFor("Open ride", in: app)
+            waitForMap()
+            capture("3-ride-tab-\(mode)")
+            tap("All my rides", in: app)
+            waitFor("Lavasa loop", in: app)
+            capture("26-my-rides-\(mode)")
+            tap("Back", in: app)
+
+            tap("Garage", in: app)
+            waitFor("Level 7", in: app)
+            capture("4-garage-\(mode)")
+            tap("Edit profile", in: app)
             let save = app.buttons["Save"]
             XCTAssert(save.waitForExistence(timeout: 10))
             waitUntilEnabled(save)
             capture("40-edit-profile-\(mode)")
-            app.textFields["Username"].tap()
+            field("Username", in: app).tap()
             app.typeText("!")
             XCTAssertFalse(save.isEnabled)
-            app.buttons["Cancel"].tap()
-            scroll(to: app.buttons["Add a bike"], in: app)
-            app.buttons["Add a bike"].tap()
-            XCTAssert(app.navigationBars["Add a bike"].waitForExistence(timeout: 10))
+            tap("Close", in: app)
+            tap("Add a bike", in: app)
+            waitFor("Engine size", in: app)
             capture("5-add-bike-\(mode)")
         }
     }
 
-    @MainActor func testBadgesRemindersAndReports() {
+    @MainActor func testLevelBadgesAndBike() {
+        inBothModes { mode in
+            let app = launch("rider", mode)
+            tap("Garage", in: app)
+            tap("Himalayan", in: app)
+            waitFor("Service, 14 Feb 2027", orIn: "Service, Feb 14, 2027", app)
+            capture("19-reminders-\(mode)")
+            tap("Back", in: app)
+            tap("Level 7", in: app)
+            waitFor("Road regular", in: app)
+            capture("33-level-\(mode)")
+            tap("Back", in: app)
+            tap("Badges", in: app)
+            waitFor("50 rides", in: app)
+            capture("18-badges-\(mode)")
+            tap("Back", in: app)
+            tap("Emergency contacts", in: app)
+            waitFor("Mother", in: app)
+            capture("42-contacts-\(mode)")
+        }
+    }
+
+    @MainActor func testSettings() {
         inBothModes { mode in
             let app = launch("moderator", mode)
-            XCTAssert(app.tabBars.buttons["Profile"].waitForExistence(timeout: 20))
-            app.tabBars.buttons["Profile"].tap()
-            open("Level and XP", title: "Level", in: app)
-            // The card at the top is read out as one thing.
-            let card = app.descendants(matching: .any)
-                .matching(NSPredicate(format: "label CONTAINS 'Road regular'")).firstMatch
-            XCTAssert(card.waitForExistence(timeout: 10))
-            capture("33-level-\(mode)")
-            app.navigationBars.buttons.firstMatch.tap()
-            open("Badges", title: "Badges", in: app)
-            capture("18-badges-\(mode)")
-            app.navigationBars.buttons.firstMatch.tap()
-            open("Himalayan", title: "Royal Enfield Himalayan", in: app)
-            XCTAssert(app.buttons["Service, Feb 14, 2027"].waitForExistence(timeout: 10))
-            capture("19-reminders-\(mode)")
-            app.navigationBars.buttons.firstMatch.tap()
-            open("Notifications", title: "Notifications", in: app)
-            XCTAssert(app.switches["Likes and comments"].waitForExistence(timeout: 10))
+            tap("Garage", in: app)
+            tap("Settings", in: app)
+            waitFor("Crash detection", in: app)
+            capture("43-settings-\(mode)")
+            tap("Notifications", in: app)
+            waitFor("Likes and comments", in: app)
             capture("41-notifications-\(mode)")
-            app.navigationBars.buttons.firstMatch.tap()
-            open("Review reports", title: "Reports", in: app)
-            XCTAssert(app.buttons["No action"].waitForExistence(timeout: 10))
+            tap("Back", in: app)
+            tap("Review reports", in: app)
+            tap("Decide", in: app)
+            waitFor("No action", in: app)
             capture("20-reports-\(mode)")
         }
     }
 
-    @MainActor private func open(_ row: String, title: String, in app: XCUIApplication) {
-        let button = ride(row, in: app)
-        XCTAssert(app.navigationBars["Profile"].waitForExistence(timeout: 10))
-        scroll(to: button, in: app)
-        button.tap()
-        XCTAssert(app.navigationBars[title].waitForExistence(timeout: 10))
+    /// The date depends on the language of the simulator.
+    @MainActor private func waitFor(_ text: String, orIn other: String, _ app: XCUIApplication) {
+        let either = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", text, other)
+        XCTAssert(app.buttons.matching(either).firstMatch.waitForExistence(timeout: 20))
     }
 }

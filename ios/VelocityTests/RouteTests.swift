@@ -35,6 +35,73 @@ struct RouteTests {
         #expect(abs(seen[7] - track.meters) < 1)
     }
 
+    @Test func theRoadIsReadFromItsShortForm() {
+        // The example in Google's description of the format.
+        let points = Route.points(in: "_p~iF~ps|U_ulLnnqC_mqNvxq`@")
+        #expect(points == [
+            Point(lat: 38.5, lng: -120.2), Point(lat: 40.7, lng: -120.95),
+            Point(lat: 43.252, lng: -126.453),
+        ])
+        #expect(Route.points(in: "").isEmpty)
+        #expect(Route.points(in: "not a line ✗").count < 10, "it must not crash")
+    }
+
+    /// North for 11 km, with a stop halfway and a turn 2.2 km after the start.
+    private var guide: Guide? {
+        let route = Route(
+            line: north, meters: 11_119, seconds: 1000,
+            legs: [
+                .init(meters: 5560, seconds: 500, endsAt: 5),
+                .init(meters: 5559, seconds: 500, endsAt: 10),
+            ],
+            turns: [
+                .init(at: 0, kind: "start", text: "Go north.", road: nil, exit: nil),
+                .init(at: 2, kind: "left", text: "Turn left onto Hill Road.", road: nil, exit: nil),
+            ])
+        return Guide(route: route, names: ["Chai", "Lonavala"])
+    }
+
+    @Test func turnsAreSaidBeforeTheyComeAndOnlyOnce() throws {
+        var guide = try #require(self.guide)
+        #expect(guide.stopsLeft == 2)
+        let far = guide.moved(to: north[0])
+        #expect(far == nil, "the turn is still far away")
+        #expect(guide.step?.kind == "left")
+        #expect(abs((guide.metersToStep ?? 0) - 2224) < 5)
+
+        let near = Point(lat: 19.0155, lng: 72.8)
+        let said = [near, near, Point(lat: 19.0195, lng: 72.8)].map { guide.moved(to: $0) }
+        #expect(said == [
+            "In 500 metres. Turn left onto Hill Road.", nil, "Turn left onto Hill Road.",
+        ])
+        _ = guide.moved(to: Point(lat: 19.022, lng: 72.8))
+        #expect(guide.step?.text == "Stop at Chai.")
+        #expect(guide.stop?.name == "Chai")
+        #expect(abs((guide.secondsToStop ?? 0) - 280) < 3)
+        #expect(!guide.isOffRoad)
+    }
+
+    @Test func theGuideKnowsTheStopsAndWrongTurns() throws {
+        var guide = try #require(self.guide)
+        _ = guide.moved(to: Point(lat: 19.06, lng: 72.8))
+        #expect(guide.stop?.name == "Lonavala")
+        #expect(guide.stop?.isLast == true)
+        #expect(guide.stopsLeft == 1)
+        let said = guide.moved(to: Point(lat: 19.07, lng: 72.803))
+        #expect(said == nil)
+        #expect(guide.isOffRoad, "300 metres from the road")
+    }
+
+    @Test func theWayInGoogleMapsGoesThroughTheStops() throws {
+        #expect(GoogleMaps.way(through: []) == nil)
+        let link = try #require(GoogleMaps.way(through: Array(north.prefix(3))))
+        let items = try #require(URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(items.first { $0.name == "destination" }?.value == "19.02,72.8")
+        #expect(items.first { $0.name == "waypoints" }?.value == "19.0,72.8|19.01,72.8")
+        let many = try #require(GoogleMaps.way(through: north + north))
+        #expect(many.absoluteString.count(where: { $0 == "|" }) <= 8)
+    }
+
     @Test func theGapSaysWhoIsInFront() {
         #expect(Gap(mine: 100, theirs: 900, straight: 700) == .ahead(800))
         #expect(Gap(mine: 900, theirs: 100, straight: 700) == .behind(800))

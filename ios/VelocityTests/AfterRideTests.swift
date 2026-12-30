@@ -48,7 +48,6 @@ struct AfterRideTests {
         for hour in [2, 5, 12, 22] {
             #expect(UIImage(named: Scenery.name(id: rider, hour: hour)) != nil)
         }
-        #expect(UIFont(name: "Doto-Black", size: 20) != nil)
         let costs = Costs(
             total: 900, expenses: [],
             payments: [.init(from: rider, fromName: nil, to: UUID(), toName: nil, amount: 300)])
@@ -70,14 +69,35 @@ struct AfterRideTests {
         #expect(ride.requirements == nil)
     }
 
-    @Test func nearbyPlacesAreSortedAndCallable() {
-        let place = Place(lat: 0, lng: 0, name: "Pump", area: nil)
-        let places = [9_000, 60_000, 200].map {
-            NearbyPlace(place: place, meters: Double($0), phone: nil)
+    @Test func nearbyPlacesCanBeCalled() throws {
+        func place(_ phone: String) throws -> NearbyPlace {
+            let json = """
+                {"lat": 19, "lng": 72, "name": "Pump", "address": null, "phone": \(phone),
+                 "opening_hours": null, "distance_m": 610.5}
+                """
+            return try APIClient.decoder.decode(NearbyPlace.self, from: Data(json.utf8))
         }
-        #expect(NearbySearch.closest(places).map(\.meters) == [200, 9_000])
-        #expect(NearbyView.callLink("+91 98765-43210")?.absoluteString == "tel:+919876543210")
-        #expect(NearbyView.callLink("none") == nil)
+        let pump = try place(#""+91 98765-43210""#)
+        #expect(pump.distanceM == 610.5)
+        #expect(pump.callLink?.absoluteString == "tel:+919876543210")
+        #expect(try place(#""none""#).callLink == nil)
+        #expect(try place("null").callLink == nil)
+    }
+
+    @Test func everythingTheDesignNeedsIsInTheApp() throws {
+        for icon in Icon.allCases {
+            #expect(UIImage(named: "icons/\(icon.rawValue)") != nil, "\(icon.rawValue)")
+        }
+        for font in ["Regular", "SemiBold", "Bold", "ExtraBold"] {
+            #expect(UIFont(name: "Sora-\(font)", size: 20) != nil, "\(font)")
+        }
+        for picture in ["crew", "garage-bike", "login"] { #expect(UIImage(named: picture) != nil) }
+        for map in ["map-dark", "map-light"] {
+            let file = try #require(Bundle.main.url(forResource: map, withExtension: "json"))
+            let style = try JSONSerialization.jsonObject(with: Data(contentsOf: file))
+            let sources = try #require((style as? NSDictionary)?["sources"] as? NSDictionary)
+            #expect(sources["route"] != nil, "the road of the ride is drawn into this")
+        }
     }
 
     @Test func theLevelBarFillsWithinALevel() throws {

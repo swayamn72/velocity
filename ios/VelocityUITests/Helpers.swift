@@ -1,10 +1,6 @@
 import XCTest
 
 extension XCTestCase {
-    @MainActor func ride(_ title: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons.containing(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
-    }
-
     @MainActor func inBothModes(_ body: @MainActor (String) -> Void) {
         continueAfterFailure = false
         for mode in ["light", "dark"] {
@@ -19,13 +15,50 @@ extension XCTestCase {
         return app
     }
 
-    /// Scrolls down until the element can be tapped. Lists don't have rows that are far away.
-    @MainActor func scroll(to element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<6 {
-            if element.exists && element.isHittable { return }
-            app.swipeUp()
+    /// The button with this text somewhere in it, such as a row with a name and a date.
+    @MainActor func button(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    /// Waits for a button and taps it. A page under a sheet can have a button with the same
+    /// name, so it takes the one that can be tapped.
+    @MainActor func tap(_ text: String, in app: XCUIApplication) {
+        let all = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text))
+        if !all.firstMatch.waitForExistence(timeout: 20) {
+            capture("0-stuck")
+            XCTFail("no button \(text)")
         }
-        XCTAssert(element.exists && element.isHittable, "can't scroll to \(element)")
+        for _ in 0..<6 {
+            if let button = all.allElementsBoundByIndex.first(where: \.isHittable) {
+                button.tap()
+                return
+            }
+            scrollDown(app)
+        }
+        capture("0-stuck")
+        XCTFail("can't tap \(text)")
+    }
+
+    @MainActor func waitFor(_ text: String, in app: XCUIApplication) {
+        let found = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        if !found.waitForExistence(timeout: 20) {
+            capture("0-stuck")
+            XCTFail("\(text) isn't there")
+        }
+    }
+
+    /// Text can be typed into it. One with several lines is not a text field for the test.
+    @MainActor func field(_ placeholder: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "placeholderValue == %@", placeholder)).firstMatch
+    }
+
+    /// Moves the card and not the map, which is above it.
+    @MainActor func scrollDown(_ app: XCUIApplication) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        from.press(forDuration: 0.05, thenDragTo: to)
     }
 
     /// Takes a picture if it never happens, because the log doesn't show why.
@@ -37,6 +70,9 @@ extension XCTestCase {
             XCTFail("\(element) stays disabled")
         }
     }
+
+    /// The map loads from the internet and moves for a moment. Nothing fails without it.
+    @MainActor func waitForMap() { Thread.sleep(forTimeInterval: 4) }
 
     @MainActor func capture(_ name: String) {
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

@@ -1,85 +1,75 @@
 import XCTest
 
-/// The same for the community screens.
+/// The same for the Crew tab.
 final class CommunityScreenTests: XCTestCase {
-    @MainActor func testCommunity() {
+    @MainActor func testClubs() {
         inBothModes { mode in
             let app = launch("rider", mode)
-            app.tabBars.buttons["Community"].tap()
-            app.buttons["Clubs"].tap()
-            let club = ride("Mumbai Coast Riders", in: app)
-            XCTAssert(club.waitForExistence(timeout: 20))
-            capture("14-community-\(mode)")
-            club.tap()
-            XCTAssert(app.buttons["Approve"].waitForExistence(timeout: 10))
+            tap("Crew", in: app)
+            tap("Clubs", in: app)
+            waitFor("Mumbai Coast Riders", in: app)
+            capture("14-clubs-\(mode)")
+            tap("Mumbai Coast Riders", in: app)
+            waitFor("Approve", in: app)
             capture("15-club-\(mode)")
-            scroll(to: ride("Kabir", in: app), in: app)
-            ride("Kabir", in: app).tap()
-            XCTAssert(app.buttons["Follow"].waitForExistence(timeout: 10))
+            tap("Kabir", in: app)
+            tap("View profile", in: app)
+            waitFor("@kabir_390", in: app)
             capture("16-rider-\(mode)")
         }
     }
 
-    @MainActor func testFindingAndInvitingRiders() {
+    @MainActor func testInvitations() {
         inBothModes { mode in
             let app = launch("rider", mode)
-            let invitation = ride("Breakfast at Karjat", in: app)
-            XCTAssert(app.navigationBars["Hi, Asha"].waitForExistence(timeout: 20))
-            scroll(to: invitation, in: app)
-            invitation.tap()
-            XCTAssert(app.staticTexts["Kabir invites you to this ride."].waitForExistence(timeout: 10))
-            scroll(to: app.buttons["Join ride"], in: app)
+            tap("Kabir invites you", in: app)
+            waitFor("Join ride", in: app)
+            waitForMap()
             capture("37-invited-\(mode)")
-            app.buttons["Join ride"].tap()
-            XCTAssert(app.buttons["Leave ride"].waitForExistence(timeout: 10))
-            app.navigationBars.buttons.firstMatch.tap()
+            tap("Join ride", in: app)
+            tap("Not decided", in: app)
+            XCTAssert(app.buttons["Join ride"].waitForNonExistence(timeout: 10))
+            tap("Back", in: app)
 
-            let mine = ride("Sunday coffee run", in: app)
-            XCTAssert(mine.waitForExistence(timeout: 10))
-            for _ in 0..<3 where !mine.isHittable { app.swipeDown() }
-            mine.tap()
-            XCTAssert(app.buttons["Start ride"].waitForExistence(timeout: 10))
-            scroll(to: app.buttons["Invite riders"], in: app)
-            app.buttons["Invite riders"].tap()
-            XCTAssert(app.buttons["Invite Rohan"].waitForExistence(timeout: 10))
+            tap("Open ride", in: app)
+            tap("Invite riders", in: app)
+            waitFor("Invite Rohan", in: app)
             XCTAssertFalse(app.buttons["Invite Zoya"].exists, "is already invited")
             capture("38-invite-riders-\(mode)")
+            tap("Close", in: app)
+            tap("Back", in: app)
 
-            app.tabBars.buttons["Community"].tap()
-            XCTAssert(app.buttons["Riders"].waitForExistence(timeout: 10))
-            app.buttons["Riders"].tap()
-            XCTAssert(ride("@rohan", in: app).waitForExistence(timeout: 10))
-            capture("39-riders-\(mode)")
+            tap("Crew", in: app)
+            tap("Friends", in: app)
+            waitFor("@rohan", in: app)
+            capture("39-friends-\(mode)")
         }
     }
 
     @MainActor func testPosts() {
         inBothModes { mode in
             let app = launch("rider", mode)
-            app.tabBars.buttons["Community"].tap()
-            let like = app.buttons["Like, 42 likes"]
-            XCTAssert(like.waitForExistence(timeout: 20))
-            _ = app.staticTexts["never there"].waitForExistence(timeout: 1)
-            capture("34-posts-\(mode)")
-            like.tap()
-            XCTAssert(app.buttons["Unlike, 43 likes"].waitForExistence(timeout: 5))
+            tap("Crew", in: app)
+            waitFor("Like, 42 likes", in: app)
+            Thread.sleep(forTimeInterval: 1)
+            capture("34-crew-\(mode)")
+            tap("Like, 42 likes", in: app)
+            waitFor("Unlike, 43 likes", in: app)
+            tap("Comments, 2", in: app)
+            waitFor("That last bend, though!", in: app)
+            capture("36-comments-\(mode)")
+            tap("Back", in: app)
 
-            app.buttons["New post"].tap()
+            tap("New post", in: app)
             let post = app.buttons["Post"]
             XCTAssert(post.waitForExistence(timeout: 10))
             XCTAssertFalse(post.isEnabled)
-            app.descendants(matching: .any)
-                .matching(NSPredicate(format: "placeholderValue == 'How was the ride?'"))
-                .firstMatch.tap()
+            field("How was the ride?", in: app).tap()
             app.typeText("Chai at Khopoli")
             capture("35-new-post-\(mode)")
             waitUntilEnabled(post)
             post.tap()
-            XCTAssert(app.staticTexts["Chai at Khopoli"].waitForExistence(timeout: 10))
-
-            app.descendants(matching: .any)["Comments, 0"].firstMatch.tap()
-            XCTAssert(app.staticTexts["That last bend, though!"].waitForExistence(timeout: 10))
-            capture("36-comments-\(mode)")
+            XCTAssert(post.waitForNonExistence(timeout: 10))
         }
     }
 }
