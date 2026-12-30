@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only folder that other apps can get a file from. -->
+<paths>
+    <cache-path
+        name="shared"
+        path="shared/" />
+</paths>

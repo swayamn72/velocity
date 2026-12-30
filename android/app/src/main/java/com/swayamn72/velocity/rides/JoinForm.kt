@@ -1,9 +1,9 @@
 package com.swayamn72.velocity.rides
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,20 +12,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.swayamn72.velocity.R
 import com.swayamn72.velocity.core.Session
-import com.swayamn72.velocity.design.Footnote
-import com.swayamn72.velocity.design.GlassField
-import com.swayamn72.velocity.design.GlassRows
-import com.swayamn72.velocity.design.GlowScreen
-import com.swayamn72.velocity.design.QuietText
-import com.swayamn72.velocity.design.SaveButton
+import com.swayamn72.velocity.design.AsyncGoButton
+import com.swayamn72.velocity.design.Field
+import com.swayamn72.velocity.design.GoButton
+import com.swayamn72.velocity.design.Leave
+import com.swayamn72.velocity.design.Named
+import com.swayamn72.velocity.design.Note
+import com.swayamn72.velocity.design.Page
+import com.swayamn72.velocity.design.SectionTitle
 import com.swayamn72.velocity.design.SwitchRow
-import com.swayamn72.velocity.design.Theme
-import com.swayamn72.velocity.design.ValueRow
-import com.swayamn72.velocity.design.sectionTitle
+import com.swayamn72.velocity.design.WordButton
+import com.swayamn72.velocity.design.box
+import com.swayamn72.velocity.explore.openLink
 import kotlinx.serialization.Serializable
 
 /** What the host asks riders before they join. Nothing sensitive, such as a licence number. */
@@ -49,7 +52,7 @@ data class JoinForm(
                 "phone".takeIf { phone },
                 "licence".takeIf { licence },
                 if (count == 1) "1 question" else "$count questions".takeIf { count > 0 },
-            ).joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { "Off" }
+            ).joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { "Nothing" }
         }
 
     fun withQuestion(index: Int, text: String) = copy(
@@ -101,41 +104,31 @@ data class JoinAnswers(
 @Composable
 fun JoinFormEditor(form: JoinForm, onChange: (JoinForm) -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    GlowScreen("Join form", onBack = onBack) {
+    Page(
+        "What you ask riders", onBack, Leave.Close, footer = { GoButton("Done", onBack) },
+    ) {
         item {
-            GlassRows(
-                { SwitchRow("Phone number", form.phone) { onChange(form.copy(phone = it)) } },
-                { SwitchRow("Valid licence", form.licence) { onChange(form.copy(licence = it)) } },
+            Column(Modifier.box()) {
+                SwitchRow("Phone number", form.phone, { onChange(form.copy(phone = it)) })
+                SwitchRow("Valid licence", form.licence, { onChange(form.copy(licence = it)) })
+            }
+        }
+        item {
+            Note("Riders confirm that they have a valid licence. They don't enter its number.")
+        }
+        item { SectionTitle("Your own questions") }
+        items(JoinForm.MAX_QUESTIONS) { index ->
+            Field(
+                form.question(index), { onChange(form.withQuestion(index, it)) },
+                "Question ${index + 1}, if you like", lines = 1..3,
+                limit = 120,
             )
         }
         item {
-            Footnote("Riders confirm that they have a valid licence. They don't enter its number.")
-        }
-        sectionTitle("Your own questions")
-        item {
-            GlassRows(
-                *Array(JoinForm.MAX_QUESTIONS) { index ->
-                    @Composable {
-                        GlassField(
-                            form.question(index),
-                            { onChange(form.withQuestion(index, it)) },
-                            "Question ${index + 1}, if you like",
-                            singleLine = false,
-                        )
-                    }
-                },
-            )
-        }
-        item {
-            Footnote(
-                "Such as: Where will you meet us? Don't ask for health details, ID numbers "
-                    + "or passwords.",
-            )
-        }
-        item {
-            Footnote(
-                "You see the answers before you approve someone. They are deleted 30 days "
-                    + "after the ride.",
+            Note(
+                "Such as: Where will you meet us? Don't ask for health details, ID numbers or "
+                    + "passwords. You see the answers before you approve someone, and they are "
+                    + "deleted 30 days after the ride.",
             )
         }
     }
@@ -147,56 +140,58 @@ fun JoinRequestScreen(
     session: Session,
     form: JoinForm,
     hostName: String,
-    onBack: () -> Unit,
+    onClose: () -> Unit,
     send: suspend (JoinAnswers) -> Unit,
 ) {
     var answers by remember {
         mutableStateOf(JoinAnswers.empty(form, session.choices.myPhone))
     }
-    BackHandler(onBack = onBack)
-    GlowScreen(
-        "Ask to join",
-        onBack = onBack,
-        actions = {
-            SaveButton("Send", answers.isComplete(form)) {
+    BackHandler(onBack = onClose)
+    Page(
+        "Ask to join", onClose, Leave.Close,
+        footer = {
+            AsyncGoButton("Send", enabled = answers.isComplete(form)) {
                 answers.phone?.let { session.choices.myPhone = it }
                 send(answers.forBackend)
             }
         },
     ) {
-        item {
-            GlassRows(
-                { ValueRow("Name", session.profile?.name) },
-                if (!form.phone) null else ({
-                    GlassField(
+        if (form.phone) {
+            item {
+                Named("Phone with country code") {
+                    Field(
                         answers.phone.orEmpty(),
-                        { answers = answers.copy(phone = it.take(30)) },
+                        { answers = answers.copy(phone = it) },
                         "Phone with country code",
                         keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        limit = 30,
                     )
-                }),
-                if (!form.licence) null else ({
-                    SwitchRow("I have a valid licence", answers.hasLicence) {
-                        answers = answers.copy(hasLicence = it)
-                    }
-                }),
-            )
+                }
+            }
         }
-        item {
-            Footnote("Only $hostName sees your answers. They are deleted 30 days after the ride.")
+        if (form.licence) {
+            item {
+                Column(Modifier.box(padding = 8.dp)) {
+                    SwitchRow(
+                        "I have a valid licence", answers.hasLicence,
+                        { answers = answers.copy(hasLicence = it) },
+                    )
+                }
+            }
         }
         answers.questions.forEachIndexed { index, item ->
-            sectionTitle(item.question)
             item(key = "answer $index") {
-                GlassRows({
-                    GlassField(
-                        item.answer,
-                        { answers = answers.withAnswer(index, it) },
-                        "Your answer",
-                        singleLine = false,
+                Named(item.question) {
+                    Field(
+                        item.answer, { answers = answers.withAnswer(index, it) }, "Your answer",
+                        lines = 1..4,
+                        limit = 300,
                     )
-                })
+                }
             }
+        }
+        item {
+            Note("Only $hostName sees your answers. They are deleted 30 days after the ride.")
         }
     }
 }
@@ -204,19 +199,15 @@ fun JoinRequestScreen(
 /** The answers of one rider, for the host. */
 @Composable
 fun JoinAnswersText(answers: JoinAnswers) {
-    val links = LocalUriHandler.current
+    val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         answers.phone?.let { phone ->
-            Text(
-                "Call $phone",
-                Modifier.clickable { links.openUri("tel:$phone") },
-                color = Theme.colours.accent,
-            )
+            WordButton("Call $phone", { context.openLink("tel:$phone") }, icon = R.drawable.ic_phone)
         }
         if (answers.hasLicence) Text("Says they have a valid licence")
         answers.questions.forEach {
             Column {
-                QuietText(it.question)
+                Note(it.question)
                 Text(it.answer)
             }
         }

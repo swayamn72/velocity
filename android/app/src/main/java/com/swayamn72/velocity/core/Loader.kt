@@ -44,3 +44,10 @@ abstract class Loader : ViewModel() {
         }
     }
 }
+
+/** For a page that only loads one thing. */
+class Loading<T>(private val work: suspend () -> T) : Loader() {
+    var result by mutableStateOf<T?>(null)
+
+    fun load() = start(replace = true) { result = work() }
+}

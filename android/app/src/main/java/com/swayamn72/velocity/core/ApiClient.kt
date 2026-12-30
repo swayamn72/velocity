@@ -1,5 +1,6 @@
 package com.swayamn72.velocity.core
 
+import androidx.compose.runtime.remember
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -22,10 +23,15 @@ import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
-class Reply(val status: Int, val body: String)
+class Reply(val status: Int, val bytes: ByteArray) {
+    constructor(status: Int, body: String) : this(status, body.encodeToByteArray())
+
+    val body get() = bytes.decodeToString()
+}
 
 /** Sends one request. Tests replace this, so they don't need a real backend. */
 fun interface Transport {
@@ -56,7 +62,7 @@ class ApiClient(
 
     suspend fun logIn(googleIdToken: String) {
         val login = GoogleLoginRequest(idToken = googleIdToken, platform = "android")
-        remember(decode(send("POST", "/auth/google", encode(login), token = null)))
+        remember(decode(send("POST", "/auth/google", json(encode(login)), token = null).body))
     }
 
     /** The phone forgets the login even if the backend can't be reached. */
@@ -85,7 +91,27 @@ class ApiClient(
         request(method, path)
     }
 
-    suspend fun request(method: String, path: String, body: String? = null): String {
+    suspend fun request(method: String, path: String, body: String? = null): String =
+        authorized(method, path, body?.let(::json)).body
+
+    /** Something that isn't JSON, such as a photo. */
+    suspend fun data(path: String): ByteArray = authorized("GET", path, null).bytes
+
+    suspend fun upload(path: String, jpeg: ByteArray): String =
+        authorized("POST", path, jpeg.toRequestBody(jpegType)).body
+
+    /**
+     * For the live connection. It can't renew the access token by itself, so ask the backend for
+     * something else just before.
+     */
+    fun liveRequest(path: String): Request {
+        val token = accessToken ?: throw ApiError.Unexpected
+        return Request.Builder().url(baseUrl + path).header("Authorization", "Bearer $token").build()
+    }
+
+    private fun json(text: String) = text.toRequestBody(jsonType)
+
+    private suspend fun authorized(method: String, path: String, body: RequestBody?): Reply {
         val token = accessToken ?: refresh(expired = null)
         return try {
             send(method, path, body, token)
@@ -102,8 +128,8 @@ class ApiClient(
         withContext(NonCancellable) {
             val saved = tokens.load() ?: throw ApiError.NotLoggedIn
             try {
-                val body = encode(RefreshRequest(saved))
-                val new = decode<Tokens>(send("POST", "/auth/refresh", body, token = null))
+                val body = json(encode(RefreshRequest(saved)))
+                val new = decode<Tokens>(send("POST", "/auth/refresh", body, token = null).body)
                 remember(new)
                 new.accessToken
             } catch (error: ApiError.Refused) {
@@ -123,11 +149,13 @@ class ApiClient(
 
     // Sending
 
-    private suspend fun send(method: String, path: String, body: String?, token: String?): String {
+    private suspend fun send(
+        method: String, path: String, body: RequestBody?, token: String?,
+    ): Reply {
         val request = Request.Builder().url(baseUrl + path).apply {
             // OkHttp wants a body for these methods, even an empty one.
             val needsBody = method in setOf("POST", "PUT", "PATCH")
-            method(method, body?.toRequestBody(jsonType) ?: if (needsBody) noBody else null)
+            method(method, body ?: if (needsBody) noBody else null)
             if (token != null) header("Authorization", "Bearer $token")
         }.build()
         val reply = try {
@@ -137,7 +165,7 @@ class ApiClient(
         } catch (_: IOException) {
             throw ApiError.Offline
         }
-        if (reply.status in 200..299) return reply.body
+        if (reply.status in 200..299) return reply
         throw try {
             ApiError.Refused(json.decodeFromString<Refusal>(reply.body).error)
         } catch (_: SerializationException) {
@@ -164,6 +192,7 @@ class ApiClient(
             explicitNulls = false
         }
         private val jsonType = "application/json".toMediaType()
+        private val jpegType = "image/jpeg".toMediaType()
         private val noBody = ByteArray(0).toRequestBody()
     }
 }
@@ -175,7 +204,7 @@ class OkHttpTransport : Transport {
     override suspend fun send(request: Request): Reply {
         val response = http.newCall(request).answer()
         return withContext(Dispatchers.IO) {
-            response.use { Reply(it.code, it.body.string()) }
+            response.use { Reply(it.code, it.body.bytes()) }
         }
     }
 

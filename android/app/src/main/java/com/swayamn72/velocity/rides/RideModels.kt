@@ -1,7 +1,13 @@
 package com.swayamn72.velocity.rides
 
+import androidx.annotation.DrawableRes
+import com.swayamn72.velocity.R
+import com.swayamn72.velocity.app.Followers
 import com.swayamn72.velocity.core.InstantSerializer
+import com.swayamn72.velocity.crew.Rider
+import com.swayamn72.velocity.design.asSentence
 import com.swayamn72.velocity.places.Place
+import com.swayamn72.velocity.places.Point
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.SerialName
@@ -25,18 +31,21 @@ enum class MemberStatus {
 }
 
 @Serializable
-enum class Role(val label: String?) {
-    @SerialName("host") Host("Host"),
-    @SerialName("lead") Lead("Lead"),
-    @SerialName("sweep") Sweep("Sweep"),
+enum class Role(val label: String?, @param:DrawableRes val icon: Int) {
+    @SerialName("host") Host("Host", R.drawable.ic_crown),
+    @SerialName("lead") Lead("Lead", R.drawable.ic_star),
+    @SerialName("sweep") Sweep("Sweep", R.drawable.ic_shield),
 
     /** Ordinary riders don't get a label. */
-    @SerialName("rider") Rider(null),
+    @SerialName("rider") Rider(null, R.drawable.ic_user),
 }
 
 @Serializable
 enum class Visibility(val label: String) {
-    @SerialName("invite_only") InviteOnly("Only people I invite"),
+    @SerialName("invite_only") InviteOnly("Only invited"),
+
+    /** Riders who follow the host. */
+    @SerialName("followers") Followers("My followers"),
     @SerialName("public") Everyone("Everyone nearby"),
 }
 
@@ -77,6 +86,13 @@ interface RideFacts {
     val endedAt: Instant?
     val maxRiders: Int
     val riderCount: Int
+
+    /** Where it goes, for the map. It can be off by a few kilometres on purpose. */
+    val endLat: Double?
+    val endLng: Double?
+
+    /** How long the road is. Empty until someone in the ride has opened it. */
+    val roadKm: Int?
     val hostId: String
     val hostName: String?
     val clubName: String?
@@ -85,6 +101,9 @@ interface RideFacts {
 
     /** 0 means any bike. */
     val minEngineCc: Int
+
+    /** What the host asks riders who want to join. Empty if nothing. */
+    val joinForm: JoinForm?
     val myStatus: MemberStatus?
 
     /** The host invited me, and I haven't answered yet. */
@@ -100,15 +119,28 @@ interface RideFacts {
             else -> "$riderCount riders"
         }
 
+    val placesLeft: String
+        get() = when (val left = maxRiders - riderCount) {
+            in Int.MIN_VALUE..0 -> "full"
+            1 -> "1 place left"
+            else -> "$left places left"
+        }
+
+    val roughEnd: Point?
+        get() {
+            val lat = endLat ?: return null
+            val lng = endLng ?: return null
+            return Point(lat, lng)
+        }
+
     val areas get() = listOfNotNull(startArea, endArea).joinToString(" to ").ifEmpty { null }
 
-    /** Such as "Steady, few breaks · From 350 cc". Only what is special. */
+    /** Such as "Some group rides, from 250 cc". Only what is special. */
     val requirements: String?
         get() = listOfNotNull(
-            pace.label.takeIf { pace != Pace.Relaxed },
             experience.label.takeIf { experience != Experience.Anyone },
             EngineSize.label(minEngineCc).takeIf { minEngineCc > 0 },
-        ).joinToString(" · ").ifEmpty { null }
+        ).joinToString(", ").ifEmpty { null }?.asSentence()
 
     val statusLabel: String?
         get() = when {
@@ -141,12 +173,16 @@ data class RideSummary(
     @Serializable(InstantSerializer::class) override val endedAt: Instant? = null,
     override val maxRiders: Int,
     override val riderCount: Int,
+    override val endLat: Double? = null,
+    override val endLng: Double? = null,
+    override val roadKm: Int? = null,
     override val hostId: String,
     override val hostName: String? = null,
     override val clubName: String? = null,
     override val pace: Pace = Pace.Relaxed,
     override val experience: Experience = Experience.Anyone,
     override val minEngineCc: Int = 0,
+    override val joinForm: JoinForm? = null,
     override val myStatus: MemberStatus? = null,
     override val invited: Boolean = false,
     /** Only in search results. A little wrong on purpose, to keep the exact start private. */
@@ -166,16 +202,19 @@ data class Ride(
     @Serializable(InstantSerializer::class) override val endedAt: Instant? = null,
     override val maxRiders: Int,
     override val riderCount: Int,
+    override val endLat: Double? = null,
+    override val endLng: Double? = null,
+    override val roadKm: Int? = null,
     override val hostId: String,
     override val hostName: String? = null,
     override val clubName: String? = null,
     override val pace: Pace = Pace.Relaxed,
     override val experience: Experience = Experience.Anyone,
     override val minEngineCc: Int = 0,
+    override val joinForm: JoinForm? = null,
     override val myStatus: MemberStatus? = null,
     override val invited: Boolean = false,
     val visibility: Visibility,
-    val joinForm: JoinForm? = null,
     val details: RideDetails? = null,
 ) : RideFacts
 
@@ -191,7 +230,12 @@ data class RideDetails(
     /** How many riders are waiting. Only for the host. */
     val requestCount: Int? = null,
     val members: List<Member>,
-)
+    /** Where everyone meets again, if the host has chosen a place. */
+    val regroup: Place? = null,
+) {
+    /** All places in order, for the road between them. */
+    val route get() = (listOf(start) + stops + end).map { it.point }
+}
 
 @Serializable
 data class Member(
@@ -204,6 +248,9 @@ data class Member(
     val distanceM: Int? = null,
     /** What they filled in when they asked to join. Only for the host. */
     val answers: JoinAnswers? = null,
+    val photoId: String? = null,
+    /** Empty for riders who may not know it. */
+    val inClosedChannel: Boolean? = null,
 ) {
     val displayName get() = name ?: "Deleted rider"
     val bike get() = if (bikeMake != null && bikeModel != null) "$bikeMake $bikeModel" else null

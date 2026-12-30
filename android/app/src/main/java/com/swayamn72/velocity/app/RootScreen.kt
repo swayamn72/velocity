@@ -1,237 +1,250 @@
 package com.swayamn72.velocity.app
 
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.swayamn72.velocity.R
 import com.swayamn72.velocity.core.Session
-import com.swayamn72.velocity.design.AsyncPillButton
-import com.swayamn72.velocity.design.glow
-import com.swayamn72.velocity.find.FindScreen
+import com.swayamn72.velocity.crew.ClubFormScreen
+import com.swayamn72.velocity.crew.ClubScreen
+import com.swayamn72.velocity.crew.CrewScreen
+import com.swayamn72.velocity.crew.FollowersScreen
+import com.swayamn72.velocity.crew.RiderScreen
+import com.swayamn72.velocity.design.AsyncGoButton
+import com.swayamn72.velocity.design.LocalTabs
+import com.swayamn72.velocity.design.Nothing
+import com.swayamn72.velocity.design.Tab
+import com.swayamn72.velocity.design.Tabs
+import com.swayamn72.velocity.design.Waiting
+import com.swayamn72.velocity.design.backdrop
+import com.swayamn72.velocity.design.cardSurface
+import com.swayamn72.velocity.explore.ExploreScreen
+import com.swayamn72.velocity.garage.BadgesScreen
+import com.swayamn72.velocity.garage.BikeScreen
+import com.swayamn72.velocity.garage.ContactFormScreen
+import com.swayamn72.velocity.garage.ContactsScreen
+import com.swayamn72.velocity.garage.EditProfileScreen
+import com.swayamn72.velocity.garage.GarageScreen
+import com.swayamn72.velocity.garage.LevelScreen
+import com.swayamn72.velocity.garage.NewBikeScreen
+import com.swayamn72.velocity.garage.SettingsScreen
 import com.swayamn72.velocity.home.HomeScreen
+import com.swayamn72.velocity.home.MyRidesScreen
+import com.swayamn72.velocity.live.CrashCheck
+import com.swayamn72.velocity.live.LiveScreen
+import com.swayamn72.velocity.live.RiderContactsScreen
 import com.swayamn72.velocity.login.LoginScreen
 import com.swayamn72.velocity.login.SetupScreen
 import com.swayamn72.velocity.login.changesServerWhenHeld
-import com.swayamn72.velocity.profile.ProfileScreen
+import com.swayamn72.velocity.posts.LocalPhotos
+import com.swayamn72.velocity.posts.NewPostScreen
+import com.swayamn72.velocity.posts.Photos
+import com.swayamn72.velocity.posts.PostScreen
+import com.swayamn72.velocity.rides.AnswersScreen
+import com.swayamn72.velocity.rides.CostsScreen
+import com.swayamn72.velocity.rides.EditRideScreen
 import com.swayamn72.velocity.rides.InviteCode
 import com.swayamn72.velocity.rides.InviteQrScreen
 import com.swayamn72.velocity.rides.InviteRidersScreen
+import com.swayamn72.velocity.rides.JoinWithCodeScreen
+import com.swayamn72.velocity.rides.NewCostScreen
+import com.swayamn72.velocity.rides.PlanScreen
+import com.swayamn72.velocity.rides.RecapScreen
 import com.swayamn72.velocity.rides.RequestsScreen
-import com.swayamn72.velocity.rides.RideFormScreen
-import com.swayamn72.velocity.rides.RideLinks
 import com.swayamn72.velocity.rides.RideScreen
-import com.swayamn72.velocity.rides.TypeCodeScreen
-import kotlinx.serialization.Serializable
+import com.swayamn72.velocity.rides.RidersScreen
+import com.swayamn72.velocity.safety.BlockedRidersScreen
+import com.swayamn72.velocity.safety.ModerationScreen
+import com.swayamn72.velocity.safety.ReportScreen
 
 /** Decides which part of the app to show. */
 @Composable
 fun RootScreen(session: Session) {
-    LaunchedEffect(session) { if (session.state == Session.State.Loading) session.start() }
-    when (val state = session.state) {
-        Session.State.Loading -> Box(
-            Modifier.fillMaxSize().glow(),
-            contentAlignment = Alignment.Center,
-        ) { CircularProgressIndicator() }
-        Session.State.Offline -> OfflineScreen(session)
-        Session.State.LoggedOut -> LoginScreen(session)
-        is Session.State.LoggedIn ->
-            if (state.profile.isComplete) MainScreen(session) else SetupScreen(session)
+    LaunchedEffect(session) {
+        if (session.state == Session.State.Loading) session.start()
+        if (session.profile != null) session.sendDistances()
+    }
+    val photos = remember(session) { Photos(session.api) }
+    CompositionLocalProvider(LocalPhotos provides photos) {
+        when (val state = session.state) {
+            Session.State.Loading -> Box(
+                Modifier.fillMaxSize().backdrop(), contentAlignment = Alignment.Center,
+            ) { Waiting() }
+            Session.State.Offline -> OfflineScreen(session)
+            Session.State.LoggedOut -> LoginScreen(session)
+            is Session.State.LoggedIn ->
+                if (state.profile.isComplete) MainScreen(session) else SetupScreen(session)
+        }
     }
 }
 
 @Composable
 private fun OfflineScreen(session: Session) {
-    Column(
-        Modifier.fillMaxSize().glow().padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Box(
+        Modifier.fillMaxSize().backdrop().navigationBarsPadding().padding(10.dp),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        Text(
-            "Can't connect",
-            Modifier.changesServerWhenHeld(session),
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Text("Check your internet connection.")
-        AsyncPillButton("Try again") { session.start() }
+        Box(Modifier.cardSurface().padding(20.dp).changesServerWhenHeld(session)) {
+            Nothing(R.drawable.ic_wifi_off, "Can't connect", "Check your internet connection.") {
+                AsyncGoButton("Try again") { session.start() }
+            }
+        }
     }
 }
 
-// The addresses of the screens. Each tab has its own list of screens to go back through.
-// The navigation library has to open them, so they can't be private.
-
-@Serializable
-internal data object RidesTab
-
-@Serializable
-internal data object FindTab
-
-@Serializable
-internal data object ProfileTab
-
-@Serializable
-internal data object Home
-
-@Serializable
-internal data object Find
-
-@Serializable
-internal data object MyProfile
-
-@Serializable
-internal data class OneRide(val id: String? = null, val code: String? = null)
-
-@Serializable
-internal data object TypeCode
-
-/** Without an ID it is a new ride. */
-@Serializable
-internal data class RideForm(val id: String? = null)
-
-@Serializable
-internal data class Requests(val ride: String)
-
-@Serializable
-internal data class InviteRiders(val ride: String)
-
-@Serializable
-internal data class InviteQr(val title: String, val code: String)
-
-private enum class Tab(val label: String, @param:DrawableRes val icon: Int, val route: Any) {
-    Rides("Rides", R.drawable.ic_map, RidesTab),
-    Find("Find", R.drawable.ic_search, FindTab),
-    Profile("Profile", R.drawable.ic_user, ProfileTab),
-}
-
+/** The four tabs, and every page that can open on top of them. */
 @Composable
 private fun MainScreen(session: Session) {
     val navigation = rememberNavController()
-    val current by navigation.currentBackStackEntryAsState()
+    val back: () -> Unit = { navigation.popBackStack() }
+    val open: (Address) -> Unit = { navigation.navigate(it) }
     session.inviteToOpen?.let { code ->
         LaunchedEffect(code) {
             session.inviteToOpen = null
-            navigation.navigate(OneRide(code = code.text))
+            open(RidePage(code = code.text))
         }
     }
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = current?.destination?.hierarchy
-                            ?.any { it.hasRoute(tab.route::class) } == true,
-                        onClick = {
-                            navigation.navigate(tab.route) {
-                                popUpTo(navigation.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                        label = { Text(tab.label) },
-                    )
-                }
-            }
-        },
-    ) { space ->
-        NavHost(
-            navigation,
-            startDestination = RidesTab,
-            Modifier.padding(space).consumeWindowInsets(space),
-        ) {
-            navigation<RidesTab>(startDestination = Home) {
-                composable<Home> {
-                    HomeScreen(
-                        session,
-                        onOpenRide = { navigation.navigate(OneRide(id = it)) },
-                        onOpenInvite = { navigation.navigate(OneRide(code = it.text)) },
-                        onNewRide = { navigation.navigate(RideForm()) },
-                        onTypeCode = { navigation.navigate(TypeCode) },
-                    )
-                }
-                rideScreens(session, navigation)
-            }
-            navigation<FindTab>(startDestination = Find) {
-                composable<Find> {
-                    FindScreen(session, onOpenRide = { navigation.navigate(OneRide(id = it)) })
-                }
-                rideScreens(session, navigation)
-            }
-            navigation<ProfileTab>(startDestination = MyProfile) {
-                composable<MyProfile> { ProfileScreen(session) }
-            }
+    NavHost(
+        navigation,
+        startDestination = RideTab,
+        enterTransition = { fadeIn(tween(180)) },
+        exitTransition = { fadeOut(tween(180)) },
+    ) {
+        tabs(session, navigation, open)
+        ridePages(session, navigation, open, back)
+        livePages(session, open, back)
+        crewPages(session, navigation, open, back)
+        garagePages(session, open, back)
+    }
+    CrashCheck(session.live)
+}
+
+private fun NavGraphBuilder.tabs(
+    session: Session, navigation: NavController, open: (Address) -> Unit,
+) {
+    fun openTab(tab: Tab) {
+        val address: Address = when (tab) {
+            Tab.Ride -> RideTab
+            Tab.Explore -> ExploreTab
+            Tab.Crew -> CrewTab
+            Tab.Garage -> GarageTab
         }
+        // Each tab stays as it was. Going back always ends at the first one.
+        navigation.navigate(address) {
+            popUpTo(navigation.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    @Composable
+    fun InTab(tab: Tab, content: @Composable () -> Unit) {
+        val tabs = remember { Tabs(tab, ::openTab) { open(Plan()) } }
+        CompositionLocalProvider(LocalTabs provides tabs, content)
+    }
+    composable<RideTab> { InTab(Tab.Ride) { HomeScreen(session, open) } }
+    composable<ExploreTab> { InTab(Tab.Explore) { ExploreScreen(session, open) } }
+    composable<CrewTab> { InTab(Tab.Crew) { CrewScreen(session, open) } }
+    composable<GarageTab> { InTab(Tab.Garage) { GarageScreen(session, open) } }
+}
+
+private fun NavGraphBuilder.ridePages(
+    session: Session, navigation: NavController, open: (Address) -> Unit, back: () -> Unit,
+) {
+    composable<MyRides> { MyRidesScreen(session, open, back) }
+    composable<Plan> { entry ->
+        val plan = entry.toRoute<Plan>()
+        PlanScreen(session, plan.club, plan.clubName, back, { open(JoinWithCode) }) { ride ->
+            back()
+            open(RidePage(ride.id))
+        }
+    }
+    composable<JoinWithCode> {
+        JoinWithCodeScreen(back) { code ->
+            // The planner is behind it, so that goes too.
+            navigation.popBackStack(navigation.graph.findStartDestination().id, inclusive = false)
+            open(RidePage(code = code.text))
+        }
+    }
+    composable<RidePage> { entry ->
+        val ride = entry.toRoute<RidePage>()
+        RideScreen(session, ride.id, ride.code?.let(InviteCode::parse), open, back)
+    }
+    composable<EditRide> { EditRideScreen(session, it.toRoute<EditRide>().id, back) }
+    composable<RidersPage> { RidersScreen(session, it.toRoute<RidersPage>().ride, open, back) }
+    composable<Answers> { entry ->
+        val answers = entry.toRoute<Answers>()
+        AnswersScreen(session, answers.ride, answers.rider, back)
+    }
+    composable<Requests> { RequestsScreen(session, it.toRoute<Requests>().ride, back) }
+    composable<CostsPage> { CostsScreen(session, it.toRoute<CostsPage>().ride, open, back) }
+    composable<NewCostForm> { NewCostScreen(session, it.toRoute<NewCostForm>().ride, back) }
+    composable<RecapPage> { RecapScreen(session, it.toRoute<RecapPage>().ride, back) }
+    composable<InviteRiders> { InviteRidersScreen(session, it.toRoute<InviteRiders>().ride, back) }
+    composable<InviteQr> { entry ->
+        val invite = entry.toRoute<InviteQr>()
+        InviteCode.parse(invite.code)?.let { InviteQrScreen(invite.title, invite.text, it, back) }
     }
 }
 
-/** The pages about one ride. They can be opened from more than one tab. */
-private fun NavGraphBuilder.rideScreens(session: Session, navigation: NavController) {
-    val back: () -> Unit = { navigation.popBackStack() }
-    composable<OneRide> { entry ->
-        val route = entry.toRoute<OneRide>()
-        RideScreen(
-            session,
-            route.id,
-            route.code?.let(InviteCode::parse),
-            RideLinks(
-                back = back,
-                edit = { navigation.navigate(RideForm(it)) },
-                requests = { navigation.navigate(Requests(it)) },
-                invite = { navigation.navigate(InviteRiders(it)) },
-                qrCode = { ride, code -> navigation.navigate(InviteQr(ride.title, code.text)) },
-            ),
-        )
+private fun NavGraphBuilder.livePages(
+    session: Session, open: (Address) -> Unit, back: () -> Unit,
+) {
+    composable<LivePage> { LiveScreen(session, it.toRoute<LivePage>().ride, open, back) }
+    composable<RiderContacts> { entry ->
+        val rider = entry.toRoute<RiderContacts>()
+        RiderContactsScreen(session, rider.ride, rider.rider, rider.name, back)
     }
-    composable<TypeCode> {
-        TypeCodeScreen(back) { code ->
+}
+
+private fun NavGraphBuilder.crewPages(
+    session: Session, navigation: NavController, open: (Address) -> Unit, back: () -> Unit,
+) {
+    composable<RiderPage> { RiderScreen(session, it.toRoute<RiderPage>().id, back) }
+    composable<Followers> { FollowersScreen(session, open, back) }
+    composable<PostPage> { PostScreen(session, it.toRoute<PostPage>().id, open, back) }
+    composable<WritePost> { NewPostScreen(session, back) }
+    composable<ClubPage> { ClubScreen(session, it.toRoute<ClubPage>().id, open, back) }
+    composable<ClubForm> { entry ->
+        val id = entry.toRoute<ClubForm>().id
+        ClubFormScreen(session, id, back) { club ->
             navigation.popBackStack()
-            navigation.navigate(OneRide(code = code.text))
+            // After editing, the page of the club is already behind the form.
+            if (id == null) open(ClubPage(club.id))
         }
     }
-    composable<RideForm> { entry ->
-        val id = entry.toRoute<RideForm>().id
-        RideFormScreen(session, id, onBack = back) { saved ->
-            navigation.popBackStack()
-            // After editing, the page of the ride is already behind the form.
-            if (id == null) navigation.navigate(OneRide(id = saved.id))
-        }
-    }
-    composable<Requests> { RequestsScreen(session, it.toRoute<Requests>().ride, back) }
-    composable<InviteRiders> { InviteRidersScreen(session, it.toRoute<InviteRiders>().ride, back) }
-    composable<InviteQr> { entry ->
-        val route = entry.toRoute<InviteQr>()
-        InviteCode.parse(route.code)?.let { InviteQrScreen(route.title, it, back) }
-    }
+    composable<Report> { ReportScreen(session, it.toRoute<Report>(), back) }
+}
+
+private fun NavGraphBuilder.garagePages(
+    session: Session, open: (Address) -> Unit, back: () -> Unit,
+) {
+    composable<EditProfile> { EditProfileScreen(session, back) }
+    composable<NewBike> { NewBikeScreen(session, back) }
+    composable<BikePage> { BikeScreen(session, it.toRoute<BikePage>().id, back) }
+    composable<LevelPage> { LevelScreen(session, back) }
+    composable<BadgesPage> { BadgesScreen(session, back) }
+    composable<Contacts> { ContactsScreen(session, open, back) }
+    composable<ContactForm> { ContactFormScreen(session, it.toRoute<ContactForm>().slot, back) }
+    composable<Settings> { SettingsScreen(session, open, back) }
+    composable<BlockedRiders> { BlockedRidersScreen(session, back) }
+    composable<Moderation> { ModerationScreen(session, back) }
 }

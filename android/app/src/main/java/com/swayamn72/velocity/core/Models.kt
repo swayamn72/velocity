@@ -20,16 +20,24 @@ data class Profile(
     /** Without the @. Empty until the rider picks one. */
     val username: String? = null,
     val email: String? = null,
+    /** Uploaded by the rider. Shown instead of the helmet. */
+    val photoId: String? = null,
     val ageConfirmed: Boolean,
     val bikes: List<Bike>,
     val emergencyContacts: List<Contact>,
+    /** Reviews the reports of riders. */
+    val isModerator: Boolean = false,
 ) {
     /** Rides need a name and a rider who is 18 or older. */
     val isComplete get() = ageConfirmed && !name.isNullOrEmpty()
 }
 
 @Serializable
-data class ProfileChanges(val name: String? = null, val ageConfirmed: Boolean? = null)
+data class ProfileChanges(
+    val name: String? = null,
+    val username: String? = null,
+    val ageConfirmed: Boolean? = null,
+)
 
 @Serializable
 data class Bike(
@@ -38,7 +46,12 @@ data class Bike(
     val model: String,
     /** Empty for electric bikes. */
     val engineCc: Int? = null,
-)
+) {
+    val name get() = "$make $model"
+}
+
+@Serializable
+data class NewBike(val make: String, val model: String, val engineCc: Int? = null)
 
 @Serializable
 data class Contact(val slot: Int, val name: String, val phone: String)

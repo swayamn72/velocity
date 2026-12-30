@@ -42,15 +42,28 @@ val Throwable.riderMessage: String
             "ride_full" -> "This ride is full."
             "cannot_join" -> "Your request was declined, so you can't ask again."
             "join_form_changed" ->
-                "The host changed the questions. Pull down to refresh the ride, then try again."
-            "wrong_ride_state" -> "The ride has changed in the meantime. Pull down to refresh."
+                "The host changed the questions. Open the ride again, then try once more."
+            "wrong_ride_state" -> "The ride has changed in the meantime. Please open it again."
             "too_many_rides" -> "You can host up to 20 rides at a time."
             "already_asked" ->
-                "This rider has already asked to join. You can approve them under Requests to join."
+                "This rider has already asked to join. You can approve them on the page of the ride."
             "too_many_invites" ->
                 "You've invited a lot of riders today. Please try again tomorrow."
             "too_many_requests" -> "That was a lot at once. Please wait a minute."
             "not_logged_in" -> "Please log in again."
+            "invalid_phone" ->
+                "Enter the phone number with country code, such as +91 98765 43210."
+            "invalid_username" -> "A username has 3 to 20 letters, numbers or _."
+            "username_taken" -> "Someone else has this username. Please try another."
+            "too_many_bikes" -> "You can add up to 10 bikes."
+            "no_route" -> "There is no road between these places."
+            "maps_unavailable" ->
+                "Places and roads aren't available right now. Please try again in a few minutes."
+            "too_many_posts" -> "You've posted a lot today. Please try again tomorrow."
+            "too_many_clubs" -> "You can own up to 5 clubs."
+            "club_full" -> "This club is full."
+            "too_many_expenses" -> "A ride can have up to 100 costs."
+            "too_many_reports" -> "You've sent many reports today. Please try again tomorrow."
             else -> "Something went wrong. Please try again."
         }
         else -> "Something went wrong. Please try again."

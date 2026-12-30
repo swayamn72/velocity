@@ -1,7 +1,7 @@
 package com.swayamn72.velocity.rides
 
-import com.swayamn72.velocity.community.RiderName
 import com.swayamn72.velocity.core.ApiClient
+import com.swayamn72.velocity.crew.RiderName
 import com.swayamn72.velocity.places.Point
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -85,6 +85,10 @@ suspend fun ApiClient.requests(ride: String): List<Member> = get("/rides/$ride/r
 
 suspend fun ApiClient.setStatus(status: MemberStatus, rider: String, ride: String): Ride =
     send("PATCH", "/rides/$ride/members/$rider", mapOf("status" to status))
+
+/** The second walkie-talkie channel. Only the host chooses who is in it. */
+suspend fun ApiClient.setClosedChannel(isIn: Boolean, rider: String, ride: String): Ride =
+    send("PATCH", "/rides/$ride/members/$rider", mapOf("closed_channel" to isIn))
 
 suspend fun ApiClient.setRole(role: Role, rider: String, ride: String): Ride =
     send("PATCH", "/rides/$ride/members/$rider", mapOf("role" to role))

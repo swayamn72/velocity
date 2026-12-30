@@ -2,6 +2,7 @@ package com.swayamn72.velocity.design
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -9,69 +10,143 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.swayamn72.velocity.R
 
-/** Every colour of the app, the same ones as Theme.swift. To try another look, change these. */
+/**
+ * Every colour of the app, the same ones as Theme.swift. To try another look, change these, and
+ * the map in `map-style/`.
+ */
 @Immutable
 class Colours(
-    /** Behind everything, with two soft glows at the top. */
+    val isDark: Boolean,
+    /** Behind everything, and the land on the map. */
     val page: Color,
-    val glowLeft: Color,
-    val glowRight: Color,
-    /** Cards and rows. */
-    val glass: Color,
-    val line: Color,
-    /** Menus, dialogs and the bar at the bottom, which must stay readable. */
-    val panel: Color,
-    /** The strongest plain button. */
-    val solid: Color,
-    val onSolid: Color,
+    val ink: Color,
+    /** Less important text. */
+    val dim: Color,
     val accent: Color,
-    val text: Color,
-    val quietText: Color,
+    /** Small things that float on the map. */
+    val glass: Color,
+    /** A box inside a card. */
+    val box: Color,
+    /** Where the rider types, and the empty part of a bar. */
+    val field: Color,
+    val line: Color,
+    /** Around quiet buttons. */
+    val border: Color,
+    /** The large card on every screen. */
+    val card: Brush,
+    /** Gradient for large text. On a light card it has to be darker. */
+    val title: Brush,
 ) {
-    /** For the one most important thing on a screen. */
-    val gradient = Brush.linearGradient(
-        listOf(Color(0xFF86A8FF), Color(0xFF7FE0F2), Color(0xFFC9F5C0)),
+    /** For the most important things on a screen. */
+    val gradient: Brush = Brush.horizontalGradient(
+        0f to Color(0xFFB79BFF), 0.55f to Color(0xFFF29BE0), 1f to Color(0xFFFFC596),
     )
-    val onGradient = Color(0xFF121212)
+    val onGradient = Color(0xFF1A0F22)
 
     /** Only for asking for help, so that it never looks like anything else. */
     val help = Color(0xFFE01F3D)
 }
 
+/** A gradient from the top to the bottom, leaning a little to the right. */
+private fun leaning(vararg stops: Pair<Float, Color>): Brush = object : ShaderBrush() {
+    override fun createShader(size: Size) = LinearGradientShader(
+        from = Offset(size.width * 0.4f, 0f),
+        to = Offset(size.width * 0.6f, size.height),
+        colors = stops.map { it.second },
+        colorStops = stops.map { it.first },
+    )
+}
+
 val LightColours = Colours(
-    page = Color(0xFFF3F2EC),
-    glowLeft = Color(0xFFC9D6FF),
-    glowRight = Color(0xFFC4F1F8),
-    glass = Color.White.copy(alpha = 0.78f),
+    isDark = false,
+    page = Color(0xFFEFE9FB),
+    ink = Color(0xFF1D1230),
+    dim = Color(0xFF5C4F72),
+    accent = Color(0xFF8A2F9E),
+    glass = Color.White.copy(alpha = 0.94f),
+    box = Color(0xFF6A45C9).copy(alpha = 0.08f),
+    field = Color(0xFF6A45C9).copy(alpha = 0.11f),
     line = Color.White,
-    panel = Color(0xFFF8F7F2),
-    solid = Color(0xFF141414),
-    onSolid = Color.White,
-    accent = Color(0xFF0A63A8),
-    text = Color(0xFF111114),
-    quietText = Color(0xFF5B5D66),
+    border = Color(0xFF6A45C9).copy(alpha = 0.19f),
+    card = leaning(0f to Color(0xFFE9DDFF), 0.46f to Color.White, 1f to Color(0xFFFFF6FB)),
+    title = Brush.horizontalGradient(
+        0f to Color(0xFF6A3FD6), 0.6f to Color(0xFFB5359B), 1f to Color(0xFFC75A1C),
+    ),
 )
 
 val DarkColours = Colours(
-    page = Color(0xFF0F0D14),
-    glowLeft = Color(0xFF1B3478),
-    glowRight = Color(0xFF0D4F57),
-    glass = Color.White.copy(alpha = 0.08f),
-    line = Color.White.copy(alpha = 0.16f),
-    panel = Color(0xFF1A1822),
-    solid = Color.White,
-    onSolid = Color(0xFF141414),
-    accent = Color(0xFF7FD4FF),
-    text = Color(0xFFF5F5F7),
-    quietText = Color(0xFFA9ABB6),
+    isDark = true,
+    page = Color(0xFF160E24),
+    ink = Color.White,
+    dim = Color(0xFFCFC6DC),
+    accent = Color(0xFFF2A3E6),
+    glass = Color(0xFF2B1E40).copy(alpha = 0.9f),
+    box = Color.White.copy(alpha = 0.08f),
+    field = Color.White.copy(alpha = 0.12f),
+    line = Color.White.copy(alpha = 0.18f),
+    border = Color.White.copy(alpha = 0.18f),
+    card = leaning(
+        0f to Color(0xFF3A2468), 0.42f to Color(0xFF241539), 0.72f to Color(0xFF1A1029),
+    ),
+    title = Brush.horizontalGradient(
+        0f to Color(0xFFB79BFF), 0.55f to Color(0xFFF29BE0), 1f to Color(0xFFFFC596),
+    ),
 )
+
+private val sora = FontFamily(
+    Font(R.font.sora_regular, FontWeight.Normal),
+    Font(R.font.sora_semibold, FontWeight.SemiBold),
+    Font(R.font.sora_bold, FontWeight.Bold),
+    Font(R.font.sora_extrabold, FontWeight.ExtraBold),
+)
+
+private fun style(size: Double, weight: FontWeight, tracking: Double = 0.0, line: Double = 1.35) =
+    TextStyle(
+        fontFamily = sora,
+        fontSize = size.sp,
+        fontWeight = weight,
+        letterSpacing = tracking.sp,
+        lineHeight = (size * line).sp,
+    )
+
+/** The sizes of text. All of them grow with the text size the rider chose in Android. */
+object Type {
+    /** A place or a number that fills the width. */
+    val huge = style(52.0, FontWeight.ExtraBold, -2.8, 1.05)
+
+    /** The name of a screen's main thing. */
+    val big = style(38.0, FontWeight.ExtraBold, -2.0, 1.1)
+
+    /** The name of a page. */
+    val heading = style(22.0, FontWeight.Bold, -0.6, 1.2)
+
+    /** The number in a small box. */
+    val number = style(20.0, FontWeight.Bold, -0.5, 1.2)
+
+    /** The name of a row. */
+    val strong = style(16.5, FontWeight.Bold)
+
+    /** The words on a large button. */
+    val button = style(17.5, FontWeight.ExtraBold, line = 1.2)
+    val body = style(16.0, FontWeight.Normal)
+    val small = style(14.0, FontWeight.Normal)
+
+    /** Under the icons of the tabs. */
+    val tab = style(12.5, FontWeight.SemiBold)
+}
 
 private val LocalColours = staticCompositionLocalOf { LightColours }
 
@@ -84,46 +159,23 @@ object Theme {
 @Composable
 fun VelocityTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val ours = if (dark) DarkColours else LightColours
+    // Only the few ready-made parts we use, such as the blinking line in a text field, need it.
     val base = if (dark) darkColorScheme() else lightColorScheme()
     val colours = base.copy(
         primary = ours.accent,
         onPrimary = ours.page,
         background = ours.page,
-        onBackground = ours.text,
-        surface = ours.panel,
-        onSurface = ours.text,
-        onSurfaceVariant = ours.quietText,
-        surfaceContainer = ours.panel,
-        surfaceContainerHigh = ours.panel,
-        secondaryContainer = ours.accent.copy(alpha = 0.18f),
-        onSecondaryContainer = ours.accent,
+        onBackground = ours.ink,
+        surface = ours.page,
+        onSurface = ours.ink,
+        onSurfaceVariant = ours.dim,
     )
     MaterialTheme(colorScheme = colours) {
-        // Without the second one, texts straight on the background would always be black.
         CompositionLocalProvider(
             LocalColours provides ours,
-            LocalContentColor provides ours.text,
+            LocalContentColor provides ours.ink,
+            LocalTextStyle provides Type.body,
             content = content,
         )
-    }
-}
-
-/** The background of every screen. */
-@Composable
-fun Modifier.glow(): Modifier {
-    val colours = Theme.colours
-    return drawWithCache {
-        fun glow(colour: Color, x: Float) = Brush.radialGradient(
-            listOf(colour, colour.copy(alpha = 0f)),
-            center = Offset(size.width * x, 0f),
-            radius = 380.dp.toPx(),
-        )
-        val left = glow(colours.glowLeft, 0.1f)
-        val right = glow(colours.glowRight, 0.95f)
-        onDrawBehind {
-            drawRect(colours.page)
-            drawRect(left)
-            drawRect(right)
-        }
     }
 }

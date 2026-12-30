@@ -1,45 +1,41 @@
 package com.swayamn72.velocity.rides
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.swayamn72.velocity.community.RiderName
-import com.swayamn72.velocity.community.findRiders
-import com.swayamn72.velocity.community.following
+import com.swayamn72.velocity.R
 import com.swayamn72.velocity.core.Loader
 import com.swayamn72.velocity.core.Session
-import com.swayamn72.velocity.design.ErrorDialog
-import com.swayamn72.velocity.design.Footnote
-import com.swayamn72.velocity.design.GlassField
-import com.swayamn72.velocity.design.GlassRows
-import com.swayamn72.velocity.design.GlowScreen
+import com.swayamn72.velocity.crew.RiderName
+import com.swayamn72.velocity.crew.RiderRow
+import com.swayamn72.velocity.crew.SearchField
+import com.swayamn72.velocity.crew.findRiders
+import com.swayamn72.velocity.crew.following
+import com.swayamn72.velocity.design.Ask
+import com.swayamn72.velocity.design.Chip
+import com.swayamn72.velocity.design.ErrorCard
 import com.swayamn72.velocity.design.Helmet
-import com.swayamn72.velocity.design.LoadingRow
-import com.swayamn72.velocity.design.OptionMenu
-import com.swayamn72.velocity.design.QuietText
+import com.swayamn72.velocity.design.ItemRow
+import com.swayamn72.velocity.design.Note
+import com.swayamn72.velocity.design.Page
+import com.swayamn72.velocity.design.Question
+import com.swayamn72.velocity.design.SectionTitle
+import com.swayamn72.velocity.design.Waiting
+import com.swayamn72.velocity.design.WordButton
+import com.swayamn72.velocity.design.box
 import com.swayamn72.velocity.design.rememberAsync
-import com.swayamn72.velocity.design.sectionTitle
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -96,94 +92,68 @@ class InviteRidersViewModel(private val session: Session, private val ride: Stri
 fun InviteRidersScreen(session: Session, ride: String, onBack: () -> Unit) {
     val model = viewModel { InviteRidersViewModel(session, ride) }
     LaunchedEffect(Unit) { model.load() }
-    val keyboard = LocalSoftwareKeyboardController.current
+    ErrorCard(model.error) { model.error = null }
     val found = model.found
     val invites = model.invites
-    GlowScreen(
-        "Invite riders",
-        onBack = onBack,
-        isRefreshing = model.isRefreshing,
-        onRefresh = model::load,
-    ) {
-        item {
-            GlassRows({
-                GlassField(
-                    model.query,
-                    model::type,
-                    "Name or @username",
-                    keyboard = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.None,
-                        autoCorrectEnabled = false,
-                        imeAction = ImeAction.Search,
-                    ),
-                    actions = KeyboardActions(onSearch = {
-                        keyboard?.hide()
-                        model.search()
-                    }),
-                )
-            })
-        }
+    Page("Invite riders", onBack, isRefreshing = model.isRefreshing, onRefresh = model::load) {
+        item { SearchField("Name or @username", model.query, model::type, model::search) }
         if (found != null) {
-            sectionTitle("Search results")
-            if (found.isEmpty()) item { Footnote("No riders with this name.") }
-            else item { RiderRows(model, found) }
+            if (found.isEmpty()) item { Note("No riders with this name.") }
+            riders(model, found)
         } else if (invites != null) {
             if (invites.isNotEmpty()) {
-                sectionTitle("Invited")
-                item { RiderRows(model, invites.map { it.rider }) }
+                item { SectionTitle("Invited") }
+                riders(model, invites.map { it.rider })
             }
-            sectionTitle("Riders you follow")
-            if (model.others.isEmpty()) item { Footnote("Search for a name or @username.") }
-            else item { RiderRows(model, model.others) }
+            item { SectionTitle("Riders you follow") }
+            if (model.others.isEmpty()) item { Note("Search for a name or @username.") }
+            riders(model, model.others)
             item {
-                Footnote(
-                    "Riders you invite are in as soon as they say yes. You don't have to "
-                        + "approve them again.",
+                Note(
+                    "Riders you invite are in as soon as they say yes. You don't have to approve "
+                        + "them again.",
                 )
             }
         } else if (model.isLoading) {
-            item { LoadingRow() }
+            item { Waiting() }
         }
     }
-    ErrorDialog(model.error) { model.error = null }
 }
 
-@Composable
-private fun RiderRows(model: InviteRidersViewModel, riders: List<RiderName>) {
-    GlassRows(*riders.map { rider -> @Composable { RiderRow(model, rider) } }.toTypedArray())
-}
+private fun LazyListScope.riders(model: InviteRidersViewModel, riders: List<RiderName>) =
+    items(riders, key = { it.userId }) { RiderRow(model, it) }
 
 @Composable
 private fun RiderRow(model: InviteRidersViewModel, rider: RiderName) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 8.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    ItemRow(
+        rider.displayName, Modifier.box(padding = 10.dp), rider.handle,
+        start = { Helmet(rider.userId) },
     ) {
-        Helmet(rider.userId)
-        Column(Modifier.weight(1f)) {
-            Text(rider.displayName, style = MaterialTheme.typography.titleMedium)
-            rider.handle?.let { QuietText(it) }
-        }
         when {
-            model.isIn(rider) -> QuietText("Joined", Modifier.padding(end = 8.dp))
+            model.isIn(rider) -> Note("Joined")
             else -> when (model.inviteOf(rider)?.status) {
-                RideInvite.Status.Declined -> QuietText("Can't come", Modifier.padding(end = 8.dp))
+                RideInvite.Status.Declined -> Note("Can't come")
                 RideInvite.Status.Open -> {
-                    var isOpen by remember { mutableStateOf(false) }
-                    val withdraw = rememberAsync { model.withdraw(rider) }
-                    Box {
-                        TextButton({ isOpen = true }, enabled = !withdraw.isWorking) {
-                            Text("Invited")
-                        }
-                        OptionMenu(
-                            isOpen, { isOpen = false }, listOf("Take back invitation"), { it },
-                        ) { withdraw.start() }
-                    }
+                    var question by remember { mutableStateOf<Question?>(null) }
+                    Ask(question) { question = null }
+                    WordButton("Invited", {
+                        question = Question(
+                            rider.displayName,
+                            choices = listOf(
+                                Question.Choice("Take back invitation", R.drawable.ic_x) {
+                                    model.withdraw(rider)
+                                },
+                            ),
+                        )
+                    })
                 }
                 null -> {
                     val invite = rememberAsync { model.invite(rider) }
-                    TextButton(invite.start, enabled = !invite.isWorking) { Text("Invite") }
+                    Chip(
+                        isOn = true, invite.start,
+                        Modifier.semantics { contentDescription = "Invite ${rider.displayName}" },
+                        Role.Button,
+                    ) { Text("Invite") }
                 }
             }
         }

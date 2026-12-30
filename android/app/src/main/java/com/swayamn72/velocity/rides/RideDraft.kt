@@ -1,7 +1,9 @@
 package com.swayamn72.velocity.rides
 
 import com.swayamn72.velocity.core.InstantSerializer
+import com.swayamn72.velocity.design.format
 import com.swayamn72.velocity.places.Place
+import com.swayamn72.velocity.places.Point
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -22,6 +24,7 @@ data class RideRequest(
     val experience: Experience? = null,
     val minEngineCc: Int? = null,
     val joinForm: JoinForm? = null,
+    val clubId: String? = null,
 )
 
 /** What the host fills in to create or edit a ride. */
@@ -38,14 +41,43 @@ data class RideDraft(
     val experience: Experience = Experience.Anyone,
     val minEngineCc: Int = 0,
     val joinForm: JoinForm = JoinForm(),
+    /** Its members can see the ride. */
+    val clubId: String? = null,
 ) {
-    val isComplete get() = title.isNotBlank() && start != null && end != null
+    val isComplete get() = title.length <= 80 && start != null && end != null
+
+    /** Start, stops and destination, once both ends are chosen. */
+    val route: List<Point>
+        get() {
+            val from = start ?: return emptyList()
+            val to = end ?: return emptyList()
+            return (listOf(from) + stops + to).map { it.point }
+        }
+
+    /** Everyone who may see the ride sees its name, so it never has the exact place. */
+    val suggestedTitle: String
+        get() = end?.area?.take(80) ?: "${startsAt.format("EEEE")} ride"
+
+    /** Keeps the time of the day. A time that has passed becomes the next full quarter. */
+    fun on(day: LocalDate, now: Instant = Instant.now()): RideDraft {
+        val zone = ZoneId.systemDefault()
+        val new = startsAt.atZone(zone).toLocalTime().atDate(day).atZone(zone).toInstant()
+        return copy(startsAt = maxOf(new, quarterAfter(now)))
+    }
+
+    /** Stays on the same day, and never goes back before now. */
+    fun later(minutes: Long, now: Instant = Instant.now()): RideDraft {
+        val zone = ZoneId.systemDefault()
+        val new = startsAt.plusSeconds(minutes * 60)
+        val isSameDay = new.atZone(zone).toLocalDate() == startsAt.atZone(zone).toLocalDate()
+        return if (isSameDay && (minutes > 0 || new >= now)) copy(startsAt = new) else this
+    }
 
     /** Everything, for a new ride. */
     val asNewRide
         get() = RideRequest(
-            title.trim(), start, end, stops, startsAt, maxRiders, visibility, bikeId, pace,
-            experience, minEngineCc, joinForm.cleaned.takeIf { !it.isEmpty },
+            title.trim().ifEmpty { suggestedTitle }, start, end, stops, startsAt, maxRiders, visibility, bikeId, pace,
+            experience, minEngineCc, joinForm.cleaned.takeIf { !it.isEmpty }, clubId,
         )
 
     /** Only what is different, for an existing ride. */
@@ -68,6 +100,11 @@ data class RideDraft(
 
     companion object {
         const val MAX_STOPS = 10
+
+        private fun quarterAfter(now: Instant): Instant {
+            val quarter = 15 * 60L
+            return Instant.ofEpochSecond((now.epochSecond + quarter - 1) / quarter * quarter)
+        }
 
         fun of(ride: Ride, details: RideDetails) = RideDraft(
             title = ride.title,
