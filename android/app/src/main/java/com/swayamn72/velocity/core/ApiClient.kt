@@ -141,7 +141,7 @@ class ApiClient(
         throw try {
             ApiError.Refused(json.decodeFromString<Refusal>(reply.body).error)
         } catch (_: SerializationException) {
-            ApiError.Unexpected
+            if (reply.status >= 500) ApiError.Unavailable else ApiError.Unexpected
         }
     }
 

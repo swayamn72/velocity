@@ -133,7 +133,7 @@ struct APIClientTests {
         await #expect(throws: APIError.refused("too_many_bikes")) {
             let _: [String] = try await api.get("/full")
         }
-        await #expect(throws: APIError.unexpected) {
+        await #expect(throws: APIError.unavailable) {
             let _: [String] = try await api.get("/broken")
         }
     }

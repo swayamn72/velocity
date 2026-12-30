@@ -181,7 +181,7 @@ final class APIClient {
 
         struct Refusal: Decodable { let error: String }
         guard let refusal = try? Self.decoder.decode(Refusal.self, from: data) else {
-            throw APIError.unexpected
+            throw status >= 500 ? APIError.unavailable : APIError.unexpected
         }
         throw APIError.refused(refusal.error)
     }

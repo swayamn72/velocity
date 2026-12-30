@@ -81,7 +81,7 @@ class ApiClientTest {
             }
         })
         val error = runCatching { api.get<Profile>("/me") }.exceptionOrNull()
-        assertEquals(ApiError.Unexpected, error)
+        assertEquals(ApiError.Unavailable, error)
     }
 
     @Test

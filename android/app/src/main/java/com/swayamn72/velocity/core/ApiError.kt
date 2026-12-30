@@ -9,6 +9,11 @@ sealed class ApiError : Exception() {
         private fun readResolve(): Any = Offline
     }
 
+    /** The internet works, but our server is off or being updated. */
+    data object Unavailable : ApiError() {
+        private fun readResolve(): Any = Unavailable
+    }
+
     /** A reply this version of the app doesn't understand. */
     data object Unexpected : ApiError() {
         private fun readResolve(): Any = Unexpected
@@ -27,6 +32,8 @@ val Throwable.riderMessage: String
     get() = when (this) {
         is RiderError -> message
         is ApiError.Offline -> "Can't connect. Check your internet connection."
+        is ApiError.Unavailable ->
+            "Velocity isn't available right now. Please try again in a few minutes."
         is ApiError.Refused -> when (name) {
             "invalid_request" -> "Something you entered can't be used. Please check it."
             "invalid_google_token" -> "Google login didn't work. Please try again."

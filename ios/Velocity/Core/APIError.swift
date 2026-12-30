@@ -5,6 +5,8 @@ enum APIError: Error, Equatable {
     case refused(String)
     /// No connection, or it was too slow.
     case offline
+    /// The internet works, but our server is off or being updated.
+    case unavailable
     /// A reply this version of the app doesn't understand.
     case unexpected
 
@@ -15,6 +17,8 @@ enum APIError: Error, Equatable {
         switch self {
         case .offline:
             "Can't connect. Check your internet connection."
+        case .unavailable:
+            "Velocity isn't available right now. Please try again in a few minutes."
         case .refused("invalid_phone"):
             "Enter the phone number with country code, such as +91 98765 43210."
         case .refused("invalid_username"):
