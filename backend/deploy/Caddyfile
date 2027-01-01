@@ -1,0 +1,4 @@
+# Caddy gets the HTTPS certificate for this name and renews it by itself.
+{$SITE_ADDRESS} {
+	reverse_proxy backend:8080
+}

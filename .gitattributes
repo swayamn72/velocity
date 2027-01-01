@@ -5,3 +5,6 @@ gradlew text eol=lf
 # SQLx checks these files for changes, so keep them identical everywhere.
 *.sql text eol=lf
 *.der binary
+# Bash refuses Windows line endings, and the live server runs Linux.
+*.sh text eol=lf
+Caddyfile text eol=lf

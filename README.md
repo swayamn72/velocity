@@ -29,6 +29,8 @@ On first start the server creates the tables. Then open http://localhost:8080/he
 
 For hosting, build `backend/Dockerfile` and set `DATABASE_URL`, `AUTH_SECRET`, `GOOGLE_CLIENT_ID` and `APPLE_APP_ID`. `docs/api.md` lists the settings for maps and notifications.
 
+The live test server runs on Amazon. `docs/deploy.md` explains it, and `backend/deploy/update.sh` puts a new version online.
+
 Run the tests with `cargo test`. The database must be running. Each test gets its own temporary database, so your data is not touched.
 
 ## Build the iPhone app
