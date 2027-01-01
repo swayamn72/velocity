@@ -4,7 +4,9 @@ import SwiftUI
 /// the login page, or of the "Can't connect" page. It is not part of the released app.
 enum ServerAddress {
     #if DEBUG
-    private static let key = "serverAddress"
+    /// Not "serverAddress" any more, so that phones forget the temporary addresses we used
+    /// before there was a live server.
+    private static let key = "testServerAddress"
 
     static var saved: URL? {
         UserDefaults.standard.string(forKey: key).flatMap(parse)

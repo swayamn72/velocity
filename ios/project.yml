@@ -38,8 +38,9 @@ settings:
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   configs:
     Debug:
-      # In the simulator, localhost is the Mac itself.
+      # In the simulator, localhost is the Mac itself. A real iPhone uses our live test server.
       API_BASE_URL: http://localhost:8080
+      "API_BASE_URL[sdk=iphoneos*]": https://54-253-238-124.sslip.io
     Release:
       API_BASE_URL: https://not-set-up-yet.invalid
 

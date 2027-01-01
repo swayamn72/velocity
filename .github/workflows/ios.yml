@@ -140,6 +140,7 @@ jobs:
           cp -R build/Build/Products/Debug-iphoneos/Velocity.app Payload/
           ls Payload/Velocity.app
           lipo -info Payload/Velocity.app/Velocity
+          plutil -extract APIBaseURL raw Payload/Velocity.app/Info.plist
           zip -qry Velocity.ipa Payload
 
       - uses: actions/upload-artifact@v7
