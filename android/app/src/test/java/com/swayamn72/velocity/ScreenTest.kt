@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.SemanticsMatcher
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -29,6 +31,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ApplicationProvider
 import com.swayamn72.velocity.app.RootScreen
 import com.swayamn72.velocity.core.ApiClient
@@ -48,15 +52,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
  * Opens the pages with made-up data, in light and dark mode, and saves a picture of each in
  * app/build/screens.
  */
-@RunWith(ParameterizedRobolectricTestRunner::class)
-class ScreenTest(private val mode: String) {
+@RunWith(RobolectricTestRunner::class)
+abstract class ScreenTest(private val mode: String) {
     @get:Rule
     val compose = createComposeRule()
 
@@ -116,7 +120,21 @@ class ScreenTest(private val mode: String) {
         }
         val found = compose.onAllNodes(button).onLast()
         ifPossible { found.performScrollTo() }
+        moveOffTabs(found)
         return found
+    }
+
+    /** The tabs float over the page, so a rider scrolls a bit further to what is behind them. */
+    private fun moveOffTabs(button: SemanticsNodeInteraction) {
+        val tabs = compose.onAllNodes(hasTestTag("tabs")).fetchSemanticsNodes().firstOrNull()
+        val node = button.fetchSemanticsNode()
+        val isTab = generateSequence(node) { it.parent }.any { it.id == tabs?.id }
+        if (tabs == null || isTab) return
+        val hidden = node.boundsInRoot.center.y - tabs.boundsInRoot.top
+        if (hidden <= 0) return
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performTouchInput {
+            swipe(center, center - Offset(0f, hidden + 150f), 600)
+        }
     }
 
     /** Not every button is in something that scrolls. */
@@ -131,6 +149,12 @@ class ScreenTest(private val mode: String) {
     }
 
     private fun back() = tap("Back")
+
+    /** A row whose words depend on who is in the ride. */
+    private fun tapRow(tag: String) {
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasTestTag(tag))
+        compose.onNodeWithTag(tag).performClick()
+    }
 
     private fun capture(name: String) {
         compose.waitForIdle()
@@ -186,13 +210,13 @@ class ScreenTest(private val mode: String) {
     @Test
     fun planning() {
         open()
-        waitFor("Open ride")
-        capture("4-ride-tab")
+        waitFor("Lonavala")
+        capture("4-home")
         tap("Plan or join a ride")
-        waitFor("Next: when")
-        button("Next: when").assertIsNotEnabled()
-        waitFor("From 12 Hill Road")
-        capture("5-plan-where")
+        waitFor("Create ride")
+        button("Create ride").assertIsNotEnabled()
+        waitFor("12 Hill Road")
+        capture("5-plan")
 
         tap("Where to?")
         waitFor("Use this place")
@@ -212,21 +236,22 @@ class ScreenTest(private val mode: String) {
 
         waitFor("88 km")
         capture("8-plan-road")
-        tap("Next: when")
+        tap("Leave at")
+        waitFor("When do you leave?")
+        capture("9-plan-time")
+        tap("Done")
+        tap("More riders")
         waitFor("You'd reach Lonavala")
-        capture("9-plan-when")
-        tap("Next: who")
-        waitFor("Everyone nearby")
+        tap("Who can join")
         tap("Everyone nearby")
-        capture("10-plan-who")
-        tap("More choices")
+        capture("10-who-can-join")
         tap("What you ask riders")
         tap("Phone number")
         capture("11-join-form")
         tap("Done")
         waitFor("Good for")
-        capture("12-more-choices")
         tap("Done")
+        waitFor("Everyone nearby")
         tap("Create ride")
         waitFor("Invite riders")
 
@@ -235,13 +260,14 @@ class ScreenTest(private val mode: String) {
         assertEquals("12 Hill Road", ride.start?.name)
         assertEquals("Lonavala", ride.end?.name)
         assertEquals(Visibility.Everyone, ride.visibility)
+        assertEquals(11, ride.maxRiders)
         assertEquals(JoinForm(phone = true), ride.joinForm)
     }
 
     @Test
     fun hosting() {
         open()
-        tap("Open ride")
+        tap("Lonavala")
         waitFor("Start ride")
         capture("13-ride")
         tap("want to join")
@@ -260,7 +286,7 @@ class ScreenTest(private val mode: String) {
         }
         back()
 
-        tap("Hosted by you")
+        tapRow("riders")
         waitFor("Meera")
         capture("16-riders")
         tap("Kabir")
@@ -294,7 +320,7 @@ class ScreenTest(private val mode: String) {
         capture("22-nearby")
         tap("Close")
 
-        tap("starts about 41 km away")
+        tap("41 km away")
         waitFor("Hosted by Meera")
         capture("23-ride-outside")
         tap("Ask to join")
@@ -317,7 +343,10 @@ class ScreenTest(private val mode: String) {
     @Test
     fun invitations() {
         open()
-        tap("Kabir invites you")
+        tap("1 invitation")
+        waitFor("Kabir invites you")
+        capture("60-invitations")
+        tap("Breakfast at Karjat")
         waitFor("Join ride")
         capture("25-invited")
         tap("Join ride")
@@ -375,7 +404,7 @@ class ScreenTest(private val mode: String) {
     private fun ride(needsHelp: Boolean = false, choices: Choices = Choices()): FakeServer {
         val server = FakeServer(isLive = true)
         open(server, choices, needsHelp)
-        tap("Open ride")
+        tap("Lonavala")
         tap("Open live map")
         waitFor("Turn left")
         return server
@@ -456,7 +485,7 @@ class ScreenTest(private val mode: String) {
     fun moderation() {
         val server = FakeServer(isModerator = true)
         open(server)
-        tap("Garage")
+        tap("Profile")
         tap("Settings")
         tap("Review reports")
         waitFor("Kept overtaking")
@@ -509,12 +538,12 @@ class ScreenTest(private val mode: String) {
     }
 
     @Test
-    fun garage() {
+    fun profile() {
         open()
-        tap("Garage")
+        tap("Profile")
         waitFor("Royal Enfield")
         waitFor("XP to level 8")
-        capture("37-garage")
+        capture("37-profile")
         for ((name, text, picture) in listOf(
             Triple("Level", "How you earn XP", "38-level"),
             Triple("Badges", "1,000 km", "39-badges"),
@@ -542,9 +571,11 @@ class ScreenTest(private val mode: String) {
         private const val KABIR = "6F9619FF-8B86-4D01-B42D-00CF4FC964E1"
         private const val ROHAN = "6F9619FF-8B86-4D01-B42D-00CF4FC964E3"
         private const val ZOYA = "6F9619FF-8B86-4D01-B42D-00CF4FC964E4"
-
-        @JvmStatic
-        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
-        fun modes() = listOf("light", "dark")
     }
 }
+
+// Two classes, so that Gradle can run them at the same time.
+
+class LightScreenTest : ScreenTest("light")
+
+class DarkScreenTest : ScreenTest("dark")

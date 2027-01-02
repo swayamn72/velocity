@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.swayamn72.velocity.R
 
-private val fieldShape = RoundedCornerShape(24.dp)
+private val fieldShape = RoundedCornerShape(26.dp)
 
 /** What the rider types into. */
 @Composable
@@ -99,13 +99,13 @@ fun Field(
         lineLimits =
             if (isOneLine) TextFieldLineLimits.SingleLine
             else TextFieldLineLimits.MultiLine(lines.first, lines.last),
-        cursorBrush = SolidColor(colours.accent),
+        cursorBrush = SolidColor(colours.ink),
         decorator = { text ->
             Row(
                 Modifier
-                    .background(colours.field, fieldShape)
-                    .heightIn(min = 58.dp)
-                    .padding(horizontal = 18.dp, vertical = if (canClear) 5.dp else 14.dp),
+                    .background(Theme.box, fieldShape)
+                    .heightIn(min = 60.dp)
+                    .padding(horizontal = 20.dp, vertical = if (canClear) 5.dp else 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = if (isOneLine) Alignment.CenterVertically else Alignment.Top,
             ) {
@@ -138,7 +138,7 @@ fun FieldColumn(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun Named(name: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Note(name)
+        Note(name, Modifier.padding(start = 4.dp))
         content()
     }
 }
@@ -156,6 +156,25 @@ fun <T> ChipPicker(selected: T, choices: List<T>, name: (T) -> String, onPick: (
             Chip(isOn, { onPick(choice) }, Modifier.semantics { this.selected = isOn }) {
                 Text(name(choice))
             }
+        }
+    }
+}
+
+/** The same without boxes, for what is below another choice. */
+@Composable
+fun <T> WordPicker(selected: T, choices: List<T>, name: (T) -> String, onPick: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+        choices.forEach { choice ->
+            val isOn = choice == selected
+            Text(
+                name(choice),
+                Modifier
+                    .press(role = Role.RadioButton) { onPick(choice) }
+                    .semantics { this.selected = isOn }
+                    .padding(end = 20.dp, top = 12.dp, bottom = 12.dp),
+                color = if (isOn) Theme.colours.ink else Theme.colours.dim,
+                style = if (isOn) Type.strong else Type.chip.copy(fontSize = Type.strong.fontSize),
+            )
         }
     }
 }
@@ -181,43 +200,28 @@ fun SwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, Modifier.weight(1f), style = Type.strong)
-        val fill = if (isOn) colours.gradient else SolidColor(colours.dim.copy(alpha = 0.4f))
+        val fill = if (isOn) colours.main else colours.dim.copy(alpha = 0.4f)
         Box(Modifier.size(56.dp, 34.dp).clip(CircleShape).background(fill)) {
             Box(
                 Modifier
                     .align(Alignment.CenterStart)
                     .offset { IntOffset(place.roundToPx(), 0) }
                     .size(26.dp)
-                    .background(if (isOn) colours.onGradient else Color.White, CircleShape),
+                    .background(if (isOn) colours.onMain else Color.White, CircleShape),
             )
         }
     }
 }
 
-/** A number with a button to make it smaller and one to make it larger. */
+/** Two buttons that change a number. */
 @Composable
-fun Counter(
-    text: String,
-    value: Int,
-    range: IntRange,
-    step: Int = 1,
-    onChange: (Int) -> Unit,
-) {
-    Row(
-        Modifier.box(padding = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, Modifier.weight(1f), style = Type.strong)
-        RoundButton(
-            R.drawable.ic_minus, "Fewer",
-            { onChange((value - step).coerceIn(range)) },
-            Modifier.alpha(if (value > range.first) 1f else 0.45f),
-        )
-        RoundButton(
-            R.drawable.ic_plus, "More",
-            { onChange((value + step).coerceIn(range)) },
-            Modifier.alpha(if (value < range.last) 1f else 0.45f),
-        )
-    }
+fun MoreOrLess(what: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    RoundButton(
+        R.drawable.ic_minus, "Fewer $what", { onChange((value - 1).coerceIn(range)) },
+        Modifier.alpha(if (value > range.first) 1f else 0.4f), 42.dp,
+    )
+    RoundButton(
+        R.drawable.ic_plus, "More $what", { onChange((value + 1).coerceIn(range)) },
+        Modifier.alpha(if (value < range.last) 1f else 0.4f), 42.dp,
+    )
 }

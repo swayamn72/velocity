@@ -4,6 +4,7 @@ import android.Manifest.permission.RECORD_AUDIO
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,7 +20,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.swayamn72.velocity.R
@@ -72,7 +71,7 @@ fun WalkieView(live: LiveRide) {
                 if (live.canUseClosedChannel) ChannelButton(walkie)
                 TalkButton(walkie, live::name, Modifier.weight(1f))
                 RoundButton(
-                    R.drawable.ic_x, "Turn off walkie-talkie", walkie::turnOff, size = 58.dp,
+                    R.drawable.ic_x, "Turn off walkie-talkie", walkie::turnOff, size = 56.dp,
                 )
             }
         } else {
@@ -97,8 +96,6 @@ private fun LiveRide.textFor(problem: Walkie.Problem) = when (problem) {
     Walkie.Problem.NoSound -> "The sound can't start now. Try again after your call."
 }
 
-private val talkShape = RoundedCornerShape(24.dp)
-
 @Composable
 private fun ChannelButton(walkie: Walkie) {
     val isGroup = walkie.channel == VoiceChannel.Group
@@ -108,14 +105,14 @@ private fun ChannelButton(walkie: Walkie) {
                 name = if (isGroup) "Talking to everyone. Change to the closed channel"
                 else "Talking to the closed channel. Change to everyone",
             ) { walkie.choose(if (isGroup) VoiceChannel.Closed else VoiceChannel.Group) }
-            .background(Theme.colours.box, talkShape)
-            .heightIn(min = 60.dp)
+            .background(Theme.box, CircleShape)
+            .heightIn(min = 68.dp)
             .padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Symbol(if (isGroup) R.drawable.ic_users else R.drawable.ic_lock, size = 21.dp)
-        Text(if (isGroup) "Everyone" else "Closed", style = Type.tab)
+        Text(if (isGroup) "Everyone" else "Closed", style = Type.tiny)
     }
 }
 
@@ -138,7 +135,7 @@ private fun TalkButton(walkie: Walkie, name: (String) -> String, modifier: Modif
         else -> "Hold to talk"
     }
     CompositionLocalProvider(
-        LocalContentColor provides if (isTalking) colours.page else colours.onGradient,
+        LocalContentColor provides if (isTalking) colours.main else colours.onMain,
     ) {
         Row(
             modifier
@@ -151,8 +148,9 @@ private fun TalkButton(walkie: Walkie, name: (String) -> String, modifier: Modif
                     }
                 }
                 .holdToTalk(walkie)
-                .background(if (isTalking) SolidColor(colours.ink) else colours.gradient, talkShape)
-                .heightIn(min = 60.dp)
+                .background(if (isTalking) colours.onMain else colours.main, CircleShape)
+                .border(3.dp, colours.main, CircleShape)
+                .heightIn(min = 68.dp)
                 .padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(
                 10.dp, Alignment.CenterHorizontally,
@@ -161,7 +159,7 @@ private fun TalkButton(walkie: Walkie, name: (String) -> String, modifier: Modif
         ) {
             Symbol(if (isTalking) R.drawable.ic_radio else R.drawable.ic_mic)
             Text(
-                label, style = Type.button.copy(fontWeight = FontWeight.ExtraBold), maxLines = 1,
+                label, style = Type.button, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }

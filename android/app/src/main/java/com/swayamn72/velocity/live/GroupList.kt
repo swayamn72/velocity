@@ -1,6 +1,7 @@
 package com.swayamn72.velocity.live
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
@@ -54,6 +55,9 @@ fun GroupList(live: LiveRide, myId: String?, onClose: () -> Unit, onShow: (Point
             GoButton("Share my arrival time", { context.shareText(myArrival) }, kind = Go.Quiet)
         }),
     ) {
+        live.track?.let { track ->
+            item { Box(Modifier.box()) { GroupLine(live, track, myId, now) } }
+        }
         items(riders, key = { it.userId }) { rider ->
             val point = live.locations[rider.userId]?.point
             RiderRow(

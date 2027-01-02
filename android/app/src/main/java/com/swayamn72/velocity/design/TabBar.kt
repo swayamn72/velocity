@@ -2,80 +2,99 @@ package com.swayamn72.velocity.design
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.swayamn72.velocity.R
-import com.swayamn72.velocity.rides.Ride
+import com.swayamn72.velocity.core.Profile
 
+/** The name is only read to riders who can't see the icon. */
 enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
-    Ride("Ride", R.drawable.ic_route),
+    Home("Home", R.drawable.ic_house),
     Explore("Explore", R.drawable.ic_compass),
     Crew("Crew", R.drawable.ic_users),
-    Garage("Garage", R.drawable.ic_motorbike),
+    Profile("Profile", R.drawable.ic_circle_user_round),
 }
 
 /** Which tab is open, and how to open another one. */
 class Tabs(val selected: Tab, val open: (Tab) -> Unit, val plan: () -> Unit)
 
-val LocalTabs = staticCompositionLocalOf { Tabs(Tab.Ride, {}, {}) }
+val LocalTabs = staticCompositionLocalOf { Tabs(Tab.Home, {}, {}) }
 
-/** The tabs, at the bottom of the card on the first page of each tab. */
+/** What is behind the tabs must end this far above them, without the edge of the phone. */
+val TabBarSpace = 96.dp
+
+/** The tabs. They float over the first page of each tab. */
 @Composable
-fun TabBar() {
+fun TabBar(modifier: Modifier = Modifier) {
     val tabs = LocalTabs.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TabButton(Tab.Ride, tabs)
+    Row(
+        modifier
+            .testTag("tabs")
+            .navigationBarsPadding()
+            .padding(start = 34.dp, end = 34.dp, bottom = 14.dp)
+            .widthIn(max = 420.dp)
+            .fillMaxWidth()
+            .lifted(CircleShape)
+            .background(Theme.colours.bar, CircleShape)
+            .border(1.dp, DarkColours.line, CircleShape)
+            .height(68.dp)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TabButton(Tab.Home, tabs)
         TabButton(Tab.Explore, tabs)
         Box(
             Modifier
-                .padding(horizontal = 4.dp)
+                .padding(horizontal = 6.dp)
                 .press(name = "Plan or join a ride", onClick = tabs.plan)
-                .size(58.dp)
-                .background(Theme.colours.gradient, CircleShape),
+                .size(50.dp)
+                .background(Color.White, CircleShape),
             contentAlignment = Alignment.Center,
-        ) { Symbol(R.drawable.ic_plus, size = 28.dp, tint = Theme.colours.onGradient) }
+        ) { Symbol(R.drawable.ic_plus, size = 24.dp, tint = LightColours.ink) }
         TabButton(Tab.Crew, tabs)
-        TabButton(Tab.Garage, tabs)
+        TabButton(Tab.Profile, tabs)
     }
 }
 
 @Composable
 private fun RowScope.TabButton(tab: Tab, tabs: Tabs) {
     val isOn = tabs.selected == tab
-    val colour = if (isOn) Theme.colours.accent else Theme.colours.dim
     Column(
         Modifier
             .weight(1f)
-            .press(role = Role.Tab) { tabs.open(tab) }
-            .semantics { selected = isOn }
-            .heightIn(min = 58.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+            .fillMaxHeight()
+            .press(role = Role.Tab, name = tab.label) { tabs.open(tab) }
+            .semantics { selected = isOn },
+        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Symbol(tab.icon, size = 23.dp, tint = colour)
-        Text(
-            tab.label,
-            color = colour,
-            style = if (isOn) Type.tab.copy(fontWeight = FontWeight.ExtraBold) else Type.tab,
-            maxLines = 1,
+        Symbol(
+            tab.icon, Modifier.padding(top = 9.dp).alpha(if (isOn) 1f else 0.62f), 23.dp,
+            Color.White,
         )
+        Box(Modifier.size(4.dp).background(if (isOn) Color.White else Color.Transparent, CircleShape))
     }
 }

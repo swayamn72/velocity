@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +24,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.swayamn72.velocity.BuildConfig
 import com.swayamn72.velocity.R
 import com.swayamn72.velocity.core.ServerAddress
@@ -36,48 +34,38 @@ import com.swayamn72.velocity.design.Field
 import com.swayamn72.velocity.design.Go
 import com.swayamn72.velocity.design.GoButton
 import com.swayamn72.velocity.design.Note
+import com.swayamn72.velocity.design.OnDark
 import com.swayamn72.velocity.design.Scenery
 import com.swayamn72.velocity.design.Type
-import com.swayamn72.velocity.design.cardSurface
-
-/** The words on the bright sky of the picture. */
-private val inkOnSky = Color(0xFF2A0F33)
+import com.swayamn72.velocity.design.shade
 
 @Composable
 fun LoginScreen(session: Session) {
     val context = LocalContext.current
-    Box(Modifier.fillMaxSize().background(Color(0xFF150B1C))) {
-        Scenery(R.drawable.login, Modifier.fillMaxSize())
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(top = 44.dp)
-                .changesServerWhenHeld(session),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                "Velocity", Modifier.semantics { heading() }, inkOnSky,
-                style = Type.huge.copy(fontSize = 58.sp, letterSpacing = (-3.6).sp),
-            )
-            Text("Ride together", color = inkOnSky, style = Type.number)
-        }
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(10.dp)
-                .fillMaxWidth()
-                .cardSurface()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("Your crew is waiting", style = Type.heading, textAlign = TextAlign.Center)
-            AsyncGoButton("Continue with Google") {
-                GoogleLogin.idToken(context)?.let { session.logIn(it) }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Scenery(R.drawable.ride_pine, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().shade(0.25f))
+        OnDark {
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    "Velocity", Modifier.changesServerWhenHeld(session).semantics { heading() },
+                    style = Type.number,
+                )
+                Text("Ride\ntogether", Modifier.padding(bottom = 12.dp), style = Type.huge)
+                AsyncGoButton("Continue with Google") {
+                    GoogleLogin.idToken(context)?.let { session.logIn(it) }
+                }
+                Note(
+                    "You must be 18 or older.", Modifier.fillMaxWidth(), align = TextAlign.Center,
+                )
             }
-            Note("You must be 18 or older.")
         }
     }
 }

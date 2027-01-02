@@ -3,7 +3,6 @@ package com.swayamn72.velocity.design
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -32,13 +30,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -75,11 +73,9 @@ fun Modifier.press(
         .semantics { if (name != null) contentDescription = name }
 }
 
-enum class Go { Main, Quiet, Help, Dark }
+enum class Go { Main, Quiet, Help }
 
-private val goShape = RoundedCornerShape(24.dp)
-
-/** The large button of a card. */
+/** The large button of a page. */
 @Composable
 fun GoButton(
     text: String,
@@ -92,22 +88,18 @@ fun GoButton(
 ) {
     val colours = Theme.colours
     val (fill, ink) = when (kind) {
-        Go.Main -> colours.gradient to colours.onGradient
-        Go.Quiet -> SolidColor(colours.box) to colours.ink
-        Go.Help -> SolidColor(colours.help) to Color.White
-        Go.Dark -> SolidColor(colours.onGradient) to Color.White
+        Go.Main -> colours.main to colours.onMain
+        Go.Quiet -> Theme.box to colours.ink
+        Go.Help -> colours.help to Color.White
     }
     Box(
         modifier
             .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.45f)
+            .alpha(if (enabled) 1f else 0.4f)
             .press(enabled && !isWorking, onClick = onClick)
-            .background(fill, goShape)
-            .then(
-                if (kind == Go.Quiet) Modifier.border(1.dp, colours.border, goShape) else Modifier,
-            )
-            .heightIn(min = 58.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .background(fill, CircleShape)
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(LocalContentColor provides ink) {
@@ -116,7 +108,7 @@ fun GoButton(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (icon != null) Symbol(icon)
+                if (icon != null) Symbol(icon, size = 22.dp)
                 Text(text, style = Type.button, textAlign = TextAlign.Center)
             }
             if (isWorking) CircularProgressIndicator(Modifier.size(26.dp), color = ink)
@@ -138,7 +130,7 @@ fun AsyncGoButton(
     GoButton(text, work.start, modifier, kind, icon, enabled, work.isWorking)
 }
 
-/** A small button with only words, such as "Add stop". */
+/** A small button with only words, such as "Clear". */
 @Composable
 fun WordButton(
     text: String,
@@ -147,18 +139,18 @@ fun WordButton(
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true,
 ) {
-    CompositionLocalProvider(LocalContentColor provides Theme.colours.accent) {
-        Row(
-            modifier
-                .alpha(if (enabled) 1f else 0.45f)
-                .press(enabled, onClick = onClick)
-                .heightIn(min = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) Symbol(icon, size = 20.dp)
-            Text(text, style = Type.strong)
-        }
+    Row(
+        modifier
+            .alpha(if (enabled) 1f else 0.4f)
+            .press(enabled, onClick = onClick)
+            .background(Theme.box, CircleShape)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Symbol(icon, size = 18.dp)
+        Text(text, style = Type.chip.copy(fontWeight = FontWeight.SemiBold))
     }
 }
 
@@ -173,19 +165,42 @@ fun Chip(
 ) {
     val colours = Theme.colours
     CompositionLocalProvider(
-        LocalContentColor provides if (isOn) colours.onGradient else colours.ink,
-        LocalTextStyle provides Type.strong.copy(fontSize = Type.small.fontSize),
+        LocalContentColor provides if (isOn) colours.onMain else colours.ink,
+        LocalTextStyle provides Type.chip,
     ) {
         Row(
             modifier
                 .press(role = role, onClick = onClick)
-                .background(if (isOn) colours.gradient else SolidColor(colours.box), CircleShape)
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                .background(if (isOn) colours.main else Theme.box, CircleShape)
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 17.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
+    }
+}
+
+/** A few words on a photo, such as when the ride starts. */
+@Composable
+fun Tag(
+    text: String,
+    modifier: Modifier = Modifier,
+    isWhite: Boolean = false,
+    /** A small dot in front, for something that is next or happening now. */
+    hasDot: Boolean = false,
+) {
+    val ink = if (isWhite) LightColours.ink else Color.White
+    Row(
+        modifier
+            .background(if (isWhite) Color.White else LightColours.bar, CircleShape)
+            .heightIn(min = 38.dp)
+            .padding(horizontal = 15.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (hasDot) Box(Modifier.size(8.dp).background(ink, CircleShape))
+        Text(text, color = ink, style = Type.chip, maxLines = 1)
     }
 }
 
@@ -197,14 +212,18 @@ fun RoundButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
+    /** On a map or a photo. */
+    floats: Boolean = false,
 ) {
-    val colours = Theme.colours
     Box(
         modifier
             .press(name = name, onClick = onClick)
+            .then(if (floats) Modifier.lifted(CircleShape) else Modifier)
             .defaultMinSize(size, size)
-            .background(colours.glass, CircleShape)
-            .border(1.dp, colours.border, CircleShape),
+            .background(if (floats) Theme.colours.card else Theme.box, CircleShape),
         contentAlignment = Alignment.Center,
-    ) { Symbol(icon, size = size * 0.46f) }
+    ) {
+        // On a photo the text around it is white, and this is not.
+        Symbol(icon, size = size * 0.44f, tint = Theme.colours.ink)
+    }
 }

@@ -27,6 +27,7 @@ import com.swayamn72.velocity.design.Ask
 import com.swayamn72.velocity.design.Chip
 import com.swayamn72.velocity.design.ErrorCard
 import com.swayamn72.velocity.design.Helmet
+import com.swayamn72.velocity.design.InCard
 import com.swayamn72.velocity.design.ItemRow
 import com.swayamn72.velocity.design.Note
 import com.swayamn72.velocity.design.Page
@@ -136,16 +137,18 @@ private fun RiderRow(model: InviteRidersViewModel, rider: RiderName) {
                 RideInvite.Status.Open -> {
                     var question by remember { mutableStateOf<Question?>(null) }
                     Ask(question) { question = null }
-                    WordButton("Invited", {
-                        question = Question(
-                            rider.displayName,
-                            choices = listOf(
-                                Question.Choice("Take back invitation", R.drawable.ic_x) {
-                                    model.withdraw(rider)
-                                },
-                            ),
-                        )
-                    })
+                    InCard {
+                        WordButton("Invited", {
+                            question = Question(
+                                rider.displayName,
+                                choices = listOf(
+                                    Question.Choice("Take back invitation", R.drawable.ic_x) {
+                                        model.withdraw(rider)
+                                    },
+                                ),
+                            )
+                        })
+                    }
                 }
                 null -> {
                     val invite = rememberAsync { model.invite(rider) }

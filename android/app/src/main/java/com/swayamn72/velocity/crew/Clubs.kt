@@ -1,13 +1,11 @@
 package com.swayamn72.velocity.crew
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.swayamn72.velocity.R
@@ -32,6 +29,7 @@ import com.swayamn72.velocity.core.Loading
 import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.design.Ask
 import com.swayamn72.velocity.design.AsyncGoButton
+import com.swayamn72.velocity.design.Boxed
 import com.swayamn72.velocity.design.ErrorCard
 import com.swayamn72.velocity.design.Field
 import com.swayamn72.velocity.design.FieldColumn
@@ -44,15 +42,16 @@ import com.swayamn72.velocity.design.Named
 import com.swayamn72.velocity.design.Note
 import com.swayamn72.velocity.design.Nothing
 import com.swayamn72.velocity.design.Page
-import com.swayamn72.velocity.design.PictureCard
+import com.swayamn72.velocity.design.PhotoCard
+import com.swayamn72.velocity.design.PhotoPage
 import com.swayamn72.velocity.design.Question
 import com.swayamn72.velocity.design.RoundButton
-import com.swayamn72.velocity.design.Scenery
 import com.swayamn72.velocity.design.SectionTitle
+import com.swayamn72.velocity.design.Type
 import com.swayamn72.velocity.design.Waiting
 import com.swayamn72.velocity.design.box
+import com.swayamn72.velocity.design.clubSceneryOf
 import com.swayamn72.velocity.design.press
-import com.swayamn72.velocity.design.sceneryOf
 import com.swayamn72.velocity.posts.RiderPicture
 import com.swayamn72.velocity.rides.MemberStatus
 import com.swayamn72.velocity.rides.RideRow
@@ -85,7 +84,7 @@ data class Club(
         ).joinToString(", ")
 
     /** The same club always gets the same picture. */
-    val scenery get() = sceneryOf(id, hour = 12)
+    val scenery get() = clubSceneryOf(id)
 }
 
 @Serializable
@@ -160,10 +159,9 @@ class ClubsViewModel(private val session: Session) : Loader() {
 /** My clubs, the rides of riders I follow, and finding new clubs. */
 fun LazyListScope.clubs(model: ClubsViewModel, open: (Address) -> Unit) {
     fun cards(clubs: List<Club>) = items(clubs, key = { it.id }) { club ->
-        PictureCard(
-            club.scenery, club.name, club.subtitle, Modifier.press { open(ClubPage(club.id)) },
-            height = 160.dp,
-        )
+        PhotoCard(
+            club.scenery, club.name, Modifier.press { open(ClubPage(club.id)) }, height = 190.dp,
+        ) { Text(club.subtitle, style = Type.small) }
     }
     item(key = "search") { SearchField("Find a club", model.query, model::type, model::search) }
     val found = model.found
@@ -235,8 +233,9 @@ fun ClubScreen(session: Session, id: String, open: (Address) -> Unit, onBack: ()
     var question by remember { mutableStateOf<Question?>(null) }
     Ask(question) { question = null }
     val club = model.club
-    Page(
-        club?.name ?: "Club", onBack,
+    PhotoPage(
+        club?.scenery, club?.name ?: "Club", onBack,
+        tags = listOfNotNull(club?.area), detail = club?.members,
         isRefreshing = model.isRefreshing, onRefresh = model::load,
         actions = {
             if (club?.myStatus == MemberStatus.Approved) {
@@ -244,7 +243,7 @@ fun ClubScreen(session: Session, id: String, open: (Address) -> Unit, onBack: ()
                     question = clubQuestion(session, club, model.isOwner, open, onBack) {
                         question = it
                     }
-                })
+                }, floats = true)
             }
         },
         footer = if (club == null || club.myStatus in refused) null else ({
@@ -259,16 +258,9 @@ fun ClubScreen(session: Session, id: String, open: (Address) -> Unit, onBack: ()
     ) {
         if (club == null) {
             if (model.isLoading) item { Waiting() }
-            return@Page
+            return@PhotoPage
         }
-        item {
-            Scenery(
-                club.scenery,
-                Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(26.dp)),
-            )
-        }
-        club.about?.let { item { Text(it) } }
-        club.area?.let { item { ItemRow(R.drawable.ic_map_pin, it, Modifier.box()) } }
+        club.about?.let { item { Text(it, Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) } }
         item {
             ItemRow(
                 R.drawable.ic_crown, "Owner", Modifier.box(), club.ownerName ?: "Deleted rider",
@@ -291,7 +283,7 @@ private fun LazyListScope.inside(
     val waiting = model.members.filter { it.status == MemberStatus.Requested }
     if (waiting.isNotEmpty()) item { SectionTitle("Waiting to join") }
     items(waiting, key = { it.userId }) { rider ->
-        Column(Modifier.box(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Boxed {
             ItemRow(rider.displayName, start = { RiderPicture(rider.userId, rider.photoId) })
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AsyncGoButton("Decline", Modifier.weight(1f), Go.Quiet) {
@@ -308,7 +300,7 @@ private fun LazyListScope.inside(
     items(model.rides, key = { "ride ${it.id}" }) { ride ->
         RideRow(ride) { open(RidePage(ride.id)) }
     }
-    item { SectionTitle(club.members) }
+    item { SectionTitle("Members") }
     items(
         model.members.filter { it.status == MemberStatus.Approved }, key = { it.userId },
     ) { rider ->

@@ -169,7 +169,7 @@ val LocalPhotos = staticCompositionLocalOf<Photos?> { null }
 fun RemotePhoto(id: String, name: String?, modifier: Modifier = Modifier) {
     val photos = LocalPhotos.current
     val picture by produceState(photos?.saved(id), id) { value = photos?.load(id) }
-    Box(modifier.background(Theme.colours.field)) {
+    Box(modifier.background(Theme.colours.soft)) {
         picture?.let {
             Image(it, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }

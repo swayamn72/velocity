@@ -54,6 +54,7 @@ android {
         isIncludeAndroidResources = true
         all {
             it.maxHeapSize = "1536m"
+            it.maxParallelForks = 2
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
             it.systemProperty("screens", layout.buildDirectory.dir("screens").get().asFile.path)
         }

@@ -1,5 +1,6 @@
 package com.swayamn72.velocity.design
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,19 +9,26 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -32,8 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
@@ -45,27 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swayamn72.velocity.R
-
-/** The background behind the cards of pages without a map. */
-@Composable
-fun Modifier.backdrop(): Modifier {
-    val colours = Theme.colours
-    return drawWithCache {
-        val strength = if (colours.isDark) 0.4f else 0.55f
-        fun glow(colour: Color, x: Float) = Brush.radialGradient(
-            listOf(colour, colour.copy(alpha = 0f)),
-            center = Offset(size.width * x, 0f),
-            radius = 320.dp.toPx(),
-        )
-        val left = glow(Color(0xFF7B4DFF).copy(alpha = strength * 0.8f), 0.1f)
-        val right = glow(Color(0xFFF29BE0).copy(alpha = strength), 0.95f)
-        onDrawBehind {
-            drawRect(colours.page)
-            drawRect(left)
-            drawRect(right)
-        }
-    }
-}
+import com.swayamn72.velocity.crew.save
 
 /** How the rider leaves a page. */
 enum class Leave {
@@ -91,7 +78,7 @@ fun PageHeader(
     ) {
         if (onLeave != null) {
             when (leave) {
-                Leave.Back -> RoundButton(R.drawable.ic_chevron_left, "Back", onLeave)
+                Leave.Back -> RoundButton(R.drawable.ic_arrow_left, "Back", onLeave)
                 Leave.Close -> RoundButton(R.drawable.ic_x, "Close", onLeave)
             }
         }
@@ -106,9 +93,22 @@ fun PageHeader(
     }
 }
 
+/** The name of a tab in large letters, with a button at the end. */
+@Composable
+fun BigHeader(title: String, actions: @Composable () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 4.dp).heightIn(min = 52.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BigTitle(title, Modifier.weight(1f).semantics { heading() }, lines = 1)
+        actions()
+    }
+}
+
 /**
- * A page without a map: one large card with a header. Its content scrolls, and the footer, such
- * as a Save button, stays.
+ * A page without a map. Its content scrolls below the header, and the footer, such as a Save
+ * button, stays.
  */
 @Composable
 fun Page(
@@ -122,57 +122,176 @@ fun Page(
     actions: @Composable () -> Unit = {},
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
-) = FullCard(
-    header = {
-        Box(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 12.dp)) {
+) {
+    Column(Modifier.fillMaxSize().background(Theme.colours.page).statusBarsPadding()) {
+        Box(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 12.dp)) {
             PageHeader(title, onLeave, leave, actions)
         }
-    },
-    isRefreshing, onRefresh, list, footer, content,
-)
+        Refreshing(isRefreshing, onRefresh, Modifier.weight(1f)) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                list,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = content,
+            )
+        }
+        Footer(footer)
+    }
+}
 
-/** The card of a page without a map. The first page of a tab uses it directly. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A page that opened on top of another one, with its name in large letters. */
 @Composable
-fun FullCard(
-    header: @Composable ColumnScope.() -> Unit,
-    isRefreshing: Boolean = false,
-    onRefresh: (() -> Unit)? = null,
+fun BigPage(
+    title: String,
+    onClose: () -> Unit,
     list: LazyListState = rememberLazyListState(),
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
+    Column(Modifier.fillMaxSize().background(Theme.colours.page).statusBarsPadding()) {
+        LazyColumn(
+            Modifier.weight(1f),
+            list,
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "title") {
+                BigHeader(title) { RoundButton(R.drawable.ic_x, "Close", onClose) }
+            }
+            content()
+        }
+        Footer(footer)
+    }
+}
+
+/** The buttons that stay at the bottom. */
+@Composable
+private fun Footer(content: (@Composable ColumnScope.() -> Unit)?) {
     Column(
         Modifier
-            .fillMaxSize()
-            .backdrop()
-            .statusBarsPadding()
-            .padding(8.dp)
-            .cardSurface(),
-    ) {
-        header()
-        val rows = @Composable {
+            .fillMaxWidth()
+            .imePadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = if (content == null) 0.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) { content?.invoke(this) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Refreshing(
+    isRefreshing: Boolean, onRefresh: (() -> Unit)?, modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (onRefresh == null) Box(modifier) { content() }
+    else PullToRefreshBox(isRefreshing, onRefresh, modifier) { content() }
+}
+
+/** The first page of a tab. Its content goes on behind the tabs. */
+@Composable
+fun TabPage(
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
+    content: LazyListScope.() -> Unit,
+) {
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(Modifier.fillMaxSize().background(Theme.colours.page)) {
+        Refreshing(isRefreshing, onRefresh) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                list,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(16.dp, top + 12.dp, 16.dp, bottom + TabBarSpace),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 content = content,
             )
         }
-        if (onRefresh == null) {
-            Box(Modifier.weight(1f)) { rows() }
-        } else {
-            PullToRefreshBox(isRefreshing, onRefresh, Modifier.weight(1f)) { rows() }
-        }
-        Column(
+        // What scrolls behind the tabs fades away, so that it doesn't look cut off.
+        val page = Theme.colours.page
+        Box(
             Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .imePadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = if (footer == null) 0.dp else 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) { footer?.invoke(this) }
+                .height(bottom + TabBarSpace)
+                .background(Brush.verticalGradient(listOf(page.copy(alpha = 0f), page))),
+        )
+        TabBar(Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** A page that starts with a large photo. Only the buttons at the top and bottom stay. */
+@Composable
+fun PhotoPage(
+    /** Empty while it is loading. */
+    @DrawableRes picture: Int?,
+    title: String,
+    onBack: () -> Unit,
+    /** Small words above the name, such as when it starts. */
+    tags: List<String> = emptyList(),
+    detail: String? = null,
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
+    actions: @Composable () -> Unit = {},
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
+    content: LazyListScope.() -> Unit,
+) {
+    Box(Modifier.fillMaxSize().background(Theme.colours.page)) {
+        Column(Modifier.fillMaxSize()) {
+            Refreshing(isRefreshing, onRefresh, Modifier.weight(1f)) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "photo") { PhotoHeader(picture, title, tags, detail) }
+                    content()
+                }
+            }
+            Footer(footer)
+        }
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            RoundButton(R.drawable.ic_arrow_left, "Back", onBack, floats = true)
+            actions()
+        }
+    }
+}
+
+@Composable
+private fun PhotoHeader(
+    @DrawableRes picture: Int?, title: String, tags: List<String>, detail: String?,
+) {
+    Box(
+        Modifier
+            .wide()
+            .height(400.dp)
+            .clip(RoundedCornerShape(bottomStart = 40.dp, bottomEnd = 40.dp))
+            .background(Theme.colours.bar),
+    ) {
+        if (picture != null) Scenery(picture, Modifier.fillMaxSize())
+        // The time and the battery of the phone are in the colour of the page's text.
+        Box(
+            Modifier.fillMaxWidth().height(96.dp).background(
+                Brush.verticalGradient(
+                    listOf(Theme.colours.page.copy(alpha = 0.55f), Color.Transparent),
+                ),
+            ),
+        )
+        Box(Modifier.fillMaxSize().shade(0.4f))
+        OnDark {
+            Column(
+                Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    tags.forEach { Tag(it, isWhite = true) }
+                }
+                BigTitle(title, Modifier.semantics { heading() })
+                if (detail != null) Text(detail, style = Type.chip)
+            }
+        }
     }
 }
 
@@ -189,9 +308,11 @@ fun MapPage(
     /** This much of the map stays free, however long the card is. */
     freeMap: Dp = 200.dp,
     top: @Composable ColumnScope.() -> Unit = {},
-    /** Round buttons just above the card, on the right. */
-    buttons: @Composable ColumnScope.() -> Unit = {},
+    /** Round buttons just above the card, from the left to the right. */
+    buttons: @Composable RowScope.() -> Unit = {},
     footer: (@Composable ColumnScope.() -> Unit)? = null,
+    /** The first page of a tab has the tabs below its card. */
+    hasTabs: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -206,15 +327,14 @@ fun MapPage(
                     .fillMaxWidth()
                     .onSizeChanged { topHeight = with(density) { it.height.toDp() } }
                     .statusBarsPadding()
-                    .padding(start = 12.dp, top = 8.dp, end = 12.dp),
+                    .padding(start = 14.dp, top = 8.dp, end = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 content = top,
             )
             Spacer(Modifier.weight(1f))
-            Column(
-                Modifier.align(Alignment.End).padding(end = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.End,
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 content = buttons,
             )
             Column(
@@ -222,26 +342,36 @@ fun MapPage(
                     .onSizeChanged { cardHeight = with(density) { it.height.toDp() } }
                     .heightIn(max = (space - topHeight - freeMap).coerceAtLeast(220.dp))
                     .imePadding()
+                    .then(
+                        if (hasTabs) Modifier.navigationBarsPadding().padding(bottom = 86.dp)
+                        else Modifier,
+                    )
                     .padding(10.dp)
                     .cardSurface(),
             ) {
-                Column(
-                    Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 18.dp, top = 18.dp, end = 18.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(13.dp),
-                    content = content,
-                )
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(start = 14.dp, end = 14.dp, bottom = if (footer == null) 4.dp else 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) { footer?.invoke(this) }
+                InCard {
+                    Column(
+                        Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = content,
+                    )
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (hasTabs) Modifier else Modifier.navigationBarsPadding())
+                            .padding(
+                                start = 14.dp, end = 14.dp,
+                                bottom = if (footer == null) 4.dp else 14.dp,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) { footer?.invoke(this) }
+                }
             }
         }
+        if (hasTabs) TabBar(Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -264,7 +394,7 @@ fun FormPage(
     },
 ) { item { FieldColumn(fields) } }
 
-/** Makes something in a page as wide as its card. */
+/** Makes something in a page as wide as the screen. */
 fun Modifier.wide() = layout { measurable, limits ->
     val width = limits.maxWidth + 32.dp.roundToPx()
     val placeable = measurable.measure(limits.copy(minWidth = width, maxWidth = width))

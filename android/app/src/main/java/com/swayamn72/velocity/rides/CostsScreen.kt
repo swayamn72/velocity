@@ -1,16 +1,11 @@
 package com.swayamn72.velocity.rides
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +28,7 @@ import com.swayamn72.velocity.core.Loader
 import com.swayamn72.velocity.core.Loading
 import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.design.Ask
+import com.swayamn72.velocity.design.DarkCard
 import com.swayamn72.velocity.design.ErrorCard
 import com.swayamn72.velocity.design.Field
 import com.swayamn72.velocity.design.FormPage
@@ -212,7 +208,7 @@ private fun Costs.Payment.sentence(me: String?): String {
     return if (from == me) "You pay $payee" else "${fromName ?: "Deleted rider"} pays $payee"
 }
 
-/** Sora has no ₹, and two fonts in one number look wrong. */
+/** Our font has no ₹, and two fonts in one number look wrong. */
 @Composable
 private fun Amount(paise: Int) {
     Text(Rupees.text(paise), style = Type.strong.copy(fontFamily = FontFamily.Default))
@@ -220,34 +216,24 @@ private fun Amount(paise: Int) {
 
 @Composable
 private fun Balance(mine: Int, total: Int) {
-    CompositionLocalProvider(LocalContentColor provides Theme.colours.onGradient) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Theme.colours.gradient, RoundedCornerShape(30.dp))
-                .padding(18.dp)
-                .semantics(mergeDescendants = true) {},
-        ) {
-            Text(
-                when {
-                    mine > 0 -> "You get back"
-                    mine < 0 -> "You pay"
-                    else -> "You're even"
-                },
-                style = Type.strong,
-            )
-            Text(
-                Rupees.text(abs(mine)),
-                style = Type.huge.copy(
-                    fontFamily = FontFamily.Default, fontSize = 44.sp, letterSpacing = 0.sp,
-                ),
-                maxLines = 1,
-            )
-            Text(
-                "${Rupees.text(total)} spent in total",
-                style = Type.small.copy(fontFamily = FontFamily.Default),
-            )
-        }
+    DarkCard(Modifier.semantics(mergeDescendants = true) {}, space = 2.dp) {
+        Text(
+            when {
+                mine > 0 -> "You get back"
+                mine < 0 -> "You pay"
+                else -> "You're even"
+            },
+            style = Type.strong,
+        )
+        Text(
+            Rupees.text(abs(mine)),
+            style = Type.big.copy(fontFamily = FontFamily.Default, letterSpacing = 0.sp),
+            maxLines = 1,
+        )
+        Text(
+            "${Rupees.text(total)} spent in total", color = Theme.colours.dim,
+            style = Type.small.copy(fontFamily = FontFamily.Default),
+        )
     }
 }
 

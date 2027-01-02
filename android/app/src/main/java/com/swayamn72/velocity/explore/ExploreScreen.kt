@@ -4,12 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,7 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
@@ -43,10 +43,10 @@ import com.swayamn72.velocity.design.Named
 import com.swayamn72.velocity.design.Page
 import com.swayamn72.velocity.design.RoundButton
 import com.swayamn72.velocity.design.Symbol
-import com.swayamn72.velocity.design.TabBar
 import com.swayamn72.velocity.design.Theme
 import com.swayamn72.velocity.design.Type
 import com.swayamn72.velocity.design.Waiting
+import com.swayamn72.velocity.design.lifted
 import com.swayamn72.velocity.design.press
 import com.swayamn72.velocity.map.MapFocus
 import com.swayamn72.velocity.map.VelocityMap
@@ -196,15 +196,16 @@ fun ExploreScreen(session: Session, open: (Address) -> Unit) {
             }
             VelocityMap(focus, covered, markers = markers)
         },
-        freeMap = 220.dp,
+        freeMap = 170.dp,
         top = { SearchBar(model, { over = Over.Place }) { over = Over.Choices } },
         buttons = {
+            Spacer(Modifier)
             RoundButton(
                 R.drawable.ic_fuel, "Fuel, food and repair nearby", { over = Over.Nearby },
-                Modifier.padding(bottom = 2.dp), 52.dp,
+                Modifier.padding(bottom = 2.dp), 52.dp, floats = true,
             )
         },
-        footer = { TabBar() },
+        hasTabs = true,
     ) {
         when {
             selected != null -> {
@@ -244,17 +245,15 @@ fun ExploreScreen(session: Session, open: (Address) -> Unit) {
 
 @Composable
 private fun SearchBar(model: ExploreViewModel, onPlace: () -> Unit, onFilter: () -> Unit) {
-    val colours = Theme.colours
-    val shape = RoundedCornerShape(28.dp)
+    val shape = CircleShape
     val place = model.area.place
     Row(
         Modifier
             .fillMaxWidth()
-            .shadow(8.dp, shape)
-            .background(colours.page, shape)
-            .background(colours.glass, shape)
-            .border(1.dp, colours.line, shape)
-            .padding(start = 18.dp, end = 8.dp),
+            .lifted(shape)
+            .background(Theme.colours.card, shape)
+            .border(1.dp, Theme.colours.line, shape)
+            .padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(

@@ -12,7 +12,7 @@ sealed interface Address
 // The first page of each tab
 
 @Serializable
-data object RideTab : Address
+data object HomeTab : Address
 
 @Serializable
 data object ExploreTab : Address
@@ -21,7 +21,7 @@ data object ExploreTab : Address
 data object CrewTab : Address
 
 @Serializable
-data object GarageTab : Address
+data object ProfileTab : Address
 
 // Rides
 

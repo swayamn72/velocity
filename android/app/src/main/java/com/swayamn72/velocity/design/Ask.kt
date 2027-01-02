@@ -102,7 +102,7 @@ fun BottomCard(onDismiss: () -> Unit, content: @Composable () -> Unit) {
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-        ) { content() }
+        ) { InCard(content) }
     }
 }
 

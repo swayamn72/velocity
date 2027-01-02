@@ -1,28 +1,33 @@
 package com.swayamn72.velocity.rides
 
-import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -41,25 +46,31 @@ import com.swayamn72.velocity.core.Loader
 import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.design.Ask
 import com.swayamn72.velocity.design.AsyncGoButton
+import com.swayamn72.velocity.design.Covered
+import com.swayamn72.velocity.design.DarkCard
 import com.swayamn72.velocity.design.ErrorCard
+import com.swayamn72.velocity.design.Fact
 import com.swayamn72.velocity.design.Forward
 import com.swayamn72.velocity.design.Go
 import com.swayamn72.velocity.design.GoButton
 import com.swayamn72.velocity.design.Helmet
 import com.swayamn72.velocity.design.HelmetStack
 import com.swayamn72.velocity.design.ItemRow
+import com.swayamn72.velocity.design.Line
 import com.swayamn72.velocity.design.MapCredit
-import com.swayamn72.velocity.design.MapPage
 import com.swayamn72.velocity.design.Note
-import com.swayamn72.velocity.design.PageHeader
+import com.swayamn72.velocity.design.Nothing
+import com.swayamn72.velocity.design.PhotoPage
 import com.swayamn72.velocity.design.Question
 import com.swayamn72.velocity.design.RoundButton
-import com.swayamn72.velocity.design.Stats
+import com.swayamn72.velocity.design.Shrinking
 import com.swayamn72.velocity.design.Symbol
 import com.swayamn72.velocity.design.Theme
+import com.swayamn72.velocity.design.Tiles
 import com.swayamn72.velocity.design.Type
 import com.swayamn72.velocity.design.Waiting
 import com.swayamn72.velocity.design.asDistance
+import com.swayamn72.velocity.design.asRideDate
 import com.swayamn72.velocity.design.asRideTime
 import com.swayamn72.velocity.design.asSentence
 import com.swayamn72.velocity.design.asSpeed
@@ -75,7 +86,6 @@ import com.swayamn72.velocity.map.googleMapsWay
 import com.swayamn72.velocity.map.routeOf
 import com.swayamn72.velocity.places.Place
 import java.time.Duration
-import java.time.Instant
 import kotlin.math.roundToInt
 
 /** With a code, the rider may see a private ride that they aren't in yet. */
@@ -146,71 +156,82 @@ fun RideScreen(
     val details = ride?.details
     val inviteCode = details?.inviteCode?.let(InviteCode::parse)?.takeIf { !ride.isOver }
 
-    MapPage(
-        map = { covered ->
-            VelocityMap(
-                ride.focus(model.route), covered,
-                markers = ride?.markers().orEmpty(),
-                line = model.route?.points.orEmpty(),
-            )
+    var isMapOpen by rememberSaveable { mutableStateOf(false) }
+    if (isMapOpen && ride != null) return RoadMap(ride, model.route) { isMapOpen = false }
+
+    PhotoPage(
+        ride?.scenery, ride?.title ?: "Ride", onBack,
+        tags = ride?.let {
+            listOfNotNull(it.statusLabel, it.startsAt.asRideDate().takeIf { _ -> !ride.isOver })
+        }.orEmpty(),
+        detail = ride?.let {
+            val isMine = it.hostId == session.profile?.id
+            "Hosted by ${if (isMine) "you" else it.hostName ?: "a deleted rider"}"
         },
-        freeMap = 170.dp,
-        footer = if (ride == null) null else ({
-            Buttons(session, ride, model, open, onBack) { question = it }
-        }),
-    ) {
-        PageHeader(ride?.title ?: "Ride", onBack) {
+        actions = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (ride != null && inviteCode != null) {
                     RoundButton(
                         R.drawable.ic_share_2, "Share invite",
                         { open(InviteQr(ride.title, inviteText(ride, inviteCode), inviteCode.text)) },
+                        floats = true,
                     )
                 }
                 val more = moreChoices(model, open, onBack) { question = it }
-                if (more != null) RoundButton(R.drawable.ic_ellipsis, "More", { question = more })
+                if (more != null) {
+                    RoundButton(R.drawable.ic_ellipsis, "More", { question = more }, floats = true)
+                }
             }
-        }
+        },
+        footer = if (ride == null) null else ({
+            Buttons(session, ride, model, open, onBack) { question = it }
+        }),
+    ) {
         when {
-            ride == null && model.isLoading -> Waiting()
-            ride == null -> {
-                Text("Can't show this ride.", color = Theme.colours.dim)
-                GoButton("Try again", { model.load() }, kind = Go.Quiet)
+            ride == null && model.isLoading -> item { Waiting() }
+            ride == null -> item {
+                Nothing(R.drawable.ic_wifi_off, "Can't show this ride", "Please try again.") {
+                    GoButton("Try again", { model.load() }, kind = Go.Quiet)
+                }
             }
-            details != null -> Inside(session, ride, details, model.route, open)
-            else -> Outside(ride)
+            details != null -> inside(session, ride, details, model.route, open) { isMapOpen = true }
+            else -> outside(ride) { isMapOpen = true }
         }
     }
 }
 
 // For riders in the ride
 
-@Composable
-private fun Inside(
+private fun LazyListScope.inside(
     session: Session, ride: Ride, details: RideDetails, route: Route?, open: (Address) -> Unit,
+    onMap: () -> Unit,
 ) {
-    if (ride.status == RideStatus.Ended) {
-        val mine = details.members.find { it.userId == session.profile?.id }?.distanceM
-        Results(ride, mine)
-    } else {
-        ride.statusLabel?.let { Text(it, color = Theme.colours.accent, style = Type.strong) }
-        Numbers(ride, route)
-    }
-    val host = if (ride.hostId == session.profile?.id) "you" else ride.hostName ?: "a deleted rider"
-    ItemRow(
-        if (ride.isOver) ride.riders else "${ride.riderCount} of ${ride.maxRiders} in",
-        Modifier.testTag("riders").press { open(RidersPage(ride.id)) }.box(),
-        "Hosted by $host",
-    ) {
-        HelmetStack(details.members.map { it.userId })
-        Forward()
-    }
     val waiting = details.requestCount ?: 0
-    if (waiting > 0 && !ride.isOver) WaitingRiders(waiting) { open(Requests(ride.id)) }
-    Places(ride, details, route)
+    if (waiting > 0 && !ride.isOver) {
+        item { WaitingRiders(waiting) { open(Requests(ride.id)) } }
+    }
+    item {
+        if (ride.status == RideStatus.Ended) {
+            Results(ride, details.members.find { it.userId == session.profile?.id }?.distanceM)
+        } else {
+            Numbers(ride, route)
+        }
+    }
+    item { Places(ride, details, route) }
+    item { RoadCard(ride, route, onMap) }
+    item {
+        ItemRow(
+            if (ride.isOver) ride.riders else "${ride.riderCount} of ${ride.maxRiders} in",
+            Modifier.testTag("riders").press { open(RidersPage(ride.id)) }.box(padding = 13.dp),
+            if (ride.isOver) null else ride.placesLeft.asSentence(),
+        ) {
+            HelmetStack(details.members)
+            Forward()
+        }
+    }
     val requirements = ride.requirements
     if (requirements != null && !ride.isOver) {
-        ItemRow(R.drawable.ic_motorbike, "Good for", Modifier.box(), requirements)
+        item { ItemRow(R.drawable.ic_motorbike, "Good for", Modifier.box(), requirements) }
     }
 }
 
@@ -221,115 +242,143 @@ private fun Inside(
 @Composable
 private fun Results(ride: Ride, mine: Int?) {
     val time = ride.duration
-    CompositionLocalProvider(LocalContentColor provides Theme.colours.onGradient) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Theme.colours.gradient, RoundedCornerShape(30.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Column {
-                Text(ride.startsAt.format("EEEEdMMMM"), style = Type.strong)
-                Shrinking(ride.title, Type.huge)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (mine != null) Fact(mine.asDistance(), "you rode")
-                if (time != null) Fact(time.asRideTime(), "on the way")
-                if (mine != null && time != null && time >= Duration.ofMinutes(1)) {
-                    Fact((mine.toDouble() / time.seconds).asSpeed(), "with breaks")
-                }
-            }
-            if (mine == null) {
-                Text("Your distance is measured while the live map is on.", style = Type.small)
+    DarkCard {
+        Text(ride.startsAt.format("EEEEdMMMM"), style = Type.strong)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (mine != null) Result(mine.asDistance(), "you rode")
+            if (time != null) Result(time.asRideTime(), "on the way")
+            if (mine != null && time != null && time >= Duration.ofMinutes(1)) {
+                Result((mine.toDouble() / time.seconds).asSpeed(), "with breaks")
             }
         }
+        if (mine == null) Note("Your distance is measured while the live map is on.")
     }
 }
 
 @Composable
-private fun RowScope.Fact(value: String, label: String) {
+private fun RowScope.Result(value: String, label: String) {
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
         Shrinking(value, Type.heading)
-        Text(label, style = Type.small)
+        Note(label)
     }
 }
-
-/** One line that gets smaller instead of being cut off. */
-@Composable
-private fun Shrinking(text: String, style: TextStyle) = Text(
-    text, style = style, maxLines = 1,
-    autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.5, maxFontSize = style.fontSize),
-)
 
 @Composable
 private fun Numbers(ride: Ride, route: Route?) {
-    val isSoon = ride.startsAt < Instant.now().plus(Duration.ofDays(6))
     val road = route?.meters?.roundToInt() ?: ride.roadKm?.let { it * 1000 }
-    val items = listOfNotNull(
-        ride.startsAt.format(if (isSoon) "EEEE" else "EEEdMMM") to ride.startsAt.asTime(),
-        road?.let { "Road" to it.asDistance() },
-        "Pace" to ride.pace.title,
+    Tiles(
+        listOfNotNull(
+            road?.let { Fact(R.drawable.ic_route, it.asDistance()) },
+            if (route == null) Fact(R.drawable.ic_users, ride.placesLeft)
+            else Fact(R.drawable.ic_clock, Duration.ofSeconds(route.seconds.toLong()).asRideTime()),
+            Fact(R.drawable.ic_gauge, ride.pace.title),
+        ),
     )
-    Stats(*items.toTypedArray())
 }
 
 /** The exact places. Tapping one opens the way there. */
 @Composable
 private fun Places(ride: Ride, details: RideDetails, route: Route?) {
+    val start = ride.startedAt ?: ride.startsAt
+
     /** When the group gets to the end of a part of the road. */
     fun arrival(leg: Int): String? {
         if (route == null || leg >= route.legs.size || ride.isOver) return null
         val seconds = route.legs.take(leg + 1).sumOf { it.seconds }
-        return (ride.startedAt ?: ride.startsAt).plusSeconds(seconds.toLong()).asTime()
+        return start.plusSeconds(seconds.toLong()).asTime()
     }
-    Column(Modifier.box(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        PlaceRow(R.drawable.ic_map_pin, details.start, "Meet here")
+    Column(Modifier.box(padding = 4.dp)) {
+        PlaceRow(R.drawable.ic_map_pin, details.start, "Meet here", ride.startsAt.asTime())
         details.stops.forEachIndexed { index, stop ->
-            PlaceRow(R.drawable.ic_coffee, stop, arrival(index)?.let { "Around $it" } ?: "Stop")
+            Line()
+            PlaceRow(R.drawable.ic_coffee, stop, "Stop", arrival(index))
         }
-        PlaceRow(
-            R.drawable.ic_flag, details.end,
-            arrival(details.stops.size)?.let { "Around $it, plus breaks" } ?: "Destination",
-        )
-        if (route != null) MapCredit()
+        Line()
+        PlaceRow(R.drawable.ic_flag, details.end, "Destination", arrival(details.stops.size))
+        if (route != null && !ride.isOver) {
+            Line()
+            Note("The times are without breaks.", Modifier.padding(vertical = 11.dp))
+        }
     }
 }
 
 @Composable
-private fun PlaceRow(icon: Int, place: Place, detail: String) {
+private fun PlaceRow(icon: Int, place: Place, kind: String, time: String?) {
     val context = LocalContext.current
-    ItemRow(
-        icon, place.name,
-        Modifier.press { googleMapsWay(listOf(place.point))?.let(context::openLink) }, detail,
-    ) { Symbol(R.drawable.ic_navigation, size = 20.dp, tint = Theme.colours.dim) }
+    Row(
+        Modifier
+            .press { googleMapsWay(listOf(place.point))?.let(context::openLink) }
+            .semantics(mergeDescendants = true) { stateDescription = kind }
+            .heightIn(min = 54.dp)
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol(icon, size = 22.dp)
+        Text(place.name, Modifier.weight(1f), style = Type.chip.copy(fontSize = Type.body.fontSize))
+        if (time != null) Text(time, style = Type.strong)
+        else Symbol(R.drawable.ic_navigation, size = 18.dp, tint = Theme.colours.dim)
+    }
+}
+
+/** The road of the ride. Tapping it opens the large map. */
+@Composable
+private fun RoadCard(ride: Ride, route: Route?, onOpen: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(26.dp))) {
+            VelocityMap(
+                ride.focus(route), Covered(56.dp, 8.dp), markers = ride.markers(),
+                line = route?.points.orEmpty(),
+            )
+            // Over the map, so that the page still scrolls where the map is.
+            Box(Modifier.fillMaxSize().press(name = "Open the map", onClick = onOpen))
+        }
+        if (route != null) MapCredit(Modifier.padding(start = 6.dp))
+    }
+}
+
+/** The road on the whole screen, to look at it closely. */
+@Composable
+private fun RoadMap(ride: Ride, route: Route?, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    Box(Modifier.fillMaxSize()) {
+        VelocityMap(
+            ride.focus(route), Covered(140.dp, 60.dp), markers = ride.markers(),
+            line = route?.points.orEmpty(),
+        )
+        RoundButton(
+            R.drawable.ic_x, "Close", onClose,
+            Modifier.statusBarsPadding().padding(16.dp).align(Alignment.TopEnd), floats = true,
+        )
+    }
 }
 
 // For riders who aren't in it
 
-@Composable
-private fun Outside(ride: Ride) {
-    ride.statusLabel?.let { Text(it, color = Theme.colours.accent, style = Type.strong) }
-    Numbers(ride, null)
-    ItemRow(
-        "Hosted by ${ride.hostName ?: "a deleted rider"}", Modifier.box(),
-        listOfNotNull(ride.areas, ride.clubName).joinToString(", ").ifEmpty { null },
-        start = { Helmet(ride.hostId, size = 42.dp) },
-    )
-    ItemRow(
-        R.drawable.ic_users, ride.placesLeft.asSentence(), Modifier.box(),
-        ride.requirements?.let { "Good for: $it" },
-    )
-    Note(
-        when (ride.myStatus) {
-            MemberStatus.Declined, MemberStatus.Removed ->
-                "The host said no to your request for this ride."
-            MemberStatus.Requested -> "The host will answer soon."
-            else ->
-                if (ride.invited) "After joining, you'll see the exact places and the riders."
-                else "If the host approves, you'll see the exact places and the riders."
-        },
-    )
+private fun LazyListScope.outside(ride: Ride, onMap: () -> Unit) {
+    item { Numbers(ride, null) }
+    item {
+        ItemRow(
+            ride.hostName ?: "Deleted rider", Modifier.box(padding = 13.dp),
+            listOfNotNull("Host", ride.areas, ride.clubName).joinToString(", "),
+            start = { Helmet(ride.hostId) },
+        )
+    }
+    ride.requirements?.let { item { ItemRow(R.drawable.ic_motorbike, "Good for", Modifier.box(), it) } }
+    if (ride.roughEnd != null) item { RoadCard(ride, null, onMap) }
+    item {
+        Note(
+            when (ride.myStatus) {
+                MemberStatus.Declined, MemberStatus.Removed ->
+                    "The host said no to your request for this ride."
+                MemberStatus.Requested -> "The host will answer soon."
+                else ->
+                    if (ride.invited) "After joining, you'll see the exact places and the riders."
+                    else "If the host approves, you'll see the exact places and the riders."
+            },
+            Modifier.padding(horizontal = 6.dp),
+        )
+    }
 }
 
 // Buttons
@@ -339,36 +388,44 @@ private fun Buttons(
     session: Session, ride: Ride, model: RideViewModel, open: (Address) -> Unit,
     onBack: () -> Unit, onAsk: (Question) -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (ride.details != null) {
-            if (model.isHost && ride.status == RideStatus.Scheduled) {
-                GoButton("Start ride", { onAsk(startQuestion(model)) })
-                GoButton("Invite riders", { open(InviteRiders(ride.id)) }, kind = Go.Quiet)
-            }
-            if (ride.status == RideStatus.Live) {
-                GoButton("Open live map", { open(LivePage(ride.id)) })
-            }
-            if (ride.status == RideStatus.Ended) {
-                GoButton(
-                    "Share your ride", { open(RecapPage(ride.id)) }, icon = R.drawable.ic_share_2,
-                )
-                GoButton("Split the costs", { open(CostsPage(ride.id)) }, kind = Go.Quiet)
-            }
-        } else if (!ride.isOver) {
-            when (ride.myStatus) {
-                MemberStatus.Requested -> AsyncGoButton("Take back request", kind = Go.Quiet) {
-                    model.leave()
-                    onBack()
-                }
-                MemberStatus.Declined, MemberStatus.Removed -> Unit
-                else -> JoinButtons(
-                    session, ride, model.code, onAsked = { model.change(it) }, onDecline = onBack,
-                )
-            }
+    if (ride.details != null) {
+        if (model.isHost && ride.status == RideStatus.Scheduled) {
+            Two(
+                { GoButton("Invite riders", { open(InviteRiders(ride.id)) }, it, Go.Quiet) },
+                { GoButton("Start ride", { onAsk(startQuestion(model)) }, it) },
+            )
         }
+        if (ride.status == RideStatus.Live) {
+            GoButton("Open live map", { open(LivePage(ride.id)) })
+        }
+        if (ride.status == RideStatus.Ended) {
+            Two(
+                { GoButton("Split the costs", { open(CostsPage(ride.id)) }, it, Go.Quiet) },
+                { GoButton("Share your ride", { open(RecapPage(ride.id)) }, it) },
+            )
+        }
+    } else if (!ride.isOver) {
+        when (ride.myStatus) {
+            MemberStatus.Requested -> AsyncGoButton("Take back request", kind = Go.Quiet) {
+                model.leave()
+                onBack()
+            }
+            MemberStatus.Declined, MemberStatus.Removed -> Unit
+            else -> JoinButtons(
+                session, ride, model.code, onAsked = { model.change(it) }, onDecline = onBack,
+            )
+        }
+    }
+}
+
+/** Two buttons next to each other. */
+@Composable
+private fun Two(
+    first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        first(Modifier.weight(1f))
+        second(Modifier.weight(1f))
     }
 }
 

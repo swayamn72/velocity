@@ -7,7 +7,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -43,6 +41,7 @@ import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.design.Ask
 import com.swayamn72.velocity.design.Go
 import com.swayamn72.velocity.design.GoButton
+import com.swayamn72.velocity.design.InCard
 import com.swayamn72.velocity.design.ItemRow
 import com.swayamn72.velocity.design.Leave
 import com.swayamn72.velocity.design.MapPage
@@ -66,6 +65,7 @@ import com.swayamn72.velocity.map.googleMapsWay
 import com.swayamn72.velocity.places.Place
 import com.swayamn72.velocity.places.PlacePicker
 import com.swayamn72.velocity.places.Point
+import com.swayamn72.velocity.posts.RiderPicture
 import com.swayamn72.velocity.rides.RideAction
 import com.swayamn72.velocity.rides.change
 import com.swayamn72.velocity.rides.focus
@@ -186,20 +186,25 @@ private fun OnTheRoad(
             if (help != null) {
                 HelpBanner(help.state)
             } else if (progress != null) {
-                TurnCard(progress, live.isSpeaking, now) { live.isSpeaking = !live.isSpeaking }
+                TurnCard(progress, live.isSpeaking) { live.isSpeaking = !live.isSpeaking }
             }
-            Notices(
-                live, now, isHost = live.ride?.hostId == myId, onShow = ::show,
-                onContacts = {
-                    open(RiderContacts(live.rideId, it.userId, live.name(it.userId)))
-                },
-                onClearRegroup = {
-                    newRegroup = null
-                    setRegroup.start()
-                },
-            )
+            InCard {
+                Notices(
+                    live, now, isHost = live.ride?.hostId == myId, onShow = ::show,
+                    onContacts = {
+                        open(RiderContacts(live.rideId, it.userId, live.name(it.userId)))
+                    },
+                    onClearRegroup = {
+                        newRegroup = null
+                        setRegroup.start()
+                    },
+                )
+            }
         },
         buttons = {
+            RoundButton(
+                R.drawable.ic_chevron_down, "Close the map", onBack, size = 52.dp, floats = true,
+            )
             val isMe = shown == Shown.Me
             RoundButton(
                 if (isMe) R.drawable.ic_users else R.drawable.ic_locate_fixed,
@@ -208,7 +213,7 @@ private fun OnTheRoad(
                     shown = if (isMe) Shown.Group else Shown.Me
                     focusCount++
                 },
-                size = 52.dp,
+                size = 52.dp, floats = true,
             )
         },
     ) {
@@ -217,23 +222,25 @@ private fun OnTheRoad(
             return@MapPage
         }
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                live.groupNews(myId, now),
+            val news = live.groupNews(myId, now)
+            ItemRow(
+                news.text,
                 Modifier
                     .weight(1f)
                     .testTag("group")
                     .press { onTop = OnTop.Riders }
-                    .heightIn(min = 44.dp)
-                    .padding(vertical = 8.dp),
-                style = Type.strong,
+                    .heightIn(min = 48.dp),
+                progress?.let { it.stop?.text(it, now) },
+                start = {
+                    val rider = news.rider ?: myId
+                    if (rider != null) RiderPicture(rider, live.photo(rider), size = 48.dp)
+                },
             )
             RoundButton(R.drawable.ic_ellipsis, "More", { question = menu.more() })
-            RoundButton(R.drawable.ic_chevron_down, "Close the map", onBack)
         }
-        live.track?.let { GroupLine(live, it, myId, now) }
         WalkieView(live)
         // Large, because riders wear gloves.
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -379,50 +386,50 @@ private val LiveRide.Outgoing.message
         LiveRide.Outgoing.State.Failed -> "${kind.label} wasn't sent"
     }
 
+/** Something about the group, and who it is about. */
+private class News(val text: String, val rider: String? = null)
+
 /** The one thing about the group that matters most now. */
-private fun LiveRide.groupNews(me: String?, now: Instant): String {
+private fun LiveRide.groupNews(me: String?, now: Instant): News {
     val alone = separated.maxByOrNull { it.value }
     if (alone != null) {
         val distance = alone.value.asDistance()
-        return if (alone.key == me) "You're $distance from the group"
-        else "${name(alone.key)} is $distance from the group"
+        return if (alone.key == me) News("You're $distance from the group", me)
+        else News("${name(alone.key)} is $distance from the group", alone.key)
     }
     val others = locations.values.filter { it.userId != me }
     val current = others.filter { !it.isOld(now) }
     val last = current
-        .mapNotNull { rider -> (gap(rider.userId) as? Gap.Behind)?.let { rider to it.meters } }
+        .mapNotNull { rider -> (gap(rider.userId) as? Gap.Behind)?.let { rider.userId to it.meters } }
         .maxByOrNull { it.second }
     if (last != null) {
-        return "${name(last.first.userId)} is ${last.second.asDistance()} behind"
+        return News("${name(last.first)} is ${last.second.asDistance()} behind", last.first)
     }
     return when {
-        others.isEmpty() -> "Only you are on the map"
-        current.isEmpty() -> "The others have no signal"
-        current.size == 1 -> "1 rider is with you"
-        else -> "${current.size} riders are with you"
+        others.isEmpty() -> News("Only you are on the map")
+        current.isEmpty() -> News("The others have no signal", others.first().userId)
+        current.size == 1 -> News("1 rider is with you", current.first().userId)
+        else -> News("${current.size} riders are with you", current.first().userId)
     }
 }
 
-private val signalShape = RoundedCornerShape(26.dp)
-
 @Composable
 private fun SignalButton(kind: SignalKind, modifier: Modifier, onClick: () -> Unit) {
-    val colours = Theme.colours
     val isHelp = kind == SignalKind.Help
-    CompositionLocalProvider(LocalContentColor provides if (isHelp) Color.White else colours.ink) {
+    val ink = if (isHelp) Color.White else Theme.colours.ink
+    CompositionLocalProvider(LocalContentColor provides ink) {
         Column(
             modifier
                 .press(onClick = onClick)
-                .background(SolidColor(if (isHelp) colours.help else colours.box), signalShape)
-                .then(
-                    if (isHelp) Modifier else Modifier.border(1.dp, colours.border, signalShape),
+                .background(
+                    if (isHelp) Theme.colours.help else Theme.box, RoundedCornerShape(24.dp),
                 )
-                .heightIn(min = 84.dp)
+                .heightIn(min = 82.dp)
                 .padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Symbol(kind.icon, size = 29.dp)
+            Symbol(kind.icon, size = 27.dp)
             Text(kind.label, style = Type.strong)
         }
     }

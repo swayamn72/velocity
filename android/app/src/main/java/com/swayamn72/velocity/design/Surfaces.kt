@@ -6,10 +6,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -17,45 +20,92 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.swayamn72.velocity.R
 
-/** The large card that every screen has. What scrolls inside it stays inside. */
+/** A soft shadow for what floats over the map or over the page. */
+fun Modifier.lifted(shape: Shape, colour: Color = Color.Black): Modifier = dropShadow(
+    shape,
+    Shadow(radius = 18.dp, color = colour.copy(alpha = 0.2f), offset = DpOffset(0.dp, 6.dp)),
+)
+
+/** A large card over the map or over another page. What scrolls inside it stays inside. */
 @Composable
-fun Modifier.cardSurface(fill: Brush = Theme.colours.card, radius: Dp = 40.dp): Modifier {
+fun Modifier.cardSurface(radius: Dp = 38.dp): Modifier {
     val shape = RoundedCornerShape(radius)
     return this
-        .shadow(14.dp, shape)
+        .lifted(shape)
         .clip(shape)
-        .background(fill)
+        .background(Theme.colours.card)
         .border(1.dp, Theme.colours.line, shape)
 }
 
-private val boxShape = RoundedCornerShape(22.dp)
-
-/** A box inside a card. */
+/**
+ * For the one thing on a page that matters most, such as the next turn. It is dark in both
+ * modes, so its content is always light.
+ */
 @Composable
-fun Modifier.box(padding: Dp = 14.dp): Modifier = this
+fun DarkCard(
+    modifier: Modifier = Modifier,
+    radius: Dp = 36.dp,
+    padding: Dp = 22.dp,
+    space: Dp = 14.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(radius)
+    val fill = Theme.colours.bar
+    val line = DarkColours.line
+    OnDark {
+        Column(
+            modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(fill)
+                .border(1.dp, line, shape)
+                .padding(padding),
+            verticalArrangement = Arrangement.spacedBy(space),
+            content = content,
+        )
+    }
+}
+
+/** A card on the page, or a box inside a card. */
+@Composable
+fun Modifier.box(padding: Dp = 16.dp): Modifier = this
     .fillMaxWidth()
-    .background(Theme.colours.box, boxShape)
+    .background(Theme.box, RoundedCornerShape(if (Theme.isInCard) 22.dp else 26.dp))
     .padding(horizontal = padding + 2.dp, vertical = padding)
+
+/** A card on the page with more than one line in it, such as words with buttons below. */
+@Composable
+fun Boxed(
+    modifier: Modifier = Modifier, space: Dp = 12.dp, content: @Composable ColumnScope.() -> Unit,
+) = Column(modifier.box(), verticalArrangement = Arrangement.spacedBy(space)) {
+    InCard { content() }
+}
 
 private val floatShape = RoundedCornerShape(26.dp)
 
 /** Something small that floats on the map. */
 @Composable
 fun Modifier.floating(): Modifier = this
-    .shadow(8.dp, floatShape)
-    .background(Theme.colours.page, floatShape)
-    .background(Theme.colours.glass, floatShape)
+    .lifted(floatShape)
+    .background(Theme.colours.card, floatShape)
     .border(1.dp, Theme.colours.line, floatShape)
-    .padding(horizontal = 16.dp, vertical = 12.dp)
+    .padding(horizontal = 18.dp, vertical = 13.dp)
+
+/** A thin line between two rows of the same card. */
+@Composable
+fun Line() = Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.colours.line))
 
 /** An icon or a picture, a name with a line below it, and something at the end. */
 @Composable
@@ -111,8 +161,8 @@ fun Forward() = Symbol(R.drawable.ic_chevron_right, size = 18.dp, tint = Theme.c
 fun SectionTitle(text: String) {
     Text(
         text,
-        Modifier.fillMaxWidth().padding(top = 8.dp).semantics { heading() },
-        style = Type.strong,
+        Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp).semantics { heading() },
+        style = Type.number.copy(fontSize = Type.button.fontSize * 1.1f),
     )
 }
 
@@ -135,7 +185,10 @@ fun Nothing(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Symbol(icon, size = 34.dp, tint = Theme.colours.accent)
+        Box(
+            Modifier.size(72.dp).background(Theme.box, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Symbol(icon, size = 30.dp) }
         Text(title, style = Type.heading, textAlign = TextAlign.Center)
         Note(text, align = TextAlign.Center)
         actions()

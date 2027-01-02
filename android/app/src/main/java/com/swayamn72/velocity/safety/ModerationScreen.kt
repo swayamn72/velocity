@@ -30,6 +30,7 @@ import com.swayamn72.velocity.core.InstantSerializer
 import com.swayamn72.velocity.core.Loader
 import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.design.Ask
+import com.swayamn72.velocity.design.Boxed
 import com.swayamn72.velocity.design.ErrorCard
 import com.swayamn72.velocity.design.Go
 import com.swayamn72.velocity.design.GoButton
@@ -133,7 +134,7 @@ fun ModerationScreen(session: Session, onBack: () -> Unit) {
 
 @Composable
 private fun ReportBox(report: RiderReport, onDecide: () -> Unit) {
-    Column(Modifier.box(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Boxed(space = 10.dp) {
         Text(report.reportedName ?: "No name", style = Type.strong)
         Text(report.reason)
         if (report.hasPost) {
@@ -145,7 +146,7 @@ private fun ReportBox(report: RiderReport, onDecide: () -> Unit) {
                     Modifier
                         .width(3.dp)
                         .fillMaxHeight()
-                        .background(Theme.colours.accent, CircleShape),
+                        .background(Theme.colours.main, CircleShape),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     report.postText?.let { Text(it) }

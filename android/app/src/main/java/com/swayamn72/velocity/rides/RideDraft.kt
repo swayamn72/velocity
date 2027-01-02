@@ -6,6 +6,7 @@ import com.swayamn72.velocity.places.Place
 import com.swayamn72.velocity.places.Point
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.serialization.Serializable
 
@@ -65,12 +66,11 @@ data class RideDraft(
         return copy(startsAt = maxOf(new, quarterAfter(now)))
     }
 
-    /** Stays on the same day, and never goes back before now. */
-    fun later(minutes: Long, now: Instant = Instant.now()): RideDraft {
+    /** Keeps the day. A time that has passed becomes the next full quarter. */
+    fun at(time: LocalTime, now: Instant = Instant.now()): RideDraft {
         val zone = ZoneId.systemDefault()
-        val new = startsAt.plusSeconds(minutes * 60)
-        val isSameDay = new.atZone(zone).toLocalDate() == startsAt.atZone(zone).toLocalDate()
-        return if (isSameDay && (minutes > 0 || new >= now)) copy(startsAt = new) else this
+        val new = startsAt.atZone(zone).toLocalDate().atTime(time).atZone(zone).toInstant()
+        return copy(startsAt = maxOf(new, quarterAfter(now)))
     }
 
     /** Everything, for a new ride. */

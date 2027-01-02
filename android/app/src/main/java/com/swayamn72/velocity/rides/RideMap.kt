@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,6 +25,7 @@ import com.swayamn72.velocity.R
 import com.swayamn72.velocity.design.Symbol
 import com.swayamn72.velocity.design.Theme
 import com.swayamn72.velocity.design.Type
+import com.swayamn72.velocity.design.lifted
 import com.swayamn72.velocity.map.MapFocus
 import com.swayamn72.velocity.map.MapMarker
 import com.swayamn72.velocity.map.Route
@@ -44,22 +44,20 @@ fun Bubble(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
             Modifier
-                .shadow(6.dp, CircleShape)
-                .background(colours.page, CircleShape)
-                .background(colours.glass, CircleShape)
-                .then(
-                    if (isOn) Modifier.border(3.dp, colours.gradient, CircleShape)
-                    else Modifier.border(1.dp, colours.line, CircleShape),
-                )
+                .lifted(CircleShape)
+                .background(if (isOn) colours.main else colours.card, CircleShape)
+                .border(1.dp, colours.line, CircleShape)
                 .heightIn(min = 42.dp)
                 .padding(start = 5.dp, end = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CompositionLocalProvider(LocalContentColor provides colours.onGradient) {
+            CompositionLocalProvider(
+                LocalContentColor provides if (isOn) colours.main else colours.onMain,
+            ) {
                 Box(
                     Modifier
-                        .background(colours.gradient, CircleShape)
+                        .background(if (isOn) colours.onMain else colours.main, CircleShape)
                         .heightIn(min = 32.dp)
                         .widthIn(min = 32.dp)
                         .padding(horizontal = if (number == null) 0.dp else 9.dp),
@@ -72,6 +70,7 @@ fun Bubble(
             Text(
                 text,
                 Modifier.widthIn(max = 124.dp),
+                color = if (isOn) colours.onMain else colours.ink,
                 style = Type.small.copy(fontWeight = Type.strong.fontWeight),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -88,12 +87,12 @@ fun stopMarker(index: Int, stop: Place) =
     MapMarker("stop-$index", stop.point, "Stop: ${stop.name}", Offset(0.5f, 0.5f)) {
         Box(
             Modifier
-                .background(Theme.colours.page, CircleShape)
+                .background(Theme.colours.card, CircleShape)
                 .padding(3.dp)
-                .background(Theme.colours.gradient, CircleShape)
+                .background(Theme.colours.main, CircleShape)
                 .size(34.dp),
             contentAlignment = Alignment.Center,
-        ) { Symbol(R.drawable.ic_coffee, tint = Theme.colours.onGradient, size = 17.dp) }
+        ) { Symbol(R.drawable.ic_coffee, tint = Theme.colours.onMain, size = 17.dp) }
     }
 
 fun placeMarker(

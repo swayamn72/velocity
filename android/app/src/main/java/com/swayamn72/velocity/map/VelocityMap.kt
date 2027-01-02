@@ -369,7 +369,7 @@ private fun PlainMap(camera: MapCamera, space: MapSpace, line: List<Point>) {
             else road.lineTo(at.x.dp.toPx(), at.y.dp.toPx())
         }
         drawPath(
-            road, colours.gradient,
+            road, colours.main,
             style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }

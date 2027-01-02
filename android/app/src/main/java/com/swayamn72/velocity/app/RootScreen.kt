@@ -3,9 +3,9 @@ package com.swayamn72.velocity.app
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,6 +22,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.swayamn72.velocity.R
+import com.swayamn72.velocity.core.Loading
+import com.swayamn72.velocity.core.Profile
 import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.crew.ClubFormScreen
 import com.swayamn72.velocity.crew.ClubScreen
@@ -33,9 +35,8 @@ import com.swayamn72.velocity.design.LocalTabs
 import com.swayamn72.velocity.design.Nothing
 import com.swayamn72.velocity.design.Tab
 import com.swayamn72.velocity.design.Tabs
+import com.swayamn72.velocity.design.Theme
 import com.swayamn72.velocity.design.Waiting
-import com.swayamn72.velocity.design.backdrop
-import com.swayamn72.velocity.design.cardSurface
 import com.swayamn72.velocity.explore.ExploreScreen
 import com.swayamn72.velocity.garage.BadgesScreen
 import com.swayamn72.velocity.garage.BikeScreen
@@ -86,7 +87,7 @@ fun RootScreen(session: Session) {
     CompositionLocalProvider(LocalPhotos provides photos) {
         when (val state = session.state) {
             Session.State.Loading -> Box(
-                Modifier.fillMaxSize().backdrop(), contentAlignment = Alignment.Center,
+                Modifier.fillMaxSize().background(Theme.colours.page), contentAlignment = Alignment.Center,
             ) { Waiting() }
             Session.State.Offline -> OfflineScreen(session)
             Session.State.LoggedOut -> LoginScreen(session)
@@ -99,10 +100,10 @@ fun RootScreen(session: Session) {
 @Composable
 private fun OfflineScreen(session: Session) {
     Box(
-        Modifier.fillMaxSize().backdrop().navigationBarsPadding().padding(10.dp),
-        contentAlignment = Alignment.BottomCenter,
+        Modifier.fillMaxSize().background(Theme.colours.page).padding(24.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.cardSurface().padding(20.dp).changesServerWhenHeld(session)) {
+        Box(Modifier.changesServerWhenHeld(session)) {
             Nothing(R.drawable.ic_wifi_off, "Can't connect", "Check your internet connection.") {
                 AsyncGoButton("Try again") { session.start() }
             }
@@ -124,7 +125,7 @@ private fun MainScreen(session: Session) {
     }
     NavHost(
         navigation,
-        startDestination = RideTab,
+        startDestination = HomeTab,
         enterTransition = { fadeIn(tween(180)) },
         exitTransition = { fadeOut(tween(180)) },
     ) {
@@ -142,10 +143,10 @@ private fun NavGraphBuilder.tabs(
 ) {
     fun openTab(tab: Tab) {
         val address: Address = when (tab) {
-            Tab.Ride -> RideTab
+            Tab.Home -> HomeTab
             Tab.Explore -> ExploreTab
             Tab.Crew -> CrewTab
-            Tab.Garage -> GarageTab
+            Tab.Profile -> ProfileTab
         }
         // Each tab stays as it was. Going back always ends at the first one.
         navigation.navigate(address) {
@@ -160,10 +161,10 @@ private fun NavGraphBuilder.tabs(
         val tabs = remember { Tabs(tab, ::openTab) { open(Plan()) } }
         CompositionLocalProvider(LocalTabs provides tabs, content)
     }
-    composable<RideTab> { InTab(Tab.Ride) { HomeScreen(session, open) } }
+    composable<HomeTab> { InTab(Tab.Home) { HomeScreen(session, open) } }
     composable<ExploreTab> { InTab(Tab.Explore) { ExploreScreen(session, open) } }
     composable<CrewTab> { InTab(Tab.Crew) { CrewScreen(session, open) } }
-    composable<GarageTab> { InTab(Tab.Garage) { GarageScreen(session, open) } }
+    composable<ProfileTab> { InTab(Tab.Profile) { GarageScreen(session, open) } }
 }
 
 private fun NavGraphBuilder.ridePages(

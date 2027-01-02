@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
@@ -38,7 +37,6 @@ import com.swayamn72.velocity.core.ApiError
 import com.swayamn72.velocity.core.Loader
 import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.design.Ask
-import com.swayamn72.velocity.design.ChipPicker
 import com.swayamn72.velocity.design.ErrorCard
 import com.swayamn72.velocity.design.Go
 import com.swayamn72.velocity.design.ItemRow
@@ -48,6 +46,7 @@ import com.swayamn72.velocity.design.Symbol
 import com.swayamn72.velocity.design.Theme
 import com.swayamn72.velocity.design.Type
 import com.swayamn72.velocity.design.Waiting
+import com.swayamn72.velocity.design.WordPicker
 import com.swayamn72.velocity.design.asAgo
 import com.swayamn72.velocity.design.press
 import com.swayamn72.velocity.safety.blockQuestion
@@ -136,7 +135,7 @@ class FeedViewModel(private val session: Session) : Loader() {
 
 fun LazyListScope.feed(session: Session, model: FeedViewModel, open: (Address) -> Unit) {
     item {
-        ChipPicker(
+        WordPicker(
             model.onlyFollowing, listOf(false, true),
             { if (it) "Riders you follow" else "Everyone" }, model::show,
         )
@@ -199,7 +198,7 @@ fun PostCard(
     }
 
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Theme.colours.box),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Theme.box),
     ) {
         post.photoId?.let {
             RemotePhoto(
@@ -224,12 +223,12 @@ fun PostCard(
                 Count(
                     R.drawable.ic_heart, post.likes,
                     "${if (post.iLike) "Unlike" else "Like"}, ${post.likes} likes",
-                    if (post.iLike) Theme.colours.accent else Theme.colours.ink, ::like,
+                    post.iLike, ::like,
                 )
                 if (onOpen != null) {
                     Count(
                         R.drawable.ic_message_circle, post.comments, "Comments, ${post.comments}",
-                        Theme.colours.ink, onOpen,
+                        false, onOpen,
                     )
                 }
             }
@@ -239,14 +238,14 @@ fun PostCard(
 
 @Composable
 private fun Count(
-    @DrawableRes icon: Int, number: Int, name: String, colour: Color, onClick: () -> Unit,
+    @DrawableRes icon: Int, number: Int, name: String, isOn: Boolean, onClick: () -> Unit,
 ) {
     Row(
         Modifier.press(name = name, onClick = onClick).defaultMinSize(48.dp, 48.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Symbol(icon, size = 22.dp, tint = colour)
+        Symbol(if (isOn) R.drawable.ic_heart_filled else icon, size = 22.dp)
         Text("$number", Modifier.clearAndSetSemantics {}, style = Type.strong)
     }
 }

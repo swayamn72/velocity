@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -22,9 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +48,7 @@ import com.swayamn72.velocity.design.Waiting
 import com.swayamn72.velocity.design.asAgo
 import com.swayamn72.velocity.design.asDistance
 import com.swayamn72.velocity.design.box
+import com.swayamn72.velocity.design.lifted
 import com.swayamn72.velocity.design.press
 import com.swayamn72.velocity.explore.openLink
 import com.swayamn72.velocity.map.NearbyKind
@@ -77,7 +77,7 @@ fun HelpBanner(state: LiveRide.Outgoing.State) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .shadow(12.dp, shape, ambientColor = help, spotColor = help)
+                .lifted(shape, help)
                 .background(help, shape)
                 .padding(horizontal = 18.dp, vertical = 16.dp)
                 .semantics(mergeDescendants = true) {},
@@ -156,13 +156,13 @@ fun SignalCard(
     val isHelp = signal.kind == SignalKind.Help
     val shape = RoundedCornerShape(26.dp)
     CompositionLocalProvider(
-        LocalContentColor provides if (isHelp) Color.White else colours.onGradient,
+        LocalContentColor provides if (isHelp) Color.White else colours.ink,
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .shadow(10.dp, shape)
-                .background(if (isHelp) SolidColor(colours.help) else colours.gradient, shape)
+                .lifted(shape)
+                .background(if (isHelp) colours.help else colours.card, shape)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -170,7 +170,17 @@ fun SignalCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Symbol(signal.kind.icon, size = 28.dp)
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .background(if (isHelp) Color.White else colours.main, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Symbol(
+                        signal.kind.icon, size = 24.dp,
+                        tint = if (isHelp) colours.help else colours.onMain,
+                    )
+                }
                 Column(
                     Modifier.weight(1f).semantics(mergeDescendants = true) {},
                     verticalArrangement = Arrangement.spacedBy(2.dp),

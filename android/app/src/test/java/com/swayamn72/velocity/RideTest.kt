@@ -60,8 +60,17 @@ class RideTest {
         val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
         assertEquals(Instant.parse("2027-01-10T04:15:00Z"), old.on(today, now).startsAt)
         assertEquals(old.startsAt.plusSeconds(86_400), old.on(today.plusDays(1), now).startsAt)
-        assertEquals(old.startsAt.plusSeconds(900), old.later(15, now).startsAt)
-        assertEquals("not before now", old.startsAt, old.later(-15, now).startsAt)
+        val zone = ZoneId.systemDefault()
+        val later = old.startsAt.atZone(zone).toLocalDate().plusDays(1).atTime(9, 30)
+        assertEquals(
+            later.atZone(zone).toInstant(),
+            old.on(later.toLocalDate(), now).at(later.toLocalTime(), now).startsAt,
+        )
+        val early = now.atZone(zone).toLocalTime().minusMinutes(5)
+        assertEquals(
+            "not before now", Instant.parse("2027-01-10T04:15:00Z"),
+            old.on(today, now).at(early, now).startsAt,
+        )
     }
 
     @Test

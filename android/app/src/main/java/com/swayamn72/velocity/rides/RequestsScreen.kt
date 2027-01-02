@@ -1,7 +1,6 @@
 package com.swayamn72.velocity.rides
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -16,6 +15,7 @@ import com.swayamn72.velocity.R
 import com.swayamn72.velocity.core.Loader
 import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.design.AsyncGoButton
+import com.swayamn72.velocity.design.Boxed
 import com.swayamn72.velocity.design.ErrorCard
 import com.swayamn72.velocity.design.Go
 import com.swayamn72.velocity.design.Helmet
@@ -23,7 +23,6 @@ import com.swayamn72.velocity.design.ItemRow
 import com.swayamn72.velocity.design.Nothing
 import com.swayamn72.velocity.design.Page
 import com.swayamn72.velocity.design.Waiting
-import com.swayamn72.velocity.design.box
 
 class RequestsViewModel(private val session: Session, private val ride: String) : Loader() {
     var waiting by mutableStateOf<List<Member>?>(null)
@@ -55,7 +54,7 @@ fun RequestsScreen(session: Session, ride: String, onBack: () -> Unit) {
             }
         }
         items(waiting.orEmpty(), key = { it.userId }) { rider ->
-            Column(Modifier.box(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Boxed(space = 14.dp) {
                 ItemRow(
                     rider.displayName, detail = rider.bike,
                     start = { Helmet(rider.userId, size = 54.dp) },

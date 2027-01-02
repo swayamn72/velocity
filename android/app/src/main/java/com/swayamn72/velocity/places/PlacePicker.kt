@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -51,6 +53,7 @@ import com.swayamn72.velocity.design.RoundButton
 import com.swayamn72.velocity.design.Symbol
 import com.swayamn72.velocity.design.Theme
 import com.swayamn72.velocity.design.floating
+import com.swayamn72.velocity.design.lifted
 import com.swayamn72.velocity.design.press
 import com.swayamn72.velocity.design.rememberAsync
 import com.swayamn72.velocity.map.FoundPlace
@@ -146,12 +149,15 @@ fun PlacePicker(
             Field(
                 query, { query = it }, title,
                 keyboard = KeyboardOptions(imeAction = ImeAction.Search),
-                modifier = Modifier.background(Theme.colours.page, CircleShape),
+                modifier = Modifier.lifted(RoundedCornerShape(26.dp)),
             )
             Found(results, problem) { show(it.place) }
         },
         buttons = {
-            RoundButton(R.drawable.ic_locate_fixed, "Where I am", askFirst, size = 52.dp)
+            Spacer(Modifier)
+            RoundButton(
+                R.drawable.ic_locate_fixed, "Where I am", askFirst, size = 52.dp, floats = true,
+            )
         },
         footer = {
             GoButton("Use this place", { name?.let(onPick) }, enabled = name != null)
@@ -184,9 +190,9 @@ private fun Pin(covered: Covered) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.size(50.dp).background(Theme.colours.gradient, CircleShape),
+                Modifier.size(50.dp).background(Theme.colours.main, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Symbol(R.drawable.ic_map_pin, tint = Theme.colours.onGradient) }
+            ) { Symbol(R.drawable.ic_map_pin, tint = Theme.colours.onMain) }
             Box(Modifier.size(3.dp, 16.dp).background(Theme.colours.ink))
         }
     }

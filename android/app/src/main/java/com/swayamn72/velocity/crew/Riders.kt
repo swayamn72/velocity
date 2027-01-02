@@ -1,12 +1,17 @@
 package com.swayamn72.velocity.crew
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,10 +19,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.swayamn72.velocity.R
 import com.swayamn72.velocity.app.Address
@@ -29,7 +37,7 @@ import com.swayamn72.velocity.core.Loader
 import com.swayamn72.velocity.core.Loading
 import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.design.AsyncGoButton
-import com.swayamn72.velocity.design.BigTitle
+import com.swayamn72.velocity.design.DarkCard
 import com.swayamn72.velocity.design.ErrorCard
 import com.swayamn72.velocity.design.Field
 import com.swayamn72.velocity.design.Forward
@@ -40,8 +48,10 @@ import com.swayamn72.velocity.design.Nothing
 import com.swayamn72.velocity.design.OpenRow
 import com.swayamn72.velocity.design.Page
 import com.swayamn72.velocity.design.SectionTitle
-import com.swayamn72.velocity.design.Stats
+import com.swayamn72.velocity.design.Shrinking
+import com.swayamn72.velocity.design.Symbol
 import com.swayamn72.velocity.design.Theme
+import com.swayamn72.velocity.design.Type
 import com.swayamn72.velocity.design.Waiting
 import com.swayamn72.velocity.design.box
 import com.swayamn72.velocity.design.press
@@ -198,7 +208,7 @@ fun RiderScreen(session: Session, id: String, onBack: () -> Unit) {
     val rider = model.result
     val isMe = id == session.profile?.id
     Page(
-        rider?.name ?: "Rider", onBack,
+        "Rider", onBack,
         footer = if (rider == null || isMe) null else ({
             AsyncGoButton(
                 if (rider.iFollow) "Unfollow" else "Follow",
@@ -219,21 +229,14 @@ fun RiderScreen(session: Session, id: String, onBack: () -> Unit) {
             return@Page
         }
         item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RiderPicture(id, rider.photoId, size = 92.dp)
-                Column {
-                    BigTitle(rider.name ?: "Deleted rider")
-                    rider.username?.let { Text("@$it", color = Theme.colours.dim) }
-                }
-            }
-        }
-        item {
-            Stats(
-                "Rides" to "${rider.rides}", "Hosted" to "${rider.hosted}",
-                "Followers" to "${rider.followers}",
+            Passport(
+                id, rider.photoId, rider.name ?: "Deleted rider",
+                listOfNotNull(rider.username?.let { "@$it" }),
+                listOf(
+                    "${rider.rides}" to if (rider.rides == 1) "ride" else "rides",
+                    "${rider.hosted}" to "hosted",
+                    "${rider.followers}" to if (rider.followers == 1) "follower" else "followers",
+                ),
             )
         }
         items(rider.bikes, key = { it.id }) {
@@ -244,6 +247,58 @@ fun RiderScreen(session: Session, id: String, onBack: () -> Unit) {
                 Note(
                     "Following shows you their upcoming rides. They can see that you follow them.",
                 )
+            }
+        }
+    }
+}
+
+/** Who a rider is, with their numbers. */
+@Composable
+fun Passport(
+    id: String,
+    photo: String?,
+    name: String,
+    details: List<String>,
+    /** Each number with its name. */
+    numbers: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+    /** On the face. Only for the rider's own. */
+    onEdit: (() -> Unit)? = null,
+    middle: @Composable ColumnScope.() -> Unit = {},
+) {
+    DarkCard(modifier, space = 18.dp) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(if (onEdit == null) Modifier else Modifier.press(name = "Edit profile") { onEdit() }) {
+                RiderPicture(id, photo, Modifier.border(3.dp, Color.White, CircleShape), 84.dp)
+                if (onEdit != null) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(28.dp)
+                            .background(Color.White, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Symbol(R.drawable.ic_pencil, size = 14.dp, tint = Theme.colours.onMain) }
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Shrinking(name, Type.photo)
+                details.forEach { Note(it) }
+            }
+        }
+        middle()
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            numbers.forEachIndexed { index, (number, label) ->
+                Column(
+                    // The first one can be long, such as "12,840 km".
+                    Modifier.weight(if (index == 0) 1.3f else 1f)
+                        .semantics(mergeDescendants = true) {},
+                ) {
+                    Shrinking(number, Type.number.copy(fontSize = 25.sp))
+                    Note(label)
+                }
             }
         }
     }

@@ -15,15 +15,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -36,88 +33,65 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.swayamn72.velocity.R
+import com.swayamn72.velocity.design.DarkCard
+import com.swayamn72.velocity.design.LightColours
+import com.swayamn72.velocity.design.RoundButton
+import com.swayamn72.velocity.design.Shrinking
 import com.swayamn72.velocity.design.Symbol
 import com.swayamn72.velocity.design.Theme
 import com.swayamn72.velocity.design.Type
 import com.swayamn72.velocity.design.asTime
-import com.swayamn72.velocity.design.press
+import com.swayamn72.velocity.design.lifted
 import com.swayamn72.velocity.posts.RiderPicture
 import java.time.Instant
 import kotlin.math.ceil
 
-/** The next turn in large letters, and the next stop below it. */
+/** The next turn in large letters. */
 @Composable
-fun TurnCard(progress: Guide.Progress, isSpeaking: Boolean, now: Instant, onSpeak: () -> Unit) {
-    val colours = Theme.colours
-    val shape = RoundedCornerShape(28.dp)
-    CompositionLocalProvider(LocalContentColor provides colours.onGradient) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .shadow(10.dp, shape)
-                .background(colours.gradient, shape)
-                .padding(horizontal = 16.dp, vertical = 13.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+fun TurnCard(progress: Guide.Progress, isSpeaking: Boolean, onSpeak: () -> Unit) {
+    DarkCard(Modifier.lifted(RoundedCornerShape(36.dp)), padding = 14.dp) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            val step = progress.step
+            Box(
+                Modifier.size(72.dp).background(Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
-                val step = progress.step
                 Symbol(
                     if (progress.isOffRoad) R.drawable.ic_u_turn else turnIcon(step?.kind),
-                    size = 50.dp,
+                    size = 38.dp, tint = Theme.colours.onMain,
                 )
-                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                    if (progress.isOffRoad) {
-                        Text("Off the route", style = Type.heading)
-                        Text("Looking for a new way", style = Type.strong)
-                    } else {
-                        Text(progress.metersToStep.asTurnDistance(), style = Type.big, maxLines = 1)
-                        Text(
-                            step?.text ?: "Follow the road", style = Type.strong, maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Box(
-                    Modifier
-                        .press(name = "Spoken directions", onClick = onSpeak)
-                        .semantics { stateDescription = if (isSpeaking) "On" else "Off" }
-                        .size(48.dp)
-                        .background(colours.onGradient.copy(alpha = 0.1f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Symbol(
-                        if (isSpeaking) R.drawable.ic_volume_2 else R.drawable.ic_volume_x,
-                        size = 22.dp,
-                    )
-                }
             }
-            progress.stop?.let { stop ->
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(colours.onGradient.copy(alpha = 0.19f)),
-                )
-                Row(
-                    Modifier.semantics(mergeDescendants = true) {},
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val style = Type.small.copy(fontWeight = FontWeight.SemiBold)
-                    Symbol(if (stop.isLast) R.drawable.ic_flag else R.drawable.ic_coffee, size = 20.dp)
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                if (progress.isOffRoad) {
+                    Text("Off the route", style = Type.heading)
+                    Text("Looking for a new way", style = Type.chip)
+                } else {
+                    Shrinking(
+                        progress.metersToStep.asTurnDistance(),
+                        Type.big.copy(fontWeight = FontWeight.SemiBold),
+                    )
                     Text(
-                        stop.name, Modifier.weight(1f), style = style, maxLines = 1,
+                        step?.text ?: "Follow the road", style = Type.chip, maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val time = now.plusSeconds(progress.secondsToStop.toLong()).asTime()
-                    Text("${progress.metersToStop.asDistance()}, $time", style = style, maxLines = 1)
                 }
             }
+            RoundButton(
+                if (isSpeaking) R.drawable.ic_volume_2 else R.drawable.ic_volume_x,
+                "Spoken directions", onSpeak,
+                Modifier.semantics { stateDescription = if (isSpeaking) "On" else "Off" },
+            )
         }
     }
+}
+
+/** Such as "Chai at Khopoli in 11 km, 7:10 am". */
+fun Guide.Stop.text(progress: Guide.Progress, now: Instant): String {
+    val time = now.plusSeconds(progress.secondsToStop.toLong()).asTime()
+    return "$name in ${progress.metersToStop.asDistance()}, $time"
 }
 
 /** Rounded the way a person would say it, such as "600 m" or "3 km". */
@@ -142,8 +116,7 @@ fun GroupLine(live: LiveRide, track: RouteTrack, myId: String?, now: Instant) {
             Modifier
                 .fillMaxWidth()
                 .height(7.dp)
-                .alpha(0.55f)
-                .background(Theme.colours.gradient, CircleShape),
+                .background(Theme.colours.ink.copy(alpha = 0.16f), CircleShape),
         )
         riders.forEach { rider ->
             val part = ((live.along[rider] ?: 0.0) / track.meters).toFloat()
@@ -176,7 +149,6 @@ fun RiderMarker(
     needsHelp: Boolean = false,
 ) {
     val colours = Theme.colours
-    val glow = if (needsHelp) colours.help else Color(0xFFF29BE0)
     Box(
         Modifier
             .drawBehind {
@@ -187,35 +159,32 @@ fun RiderMarker(
         RiderPicture(
             rider, photo,
             Modifier
-                .then(
-                    if (isOld) Modifier
-                    else Modifier.shadow(11.dp, CircleShape, ambientColor = glow, spotColor = glow),
-                )
+                .then(if (isOld) Modifier else Modifier.lifted(CircleShape))
                 .grey(isOld)
                 .border(3.dp, Color.White, CircleShape),
-            size = if (needsHelp) 58.dp else 46.dp,
+            size = if (needsHelp) 60.dp else 50.dp,
         )
         if (isLeader) {
             Box(
                 Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(5.dp, 5.dp)
+                    .align(Alignment.TopEnd)
+                    .offset(5.dp, (-3).dp)
                     .size(22.dp)
-                    .background(colours.gradient, CircleShape)
+                    .background(LightColours.bar, CircleShape)
                     .border(2.dp, Color.White, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Symbol(R.drawable.ic_star, size = 12.dp, tint = colours.onGradient) }
+            ) { Symbol(R.drawable.ic_star, size = 11.dp, tint = Color.White) }
         }
-        // The name doesn't count for the size, so the helmet stays on the exact place.
-        Box(Modifier.matchParentSize().wrapContentSize(Alignment.CenterStart, unbounded = true)) {
+        // The name doesn't count for the size, so the picture stays on the exact place.
+        Box(Modifier.matchParentSize().wrapContentSize(Alignment.TopCenter, unbounded = true)) {
             Text(
                 name,
                 Modifier
-                    .offset(x = if (needsHelp) 74.dp else 54.dp)
-                    .background(Color(0xFF1A1029).copy(alpha = 0.91f), RoundedCornerShape(9.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                color = Color.White,
-                style = Type.tab.copy(fontWeight = FontWeight.Bold, lineHeight = 15.sp),
+                    .padding(top = if (needsHelp) 74.dp else 55.dp)
+                    .background(Color.White, CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                color = LightColours.ink,
+                style = Type.tiny.copy(fontWeight = FontWeight.SemiBold, lineHeight = 15.sp),
                 maxLines = 1,
             )
         }

@@ -9,7 +9,7 @@ import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.design.asDistance
 import com.swayamn72.velocity.design.asRideTime
 import com.swayamn72.velocity.design.asSpeed
-import com.swayamn72.velocity.design.helmetNumber
+import com.swayamn72.velocity.design.pictureNumber
 import com.swayamn72.velocity.rides.myRides
 import com.swayamn72.velocity.rides.ride
 import java.io.IOException
@@ -20,7 +20,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -132,10 +131,11 @@ class ApiClientTest {
     }
 
     @Test
-    fun iPhoneAndAndroidShowTheSameHelmet() {
+    fun iPhoneAndAndroidChooseTheSamePicture() {
         val id = "6F9619FF-8B86-4D01-B42D-00CF4FC964FF"
-        assertEquals(helmetNumber(id), helmetNumber(id.lowercase()))
-        assertFalse(helmetNumber(id) !in 0..5)
+        assertEquals(pictureNumber(id, 6), pictureNumber(id.lowercase(), 6))
+        // The same number as in the test of the iPhone app.
+        assertEquals(1, pictureNumber(id, 6))
     }
 
     private fun Locale.withCountry(country: String) =

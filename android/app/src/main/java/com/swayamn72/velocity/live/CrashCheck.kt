@@ -1,5 +1,6 @@
 package com.swayamn72.velocity.live
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -25,8 +26,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.swayamn72.velocity.design.Go
 import com.swayamn72.velocity.design.GoButton
+import com.swayamn72.velocity.design.Theme
 import com.swayamn72.velocity.design.Type
-import com.swayamn72.velocity.design.backdrop
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -53,7 +54,11 @@ fun CrashCheck(live: LiveRide?) {
         ),
     ) {
         Column(
-            Modifier.fillMaxSize().backdrop().safeDrawingPadding().padding(24.dp),
+            Modifier
+                .fillMaxSize()
+                .background(Theme.colours.page)
+                .safeDrawingPadding()
+                .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -63,7 +68,7 @@ fun CrashCheck(live: LiveRide?) {
                 "It looks like you crashed. The group is asked for help in",
                 textAlign = TextAlign.Center,
             )
-            Text("$seconds", style = Type.huge.copy(fontSize = 72.sp, lineHeight = 80.sp))
+            Text("$seconds", style = Type.huge.copy(fontSize = 88.sp, lineHeight = 96.sp))
             Spacer(Modifier.weight(1f))
             // Very large, because hands may be shaking or in gloves.
             GoButton("I'm OK", { live.imOK() }, Modifier.heightIn(min = 108.dp))

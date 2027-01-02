@@ -128,7 +128,7 @@ fun WeekStrip(rides: List<RideSummary>, today: LocalDate = LocalDate.now()) {
                 Modifier
                     .weight(1f)
                     .background(
-                        if (isToday) Theme.colours.field else Color.Transparent,
+                        if (isToday) Theme.colours.soft else Color.Transparent,
                         RoundedCornerShape(16.dp),
                     )
                     .padding(vertical = 7.dp)
@@ -140,7 +140,7 @@ fun WeekStrip(rides: List<RideSummary>, today: LocalDate = LocalDate.now()) {
                 Text("${day.dayOfMonth}", style = Type.strong)
                 Box(
                     Modifier.size(7.dp).background(
-                        if (hasRide) Theme.colours.accent else Color.Transparent, CircleShape,
+                        if (hasRide) Theme.colours.main else Color.Transparent, CircleShape,
                     ),
                 )
             }

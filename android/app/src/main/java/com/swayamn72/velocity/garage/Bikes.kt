@@ -2,8 +2,15 @@ package com.swayamn72.velocity.garage
 
 import android.app.Service
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
@@ -18,8 +25,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -29,6 +39,7 @@ import com.swayamn72.velocity.core.ApiClient
 import com.swayamn72.velocity.core.Loading
 import com.swayamn72.velocity.core.Session
 import com.swayamn72.velocity.core.rememberNotificationRequest
+import com.swayamn72.velocity.crew.save
 import com.swayamn72.velocity.design.Ask
 import com.swayamn72.velocity.design.AsyncGoButton
 import com.swayamn72.velocity.design.BottomCard
@@ -40,6 +51,7 @@ import com.swayamn72.velocity.design.GoButton
 import com.swayamn72.velocity.design.ItemRow
 import com.swayamn72.velocity.design.Named
 import com.swayamn72.velocity.design.Note
+import com.swayamn72.velocity.design.OnLight
 import com.swayamn72.velocity.design.Page
 import com.swayamn72.velocity.design.Question
 import com.swayamn72.velocity.design.RoundButton
@@ -48,6 +60,7 @@ import com.swayamn72.velocity.design.SwitchRow
 import com.swayamn72.velocity.design.Theme
 import com.swayamn72.velocity.design.Type
 import com.swayamn72.velocity.design.Waiting
+import com.swayamn72.velocity.design.bikePictureOf
 import com.swayamn72.velocity.design.box
 import com.swayamn72.velocity.design.format
 import com.swayamn72.velocity.design.press
@@ -124,7 +137,25 @@ fun BikeScreen(session: Session, id: String, onBack: () -> Unit) {
             })
         },
     ) {
-        item { Text(bike.engineCc?.let { "$it cc" } ?: "Electric", color = Theme.colours.dim) }
+        item {
+            OnLight {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(Color.White)
+                        .padding(14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(painterResource(bikePictureOf(bike.id)), null, Modifier.height(190.dp))
+                }
+            }
+        }
+        item {
+            ItemRow(
+                R.drawable.ic_gauge, bike.engineCc?.let { "$it cc" } ?: "Electric", Modifier.box(),
+            )
+        }
         if (mine == null) {
             if (model.isLoading) item { Waiting() }
             return@Page
@@ -135,7 +166,8 @@ fun BikeScreen(session: Session, id: String, onBack: () -> Unit) {
             ItemRow(kind.icon, kind.label, Modifier.press { editing = kind }.box()) {
                 Text(
                     date?.format("dMMMyyyy") ?: "Add",
-                    color = Theme.colours.accent, style = Type.strong,
+                    color = if (date == null) Theme.colours.dim else Theme.colours.ink,
+                    style = Type.strong,
                 )
             }
         }
