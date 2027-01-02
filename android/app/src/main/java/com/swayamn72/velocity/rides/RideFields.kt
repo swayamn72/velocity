@@ -242,7 +242,10 @@ private fun Stops(
         draft.stops.forEachIndexed { index, stop ->
             ItemRow(
                 R.drawable.ic_coffee, stop.name,
-                Modifier.press { changing = index }.heightIn(min = 58.dp).padding(horizontal = 4.dp),
+                Modifier
+                    .press { changing = index }
+                    .heightIn(min = 58.dp)
+                    .padding(horizontal = 12.dp),
                 route?.after(index)?.let { "After $it" },
             ) { Symbol(R.drawable.ic_ellipsis, size = 20.dp, tint = Theme.colours.dim) }
             Line()
@@ -250,7 +253,7 @@ private fun Stops(
         if (draft.stops.size < RideDraft.MAX_STOPS) {
             ItemRow(
                 R.drawable.ic_plus, "Add a stop",
-                Modifier.press(onClick = onAdd).heightIn(min = 58.dp).padding(horizontal = 4.dp),
+                Modifier.press(onClick = onAdd).heightIn(min = 58.dp).padding(horizontal = 12.dp),
             ) { if (draft.stops.isEmpty()) Note("Such as chai or fuel") }
         }
     }

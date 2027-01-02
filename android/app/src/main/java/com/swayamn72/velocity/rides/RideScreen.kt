@@ -297,7 +297,10 @@ private fun Places(ride: Ride, details: RideDetails, route: Route?) {
         PlaceRow(R.drawable.ic_flag, details.end, "Destination", arrival(details.stops.size))
         if (route != null && !ride.isOver) {
             Line()
-            Note("The times are without breaks.", Modifier.padding(vertical = 11.dp))
+            Note(
+                "The times are without breaks.",
+                Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            )
         }
     }
 }
@@ -310,7 +313,7 @@ private fun PlaceRow(icon: Int, place: Place, kind: String, time: String?) {
             .press { googleMapsWay(listOf(place.point))?.let(context::openLink) }
             .semantics(mergeDescendants = true) { stateDescription = kind }
             .heightIn(min = 54.dp)
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
