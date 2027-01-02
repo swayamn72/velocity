@@ -56,6 +56,7 @@ struct VelocityMap: UIViewRepresentable {
 
     private var top: CGFloat = 0
     private var bottom: CGFloat = 0
+    private var left: CGFloat = 0
 
     @Environment(\.colorScheme) private var scheme
     @Environment(Session.self) private var session
@@ -73,10 +74,12 @@ struct VelocityMap: UIViewRepresentable {
     }
 
     /// How much of the map is behind other things. What it shows stays between them.
-    func covered(top: CGFloat, bottom: CGFloat) -> VelocityMap {
+    /// On the left, only a small button is in the way.
+    func covered(top: CGFloat, bottom: CGFloat, left: CGFloat = 0) -> VelocityMap {
         var copy = self
         copy.top = top
         copy.bottom = bottom
+        copy.left = left
         return copy
     }
 
@@ -92,7 +95,7 @@ struct VelocityMap: UIViewRepresentable {
         view.maximumZoomLevel = 18
         // Who made the map must stay visible.
         view.attributionButtonPosition = .bottomLeft
-        view.attributionButtonMargins = CGPoint(x: 14, y: 8)
+        view.attributionButtonMargins = CGPoint(x: 14 + left, y: 8)
         view.accessibilityIdentifier = "map"
         view.onNewSize = { [weak driver = context.coordinator, weak view] in
             if let driver, let view { driver.showFocus(on: view, isAnimated: false) }

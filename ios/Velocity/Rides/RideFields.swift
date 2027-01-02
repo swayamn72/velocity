@@ -170,7 +170,7 @@ struct MainFields: View {
                     Row(.coffee, stop.name, after(index)) {
                         Symbol(.more, size: 20).foregroundStyle(Theme.dim)
                     }
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 12)
                     .frame(minHeight: 58)
                 }
                 .buttonStyle(.press)
@@ -181,7 +181,7 @@ struct MainFields: View {
                     Row(.plus, "Add a stop") {
                         if draft.stops.isEmpty { Text("Such as chai or fuel").note() }
                     }
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 12)
                     .frame(minHeight: 58)
                 }
                 .buttonStyle(.press)

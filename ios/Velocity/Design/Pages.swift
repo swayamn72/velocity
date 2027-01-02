@@ -200,6 +200,17 @@ extension View {
     }
 }
 
+/// Over the top of a photo. The time and the battery of the phone are in the colour of the
+/// page's text, and can't be read on every photo.
+struct TopFade: View {
+    var body: some View {
+        Rectangle().fill(Theme.page).opacity(0.6)
+            .frame(height: 120)
+            .mask { LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom) }
+            .allowsHitTesting(false)
+    }
+}
+
 /// A page that starts with a large photo. Only the buttons at the top and bottom stay.
 struct PhotoPage<Content: View, Actions: View, Footer: View>: View {
     @Environment(\.dismiss) private var dismiss
@@ -244,14 +255,7 @@ struct PhotoPage<Content: View, Actions: View, Footer: View>: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: 430)
-        // The time and the battery of the phone are in the colour of the page's text.
-        .overlay(alignment: .top) {
-            Rectangle().fill(Theme.page).opacity(0.6)
-                .frame(height: 120)
-                .mask {
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                }
-        }
+        .overlay(alignment: .top) { TopFade() }
         .overlay { Shade(from: 0.4) }
         .overlay(alignment: .bottomLeading) {
             VStack(alignment: .leading, spacing: 8) {
@@ -281,6 +285,7 @@ struct MapPage<Top: View, Content: View, Footer: View>: View {
     private let top: Top
     private let content: Content
     private let footer: Footer
+    private var leftButton: RoundButton?
     private var buttons: AnyView?
     private var hasTabs = false
     private var pin: AnyView?
@@ -300,7 +305,7 @@ struct MapPage<Top: View, Content: View, Footer: View>: View {
 
     var body: some View {
         ZStack {
-            map.covered(top: max(topEdge, 60), bottom: covered)
+            map.covered(top: max(topEdge, 60), bottom: covered, left: leftButton == nil ? 0 : 62)
                 .overlay {
                     pin?.padding(.top, max(topEdge, 60))
                         .padding(.bottom, covered)
@@ -316,7 +321,14 @@ struct MapPage<Top: View, Content: View, Footer: View>: View {
                 Color.clear
                     .frame(maxWidth: .infinity, minHeight: freeMap, maxHeight: .infinity)
                     .allowsHitTesting(false)
-                    .overlay(alignment: .bottom) { buttons?.padding(.horizontal, 16) }
+                    .overlay(alignment: .bottom) {
+                        HStack(spacing: 10) {
+                            leftButton
+                            Spacer()
+                            buttons
+                        }
+                        .padding(.horizontal, 16)
+                    }
                 VStack(spacing: 0) {
                     FittingScroll {
                         VStack(alignment: .leading, spacing: 12) { content }
@@ -346,10 +358,17 @@ struct MapPage<Top: View, Content: View, Footer: View>: View {
 }
 
 extension MapPage {
-    /// Round buttons just above the card. They share the width with a `Spacer`.
+    /// Round buttons just above the card, on the right.
     func mapButtons(@ViewBuilder _ buttons: () -> some View) -> MapPage {
         var copy = self
-        copy.buttons = AnyView(HStack(spacing: 10) { buttons() })
+        copy.buttons = AnyView(buttons())
+        return copy
+    }
+
+    /// One on the left. The button that says who made the map moves next to it.
+    func leftMapButton(_ button: RoundButton) -> MapPage {
+        var copy = self
+        copy.leftButton = button
         return copy
     }
 

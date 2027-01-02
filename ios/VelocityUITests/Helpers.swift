@@ -31,6 +31,14 @@ extension XCTestCase {
         button.tap()
     }
 
+    /// For the end of the first page of a tab. The tabs float over it, and would get the tap.
+    @MainActor func tapAboveTabs(_ text: String, in app: XCUIApplication) {
+        let row = button(text, in: app)
+        XCTAssert(row.waitForExistence(timeout: 20), "no \(text)")
+        for _ in 0..<4 where row.frame.maxY > app.frame.maxY - 110 { scrollDown(app) }
+        row.tap()
+    }
+
     /// Waits for a button and taps it. A page under a sheet can have a button with the same
     /// name, so it takes the one that can be tapped.
     @MainActor func tap(_ text: String, in app: XCUIApplication) {
@@ -90,7 +98,7 @@ extension XCTestCase {
     }
 
     /// The map loads from the internet and moves for a moment. Nothing fails without it.
-    @MainActor func waitForMap() { Thread.sleep(forTimeInterval: 4) }
+    @MainActor func waitForMap() { Thread.sleep(forTimeInterval: 7) }
 
     @MainActor func capture(_ name: String) {
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

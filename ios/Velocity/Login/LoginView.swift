@@ -32,6 +32,13 @@ struct LoginView: View {
         }
         .onDark()
         .text(.body)
+        .overlay {
+            VStack {
+                TopFade()
+                Spacer()
+            }
+            .ignoresSafeArea()
+        }
     }
 }
 

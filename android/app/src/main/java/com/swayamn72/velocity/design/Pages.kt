@@ -296,7 +296,7 @@ private fun PhotoHeader(
 }
 
 /** How much of the map is behind other things. What it shows stays between them. */
-data class Covered(val top: Dp = 0.dp, val bottom: Dp = 0.dp)
+data class Covered(val top: Dp, val bottom: Dp, val left: Dp = 0.dp)
 
 /**
  * A page with the map: something small at the top, and one card at the bottom. The map keeps
@@ -308,7 +308,9 @@ fun MapPage(
     /** This much of the map stays free, however long the card is. */
     freeMap: Dp = 200.dp,
     top: @Composable ColumnScope.() -> Unit = {},
-    /** Round buttons just above the card, from the left to the right. */
+    /** A round button just above the card. The one that says who made the map moves next to it. */
+    leftButton: (@Composable () -> Unit)? = null,
+    /** The same on the right. */
     buttons: @Composable RowScope.() -> Unit = {},
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     /** The first page of a tab has the tabs below its card. */
@@ -320,7 +322,7 @@ fun MapPage(
     var cardHeight by remember { mutableStateOf(0.dp) }
     BoxWithConstraints(Modifier.fillMaxSize().background(Theme.colours.page)) {
         val space = maxHeight
-        map(Covered(maxOf(topHeight, 60.dp), cardHeight))
+        map(Covered(maxOf(topHeight, 60.dp), cardHeight, if (leftButton == null) 0.dp else 62.dp))
         Column(Modifier.fillMaxSize()) {
             Column(
                 Modifier
@@ -334,9 +336,12 @@ fun MapPage(
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                content = buttons,
-            )
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                leftButton?.invoke()
+                Spacer(Modifier.weight(1f))
+                buttons()
+            }
             Column(
                 Modifier
                     .onSizeChanged { cardHeight = with(density) { it.height.toDp() } }

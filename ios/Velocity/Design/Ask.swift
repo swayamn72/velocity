@@ -74,28 +74,28 @@ private struct Asking: ViewModifier {
     }
 }
 
-/// A card at the bottom of the screen, as tall as what is on it.
+/// A card at the bottom of the screen, as tall as what is on it. The sheet itself is the card,
+/// because iOS would draw its own glass around another one.
 struct BottomCard<Content: View>: View {
     @ViewBuilder let content: Content
     @State private var height: CGFloat = 320
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            FittingScroll {
-                VStack(spacing: 10) { content }
-                    .padding(18)
-                    .padding(.top, 4)
-                    .frame(maxWidth: .infinity)
-            }
-            .cardSurface()
-            .padding(10)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        ScrollView {
+            VStack(spacing: 10) { content }
+                .padding(.horizontal, 20)
+                .padding(.top, 26)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
-        .ignoresSafeArea(.container, edges: .bottom)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
+        .inCard()
         .velocityLook()
         .presentationDetents([.height(height)])
-        .presentationBackground(.clear)
+        .presentationBackground(Theme.card)
+        .presentationCornerRadius(38)
         .presentationDragIndicator(.hidden)
     }
 }

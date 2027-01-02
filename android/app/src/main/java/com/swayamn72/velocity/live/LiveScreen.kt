@@ -201,10 +201,12 @@ private fun OnTheRoad(
                 )
             }
         },
-        buttons = {
+        leftButton = {
             RoundButton(
                 R.drawable.ic_chevron_down, "Close the map", onBack, size = 52.dp, floats = true,
             )
+        },
+        buttons = {
             val isMe = shown == Shown.Me
             RoundButton(
                 if (isMe) R.drawable.ic_users else R.drawable.ic_locate_fixed,

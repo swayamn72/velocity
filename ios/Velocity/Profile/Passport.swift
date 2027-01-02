@@ -26,14 +26,16 @@ struct Passport<Middle: View>: View {
             }
             middle
             HStack(alignment: .top, spacing: 12) {
-                ForEach(numbers, id: \.name) { number in
+                ForEach(Array(numbers.enumerated()), id: \.offset) { index, number in
                     VStack(alignment: .leading, spacing: 0) {
                         Text(number.value).font(.hanken("SemiBold", 25, .title2)).tracking(-0.5)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                         Text(number.name).note()
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // The first one can be long, such as "12,840 km".
+                    .frame(
+                        minWidth: index == 0 ? 126 : 0, maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                 }
             }

@@ -297,7 +297,7 @@ private class MapDriver(context: Context, private val density: Density) {
         map.uiSettings.setAttributionTintColor(tint)
         with(density) {
             map.uiSettings.setAttributionMargins(
-                14.dp.roundToPx(), 0, 0, (covered.bottom + 4.dp).roundToPx(),
+                (14.dp + covered.left).roundToPx(), 0, 0, (covered.bottom + 4.dp).roundToPx(),
             )
         }
         val hasNewLine = this.line != line

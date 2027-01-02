@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -199,7 +198,6 @@ fun ExploreScreen(session: Session, open: (Address) -> Unit) {
         freeMap = 170.dp,
         top = { SearchBar(model, { over = Over.Place }) { over = Over.Choices } },
         buttons = {
-            Spacer(Modifier)
             RoundButton(
                 R.drawable.ic_fuel, "Fuel, food and repair nearby", { over = Over.Nearby },
                 Modifier.padding(bottom = 2.dp), 52.dp, floats = true,

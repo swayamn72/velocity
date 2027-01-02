@@ -27,7 +27,7 @@ enum Demo {
 
     private static func reply(to request: URLRequest, mode: String) -> (Data, URLResponse) {
         if request.url!.path.hasPrefix("/photos/") {
-            let photo = UIImage(named: "ride-rain")?.jpegData(compressionQuality: 0.8) ?? Data()
+            let photo = UIImage(named: "ride-tea")!.jpegData(compressionQuality: 0.8)!
             return (photo, HTTPURLResponse(
                 url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }

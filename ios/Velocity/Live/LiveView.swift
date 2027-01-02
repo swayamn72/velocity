@@ -76,9 +76,10 @@ struct LiveView: View {
                 controls(at: now)
             }
         }
-        .mapButtons {
+        .leftMapButton(
             RoundButton(icon: .down, name: "Close the map", size: 52, floats: true) { dismiss() }
-            Spacer()
+        )
+        .mapButtons {
             RoundButton(
                 icon: look == .me ? .users : .locate,
                 name: look == .me ? "Show the whole group" : "Show where I am", size: 52,

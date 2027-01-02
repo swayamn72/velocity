@@ -213,7 +213,9 @@ struct RideView: View {
             place(.flag, details.end, "Destination", arrival(ride, leg: stops.count))
             if route != nil, !ride.isOver {
                 Line()
-                Text("The times are without breaks.").note().padding(.vertical, 11)
+                Text("The times are without breaks.").note()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 11)
             }
         }
         .box(padding: 4)
@@ -234,7 +236,7 @@ struct RideView: View {
                     Symbol(.navigation, size: 18).foregroundStyle(Theme.dim)
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 12)
             .frame(minHeight: 54)
         }
         .buttonStyle(.press)

@@ -39,7 +39,6 @@ struct ExploreView: View {
                 card
             }
             .mapButtons {
-                Spacer()
                 RoundButton(
                     icon: .fuel, name: "Fuel, food and repair nearby", size: 52, floats: true
                 ) {
