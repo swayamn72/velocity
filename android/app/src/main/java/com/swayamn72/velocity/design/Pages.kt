@@ -1,6 +1,7 @@
 package com.swayamn72.velocity.design
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -219,6 +221,8 @@ fun TabPage(
     }
 }
 
+private val PhotoHeight = 400.dp
+
 /** A page that starts with a large photo. Only the buttons at the top and bottom stay. */
 @Composable
 fun PhotoPage(
@@ -235,11 +239,23 @@ fun PhotoPage(
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(Theme.colours.page)) {
+    val list = rememberLazyListState()
+    // The rows of the page are then below the buttons at the top, so a band hides them.
+    val buttons = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 70.dp
+    val photoPart = with(LocalDensity.current) { (PhotoHeight - buttons).toPx() }
+    val isPastPhoto by remember(photoPart) {
+        derivedStateOf {
+            list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > photoPart
+        }
+    }
+    val band by animateFloatAsState(if (isPastPhoto) 1f else 0f, label = "band")
+    val page = Theme.colours.page
+    Box(Modifier.fillMaxSize().background(page)) {
         Column(Modifier.fillMaxSize()) {
             Refreshing(isRefreshing, onRefresh, Modifier.weight(1f)) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
+                    state = list,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -250,7 +266,15 @@ fun PhotoPage(
             Footer(footer)
         }
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        0.8f to page.copy(alpha = band), 1f to page.copy(alpha = 0f),
+                    ),
+                )
+                .statusBarsPadding()
+                .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 22.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             RoundButton(R.drawable.ic_arrow_left, "Back", onBack, floats = true)
@@ -266,7 +290,7 @@ private fun PhotoHeader(
     Box(
         Modifier
             .wide()
-            .height(400.dp)
+            .height(PhotoHeight)
             .clip(RoundedCornerShape(bottomStart = 40.dp, bottomEnd = 40.dp))
             .background(Theme.colours.bar),
     ) {

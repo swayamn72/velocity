@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import com.swayamn72.velocity.app.RootScreen
 import com.swayamn72.velocity.core.ApiClient
@@ -270,6 +271,8 @@ abstract class ScreenTest(private val mode: String) {
         tap("Lonavala")
         waitFor("Start ride")
         capture("13-ride")
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performTouchInput { swipeUp() }
+        capture("61-ride-below")
         tap("want to join")
         waitFor("Approve")
         capture("14-requests")
