@@ -1,20 +1,24 @@
 import SwiftUI
 
-/// A rider's picture. The same rider always gets the same helmet.
+nonisolated extension UUID {
+    /// Chooses one of a few pictures. The same rider, ride or bike always gets the same one, on
+    /// iPhone and on Android.
+    func picture(of count: Int) -> Int {
+        uuidString.utf8.reduce(0) { $0 + Int($1) } % count
+    }
+}
+
+/// The picture of a rider without a photo.
 struct Helmet: View {
     let rider: UUID
     var size: CGFloat = 44
 
     var body: some View {
-        Image("helmet-\(Self.number(for: rider))")
+        Image("helmet-\(rider.picture(of: 6))")
             .resizable()
             .frame(width: size, height: size)
             .clipShape(.circle)
             .accessibilityHidden(true)
-    }
-
-    static func number(for rider: UUID) -> Int {
-        rider.uuidString.utf8.reduce(0) { $0 + Int($1) } % 6
     }
 }
 
@@ -23,109 +27,183 @@ struct HelmetStack: View {
     let members: [Member]
     var size: CGFloat = 38
     var most = 4
+    /// At the end, such as "3/10".
+    var count: String?
 
     var body: some View {
         let more = members.count - most
         HStack(spacing: -11) {
             ForEach(members.prefix(most)) { member in
                 RiderPicture(rider: member.userId, photo: member.photoId, size: size)
-                    .overlay { Circle().stroke(Theme.page, lineWidth: 2) }
+                    .overlay { ring }
             }
-            if more > 0 {
-                Text("+\(more)")
-                    .font(.custom("Sora-Bold", size: 13))
+            if let last = count ?? (more > 0 ? "+\(more)" : nil) {
+                Text(last)
+                    .font(.custom("HankenGrotesk-Medium", fixedSize: last.count > 4 ? 10 : 12))
+                    .foregroundStyle(Theme.ink.light)
+                    .lineLimit(1)
                     .frame(width: size, height: size)
-                    .background(Theme.page, in: .circle)
-                    .overlay { Circle().strokeBorder(Theme.border) }
+                    .background(.white, in: .circle)
+                    .overlay { ring }
             }
         }
         .accessibilityHidden(true)
     }
+
+    private var ring: some View { Circle().strokeBorder(Theme.card, lineWidth: 2) }
 }
 
-/// A painted picture for a ride or club. The same one always gets the same picture.
+// MARK: - Photos
+
+/// A photo that fills the space it gets and never makes it bigger.
 struct Scenery: View {
     let name: String
 
-    init(ride: RideSummary) {
-        name = Self.name(id: ride.id, hour: Calendar.current.component(.hour, from: ride.startsAt))
-    }
-
-    init(club: Club) { name = Self.name(id: club.id, hour: 12) }
-
     var body: some View {
-        // The picture fills the space and never makes it bigger.
         Color.clear
             .overlay { Image(name).resizable().scaledToFill() }
             .clipped()
             .accessibilityHidden(true)
     }
+}
 
-    static func name(id: UUID, hour: Int) -> String {
+extension RideSummary {
+    /// The same ride always gets the same photo.
+    var scenery: String {
+        let hour = Calendar.current.component(.hour, from: startsAt)
         if hour >= 19 || hour < 4 { return "ride-night" }
-        if hour < 7 { return "ride-dawn" }
-        return ["ride-coast", "ride-rain", "ride-dawn"][Helmet.number(for: id) % 3]
+        let roads = ["pine", "ghat", "coast", "tea", "fort", "bridge", "falls", "rider"]
+        return "ride-\(roads[id.picture(of: roads.count)])"
     }
 }
 
-/// A picture with white text at the bottom.
-struct PictureCard<Picture: View>: View {
-    let title: String
-    let detail: String
-    /// Such as "Live now".
-    var label: String?
-    var height: CGFloat = 190
-    @ViewBuilder let picture: Picture
+extension Club {
+    var scenery: String {
+        let groups = ["group", "chai", "camp", "city"]
+        return "club-\(groups[id.picture(of: groups.count)])"
+    }
+}
+
+extension Bike {
+    /// A bike on white.
+    var picture: String { "bike-\(id.picture(of: 3))" }
+}
+
+/// Dark at the bottom, so that white words can be read on any photo.
+struct Shade: View {
+    /// Where it begins, from 0 at the top to 1 at the bottom.
+    var from = 0.35
 
     var body: some View {
-        picture
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
-            .overlay(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 3) {
-                    if let label { Text(label).text(.strong) }
-                    Text(title)
-                        .font(.custom("Sora-ExtraBold", size: 28, relativeTo: .title))
-                        .tracking(-1.2)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
-                    Text(detail).text(.small)
-                }
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                .padding(.top, 44)
-                // Dark enough to read the text on any picture.
-                .background {
-                    LinearGradient(
-                        colors: [.clear, Color(hex: 0x12081F).opacity(0.86)],
-                        startPoint: .top, endPoint: .bottom)
+        LinearGradient(
+            stops: [
+                .init(color: .clear, location: from),
+                .init(color: .black.opacity(0.5), location: from + (1 - from) * 0.55),
+                .init(color: .black.opacity(0.82), location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+    }
+}
+
+/// Something short with an icon, such as "88 km".
+struct Fact {
+    let icon: Icon
+    let text: String
+
+    init(_ icon: Icon, _ text: String) {
+        self.icon = icon
+        self.text = text
+    }
+}
+
+struct Facts: View {
+    let facts: [Fact]
+
+    var body: some View {
+        HStack(spacing: 16) {
+            ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
+                HStack(spacing: 7) {
+                    Symbol(fact.icon, size: 18)
+                    Text(fact.text).text(.chip).lineLimit(1).minimumScaleFactor(0.75)
                 }
             }
-            .clipShape(.rect(cornerRadius: 26))
-            .contentShape(.rect)
+        }
+    }
+}
+
+/// A photo with its name at the bottom, and something small at the top.
+struct PhotoCard<Top: View, More: View>: View {
+    let picture: String
+    let title: String
+    var facts: [Fact] = []
+    var height: CGFloat = 210
+    /// What covers the lower part, such as the tabs.
+    var covered: CGFloat = 0
+    @ViewBuilder let top: Top
+    /// Below the name.
+    @ViewBuilder let more: More
+
+    var body: some View {
+        let isTall = height > 300
+        Scenery(name: picture)
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .overlay { Shade(from: isTall ? 0.35 : 0.1) }
+            .overlay(alignment: .top) {
+                HStack { top }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+            }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(title).text(.photo).lineLimit(2).minimumScaleFactor(0.6)
+                    if !facts.isEmpty { Facts(facts: facts) }
+                    more
+                }
+                .multilineTextAlignment(.leading)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 19 + covered)
+            }
+            .onDark()
+            .clipShape(.rect(cornerRadius: isTall ? 38 : 30))
+            .contentShape(.rect(cornerRadius: isTall ? 38 : 30))
             .accessibilityElement(children: .combine)
     }
 }
 
-/// A few numbers next to each other, each in its own box.
-struct Stats: View {
-    let items: [(label: String, value: String)]
+// MARK: - Numbers
+
+/// A few facts next to each other, each in its own box.
+struct Tiles: View {
+    let facts: [Fact]
 
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.label).note()
-                    Text(item.value).text(.number)
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .box(padding: 11)
-                .accessibilityElement(children: .combine)
+        HStack(spacing: 9) {
+            ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
+                Tile(icon: fact.icon, text: fact.text)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// An icon with a word below it, in its own box.
+struct Tile: View {
+    let icon: Icon
+    let text: String
+    var isSmall = false
+
+    var body: some View {
+        VStack(spacing: 9) {
+            Symbol(icon)
+            Text(text)
+                .font(isSmall ? TextKind.tiny.font : .hanken("SemiBold", 15, .subheadline))
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.vertical, 16)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.box, in: .rect(cornerRadius: 26))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -135,29 +213,12 @@ struct ProgressBar: View {
 
     var body: some View {
         GeometryReader { space in
-            Capsule().fill(Theme.field)
-            Capsule().fill(Theme.gradient)
-                .frame(width: max(12, space.size.width * min(max(value, 0), 1)))
+            Capsule().fill(Theme.ink.opacity(0.14))
+            Capsule().fill(Theme.ink)
+                .frame(width: max(9, space.size.width * min(max(value, 0), 1)))
         }
-        .frame(height: 12)
+        .frame(height: 9)
         .accessibilityHidden(true)
-    }
-}
-
-/// Which of the three steps to plan a ride this is.
-struct StepBar: View {
-    let step: Int
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(1...3, id: \.self) { number in
-                Capsule()
-                    .fill(number <= step ? AnyShapeStyle(Theme.gradient) : AnyShapeStyle(Theme.field))
-                    .frame(height: 6)
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Step \(step) of 3")
     }
 }
 
@@ -165,7 +226,7 @@ struct StepBar: View {
 struct MapCredit: View {
     var body: some View {
         Text("Powered by Geoapify, © OpenStreetMap contributors")
-            .font(.custom("Sora-Regular", size: 11, relativeTo: .caption2))
+            .font(.hanken("Regular", 11, .caption2))
             .foregroundStyle(Theme.dim)
     }
 }
@@ -186,13 +247,12 @@ struct WeekStrip: View {
                 VStack(spacing: 3) {
                     Text(day, format: .dateTime.weekday(.narrow)).note()
                     Text(day, format: .dateTime.day()).text(.strong)
-                    Circle().fill(hasRide ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.clear))
-                        .frame(width: 7, height: 7)
+                    Circle().fill(Theme.main).opacity(hasRide ? 1 : 0).frame(width: 7, height: 7)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 7)
                 .background(
-                    calendar.isDateInToday(day) ? AnyShapeStyle(Theme.field) : AnyShapeStyle(.clear),
+                    calendar.isDateInToday(day) ? AnyShapeStyle(Theme.soft) : AnyShapeStyle(.clear),
                     in: .rect(cornerRadius: 16))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(

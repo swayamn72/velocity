@@ -4,8 +4,11 @@ import SwiftUI
 /// Assets.xcassets/icons.
 nonisolated enum Icon: String, CaseIterable {
     // Tabs and pages
-    case route, compass, plus, users, motorbike
-    case back = "chevron-left"
+    case compass, plus, users
+    case home = "house"
+    case profile = "circle-user-round"
+    case back = "arrow-left"
+    case to = "arrow-right"
     case forward = "chevron-right"
     case up = "chevron-up"
     case down = "chevron-down"
@@ -19,10 +22,12 @@ nonisolated enum Icon: String, CaseIterable {
     case addRider = "user-plus"
     case block = "user-x"
     case crown, heart, shield, medal, star
+    case liked = "heart-filled"
     case comment = "message-circle"
     case logOut = "log-out"
 
     // Places and the road
+    case route, motorbike, clock, gauge
     case pin = "map-pin"
     case coffee, flag, fuel, hospital, wrench, utensils, navigation
     case locate = "locate-fixed"

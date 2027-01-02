@@ -40,14 +40,14 @@ struct AfterRideTests {
         }
     }
 
-    @Test func aRiderAlwaysHasTheSameHelmet() throws {
-        let rider = try #require(UUID(uuidString: "6F9619FF-8B86-4D01-B42D-00CF4FC964E1"))
-        #expect(Helmet.number(for: rider) == Helmet.number(for: rider))
-        #expect((0..<50).allSatisfy { _ in (0..<6).contains(Helmet.number(for: UUID())) })
-        for number in 0..<6 { #expect(UIImage(named: "helmet-\(number)") != nil) }
-        for hour in [2, 5, 12, 22] {
-            #expect(UIImage(named: Scenery.name(id: rider, hour: hour)) != nil)
-        }
+    /// The same number as in the test of the Android app.
+    @Test func iPhoneAndAndroidChooseTheSamePicture() throws {
+        let rider = try #require(UUID(uuidString: "6F9619FF-8B86-4D01-B42D-00CF4FC964FF"))
+        #expect(rider.picture(of: 6) == 1)
+    }
+
+    @Test func theBalanceIsWhatOthersOweThisRider() throws {
+        let rider = UUID()
         let costs = Costs(
             total: 900, expenses: [],
             payments: [.init(from: rider, fromName: nil, to: UUID(), toName: nil, amount: 300)])
@@ -88,10 +88,15 @@ struct AfterRideTests {
         for icon in Icon.allCases {
             #expect(UIImage(named: "icons/\(icon.rawValue)") != nil, "\(icon.rawValue)")
         }
-        for font in ["Regular", "SemiBold", "Bold", "ExtraBold"] {
-            #expect(UIFont(name: "Sora-\(font)", size: 20) != nil, "\(font)")
+        for font in ["Regular", "Medium", "SemiBold", "Bold"] {
+            #expect(UIFont(name: "HankenGrotesk-\(font)", size: 20) != nil, "\(font)")
         }
-        for picture in ["crew", "garage-bike", "login"] { #expect(UIImage(named: picture) != nil) }
+        let pictures =
+            ["pine", "ghat", "coast", "tea", "fort", "bridge", "falls", "rider", "night"]
+            .map { "ride-\($0)" }
+            + ["group", "chai", "camp", "city"].map { "club-\($0)" }
+            + (0..<3).map { "bike-\($0)" } + (0..<6).map { "helmet-\($0)" }
+        for picture in pictures { #expect(UIImage(named: picture) != nil, "\(picture)") }
         for map in ["map-dark", "map-light"] {
             let file = try #require(Bundle.main.url(forResource: map, withExtension: "json"))
             let style = try JSONSerialization.jsonObject(with: Data(contentsOf: file))

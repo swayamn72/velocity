@@ -9,30 +9,23 @@ struct RideResults: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(ride.startsAt, format: .dateTime.weekday(.wide).day().month(.wide))
-                    .text(.strong)
-                Text(ride.title).text(.huge).lineLimit(2).minimumScaleFactor(0.5)
-            }
+            Text(ride.startsAt, format: .dateTime.weekday(.wide).day().month(.wide)).text(.strong)
             HStack(alignment: .top, spacing: 12) {
                 if let myDistance { fact(myDistance.asDistance, "you rode") }
                 if let duration = ride.duration { fact(duration.asRideTime, "on the way") }
                 if let averageSpeed { fact(averageSpeed, "with breaks") }
             }
             if myDistance == nil {
-                Text("Your distance is measured while the live map is on.").text(.small)
+                Text("Your distance is measured while the live map is on.").note()
             }
         }
-        .foregroundStyle(Theme.onGradient)
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.gradient, in: .rect(cornerRadius: 30))
+        .darkCard()
     }
 
     private func fact(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(value).text(.heading).lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).text(.small)
+            Text(label).note()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

@@ -54,20 +54,22 @@ final class ScreenTests: XCTestCase {
         }
     }
 
-    @MainActor func testRideAndGarage() {
+    @MainActor func testHomeAndProfile() {
         inBothModes { mode in
             let app = launch("rider", mode)
-            waitFor("Open ride", in: app)
-            waitForMap()
-            capture("3-ride-tab-\(mode)")
+            waitFor("2 riders want to join", in: app)
+            capture("3-home-\(mode)")
+            tap("1 invitation", in: app)
+            waitFor("Kabir invites you", in: app)
+            capture("52-invitation-\(mode)")
             tap("All my rides", in: app)
             waitFor("Lavasa loop", in: app)
             capture("26-my-rides-\(mode)")
             tap("Back", in: app)
 
-            tap("Garage", in: app)
+            tap("Profile", in: app)
             waitFor("Level 7", in: app)
-            capture("4-garage-\(mode)")
+            capture("4-profile-\(mode)")
             tap("Edit profile", in: app)
             let save = app.buttons["Save"]
             XCTAssert(save.waitForExistence(timeout: 10))
@@ -86,7 +88,7 @@ final class ScreenTests: XCTestCase {
     @MainActor func testLevelBadgesAndBike() {
         inBothModes { mode in
             let app = launch("rider", mode)
-            tap("Garage", in: app)
+            tap("Profile", in: app)
             tap("Himalayan", in: app)
             waitFor("Service, 14 Feb 2027", orIn: "Service, Feb 14, 2027", app)
             capture("19-reminders-\(mode)")
@@ -108,7 +110,7 @@ final class ScreenTests: XCTestCase {
     @MainActor func testSettings() {
         inBothModes { mode in
             let app = launch("moderator", mode)
-            tap("Garage", in: app)
+            tap("Profile", in: app)
             tap("Settings", in: app)
             waitFor("Crash detection", in: app)
             capture("43-settings-\(mode)")

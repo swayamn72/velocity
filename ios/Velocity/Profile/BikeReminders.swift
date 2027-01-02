@@ -118,6 +118,15 @@ enum ReminderAlerts {
     }
 }
 
+/// A bike on white. It isn't the rider's own one, but it is always the same.
+struct BikePicture: View {
+    let bike: Bike
+
+    var body: some View {
+        Image(bike.picture).resizable().scaledToFit().frame(height: 168).accessibilityHidden(true)
+    }
+}
+
 /// One bike, and when its service and papers are due.
 struct BikeView: View {
     @Environment(Session.self) private var session
@@ -131,7 +140,11 @@ struct BikeView: View {
 
     var body: some View {
         Page("\(bike.make) \(bike.model)") {
-            Text(bike.engineCc.map { "\($0) cc" } ?? "Electric").foregroundStyle(Theme.dim)
+            BikePicture(bike: bike)
+                .padding(18)
+                .frame(maxWidth: .infinity)
+                .background(.white, in: .rect(cornerRadius: 26))
+            Row(.gauge, bike.engineCc.map { "\($0) cc" } ?? "Electric").box()
             if let reminders {
                 SectionTitle("Due dates")
                 ForEach(BikeReminder.Kind.allCases) { kind in
@@ -140,7 +153,7 @@ struct BikeView: View {
                         Row(kind.icon, kind.label) {
                             Text(date?.formatted(date: .abbreviated, time: .omitted) ?? "Add")
                                 .text(.strong)
-                                .foregroundStyle(Theme.accent)
+                                .foregroundStyle(date == nil ? Theme.dim : Theme.ink)
                         }
                         .box()
                     }

@@ -92,7 +92,7 @@ struct ModerationView: View {
                     }
                 }
                 .padding(.leading, 12)
-                .overlay(alignment: .leading) { Capsule().fill(Theme.accent).frame(width: 3) }
+                .overlay(alignment: .leading) { Capsule().fill(Theme.ink).frame(width: 3) }
             }
             Text(details(report)).note()
             Button("Decide") { question = decide(report) }.buttonStyle(.go(.quiet))

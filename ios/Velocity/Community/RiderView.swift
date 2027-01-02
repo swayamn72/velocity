@@ -10,23 +10,16 @@ struct RiderView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        Page(rider?.name ?? "Rider", leave: leave) {
+        Page("Rider", leave: leave) {
             if let rider {
-                HStack(spacing: 16) {
-                    RiderPicture(rider: rider.id, photo: rider.photoId, size: 92)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(rider.name ?? "Deleted rider").text(.big)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.5)
-                        if let username = rider.username {
-                            Text("@\(username)").foregroundStyle(Theme.dim)
-                        }
-                    }
-                }
-                Stats(items: [
-                    ("Rides", "\(rider.rides)"), ("Hosted", "\(rider.hosted)"),
-                    ("Followers", "\(rider.followers)"),
-                ])
+                Passport(
+                    rider: rider.id, photo: rider.photoId, name: rider.name ?? "Deleted rider",
+                    details: [rider.username.map { "@\($0)" }].compactMap(\.self),
+                    numbers: [
+                        ("\(rider.rides)", rider.rides == 1 ? "ride" : "rides"),
+                        ("\(rider.hosted)", "hosted"),
+                        ("\(rider.followers)", rider.followers == 1 ? "follower" : "followers"),
+                    ])
                 ForEach(rider.bikes) { Row(.motorbike, "\($0.make) \($0.model)").box() }
                 if rider.id != session.profile?.id {
                     Text("Following shows you their upcoming rides. They can see that you follow "

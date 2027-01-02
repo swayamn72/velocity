@@ -4,46 +4,59 @@ struct LoginView: View {
     @Environment(Session.self) private var session
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 2) {
-                Text("Velocity")
-                    .font(.custom("Sora-ExtraBold", size: 58, relativeTo: .largeTitle))
-                    .tracking(-3.6)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Ride together").text(.number)
-            }
-            .foregroundStyle(Color(hex: 0x2A0F33))
-            .padding(.top, 44)
-            .changesServerWhenHeld()
+        VStack(alignment: .leading, spacing: 14) {
             Spacer()
-            VStack(spacing: 14) {
-                Text("Your crew is waiting").text(.heading)
-                AsyncButton {
-                    try await session.logIn(googleIdToken: GoogleLogin.idToken())
-                } label: {
-                    Text("Continue with Google")
-                }
-                .buttonStyle(.go())
-                if AppleLogin.isSetUp {
-                    AppleLoginButton().clipShape(.rect(cornerRadius: 24))
-                }
-                Text("You must be 18 or older.").note()
+            Text("Velocity").text(.number)
+                .accessibilityAddTraits(.isHeader)
+                .changesServerWhenHeld()
+            TwoLines("Ride", "together").padding(.bottom, 12)
+            AsyncButton {
+                try await session.logIn(googleIdToken: GoogleLogin.idToken())
+            } label: {
+                Text("Continue with Google")
             }
-            .multilineTextAlignment(.center)
-            .padding(20)
-            .frame(maxWidth: .infinity)
-            .cardSurface()
-            .padding(10)
+            .buttonStyle(.go())
+            if AppleLogin.isSetUp {
+                AppleLoginButton().clipShape(.capsule)
+            }
+            Text("You must be 18 or older.").note().frame(maxWidth: .infinity)
         }
-        .ignoresSafeArea(.container, edges: .bottom)
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            Color(hex: 0x150B1C)
-                .overlay { Image("login").resizable().scaledToFill() }
-                .clipped()
+            Scenery(name: "ride-pine")
+                .overlay { Shade(from: 0.25) }
+                .background(.black)
                 .ignoresSafeArea()
-                .accessibilityHidden(true)
         }
-        .velocityLook()
+        .onDark()
+        .text(.body)
+    }
+}
+
+/// Two short words in the largest letters, close to each other.
+struct TwoLines: View {
+    private let first: String
+    private let second: String
+
+    init(_ first: String, _ second: String) {
+        self.first = first
+        self.second = second
+    }
+
+    var body: some View {
+        // One text with two lines would leave a gap between them.
+        VStack(alignment: .leading, spacing: -20) {
+            Text(first)
+            Text(second)
+        }
+        .text(.huge)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .padding(.vertical, -10)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }

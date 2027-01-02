@@ -13,17 +13,17 @@ const BASE = "https://tiles.openfreemap.org/styles/positron";
 const FOLDERS = ["../ios/Velocity/Resources/", "../android/app/src/main/assets/"];
 
 const THEMES = {
-  dark: {
-    land: "#1d1330", green: "#2a1c48", town: "#231739", building: "#2b1f45",
-    water: "#2f2a6b", road: "#6b558f", smallRoad: "#46356a", rail: "#3a2b58",
-    border: "#8472a8", text: "#d9cdee", smallText: "#ab9bc6", waterText: "#9fa3e8",
-    route: ["#b79bff", "#dd9bee", "#f29be0", "#ffc596"], glow: 0.75,
-  },
   light: {
-    land: "#ebe4f8", green: "#ddd6f7", town: "#e4dbf5", building: "#d9cff0",
-    water: "#c3cdfa", road: "#ffffff", smallRoad: "#f8f4ff", rail: "#cfc4e8",
-    border: "#a797cc", text: "#4a3d66", smallText: "#6f6190", waterText: "#5563b8",
-    route: ["#7d4fe0", "#bb4ed6", "#e768c0", "#f59a6b"], glow: 0.45,
+    land: "#f3f3f0", green: "#dcebd5", town: "#ecece8", building: "#e6e6e1",
+    water: "#bcdaea", road: "#ffffff", smallRoad: "#ffffff", rail: "#dcdcd6",
+    border: "#b9b9b3", text: "#3c3c39", smallText: "#6d6d68", waterText: "#4f7f9b",
+    route: "#161616", routeEdge: "#ffffff",
+  },
+  dark: {
+    land: "#0f0f0f", green: "#15211a", town: "#161616", building: "#1c1c1c",
+    water: "#122733", road: "#3b3b3b", smallRoad: "#292929", rail: "#242424",
+    border: "#4a4a48", text: "#b5b5b0", smallText: "#8c8c87", waterText: "#6f9db5",
+    route: "#ffffff", routeEdge: "#0c0c0c",
   },
 };
 
@@ -67,7 +67,8 @@ function restyle(layer, colours) {
   return { ...layer, layout, paint: { ...layer.paint, ...layerColours(layer, colours) } };
 }
 
-function routeLayers({ route, glow }) {
+/** One thick line in the colour of the text, with an edge that keeps it apart from the roads. */
+function routeLayers({ route, routeEdge }) {
   // Wider when the map is close, such as during a ride.
   const width = (times) => [
     "interpolate", ["linear"], ["zoom"], 6, 4 * times, 13, 6 * times, 16, 10 * times,
@@ -77,23 +78,10 @@ function routeLayers({ route, glow }) {
   };
   return [
     {
-      id: "route-glow", ...line,
-      paint: {
-        "line-color": "#f07be0", "line-width": width(3), "line-blur": width(2.2),
-        "line-opacity": glow,
-      },
+      id: "route-edge", ...line,
+      paint: { "line-color": routeEdge, "line-width": width(1.7), "line-opacity": 0.9 },
     },
-    {
-      id: "route", ...line,
-      paint: {
-        "line-width": width(1),
-        "line-gradient": [
-          // Never close to red, which is only for help.
-          "interpolate", ["linear"], ["line-progress"],
-          0, route[0], 0.35, route[1], 0.75, route[2], 1, route[3],
-        ],
-      },
-    },
+    { id: "route", ...line, paint: { "line-color": route, "line-width": width(1) } },
   ];
 }
 
@@ -113,7 +101,7 @@ for (const [theme, colours] of Object.entries(THEMES)) {
     sources: {
       openmaptiles: base.sources.openmaptiles,
       route: {
-        type: "geojson", lineMetrics: true, data: { type: "FeatureCollection", features: [] },
+        type: "geojson", data: { type: "FeatureCollection", features: [] },
       },
     },
     glyphs: base.glyphs,

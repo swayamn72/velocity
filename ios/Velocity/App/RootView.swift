@@ -7,7 +7,7 @@ struct RootView: View {
     var body: some View {
         switch session.state {
         case .loading:
-            Waiting().frame(maxHeight: .infinity).background { Backdrop() }
+            Waiting().pageLook()
         case .offline:
             offline
         case .loggedOut:
@@ -22,36 +22,27 @@ struct RootView: View {
     }
 
     private var offline: some View {
-        VStack {
-            Spacer()
-            Nothing(
-                icon: .offline, title: "Can't connect", text: "Check your internet connection."
-            ) {
-                Button("Try again") { Task { await session.start() } }.buttonStyle(.go())
-            }
-            .changesServerWhenHeld()
-            .padding(20)
-            .cardSurface()
-            .padding(10)
+        Nothing(icon: .offline, title: "Can't connect", text: "Check your internet connection.") {
+            Button("Try again") { Task { await session.start() } }.buttonStyle(.go())
         }
-        .ignoresSafeArea(.container, edges: .bottom)
-        .background { Backdrop() }
-        .velocityLook()
+        .changesServerWhenHeld()
+        .padding(24)
+        .pageLook()
     }
 }
 
-/// The four tabs, and the steps to plan a ride on top of them.
+/// The four tabs, and the page to plan a ride on top of them.
 struct MainView: View {
     @Environment(Session.self) private var session
     @State private var tabs = Tabs()
 
     var body: some View {
-        // Each tab draws its own `TabBar`, at the bottom of its card.
+        // Each tab draws its own `TabBar` over its first page.
         TabView(selection: $tabs.selected) {
-            HomeView().tag(Tabs.Tab.ride)
+            HomeView().tag(Tabs.Tab.home)
             ExploreView().tag(Tabs.Tab.explore)
             CommunityView().tag(Tabs.Tab.crew)
-            GarageView().tag(Tabs.Tab.garage)
+            GarageView().tag(Tabs.Tab.profile)
         }
         .crashCheck(session.live)
         .fullScreenCover(isPresented: $tabs.isPlanning) {
@@ -75,10 +66,10 @@ struct MainView: View {
             await ReminderAlerts.schedule(reminders, bikes: session.profile?.bikes ?? [])
         }
         .onChange(of: session.rideToOpen, initial: true) {
-            if session.rideToOpen != nil { tabs.selected = .ride }
+            if session.rideToOpen != nil { tabs.selected = .home }
         }
         .onChange(of: session.inviteToOpen, initial: true) {
-            if session.inviteToOpen != nil { tabs.selected = .ride }
+            if session.inviteToOpen != nil { tabs.selected = .home }
         }
         .onChange(of: session.postToOpen, initial: true) {
             if session.postToOpen != nil { tabs.selected = .crew }

@@ -78,7 +78,7 @@ struct RemotePhoto: View {
                 if let photo = photo ?? PhotoCache.saved(id) {
                     Image(uiImage: photo).resizable().scaledToFill()
                 } else {
-                    Rectangle().fill(Theme.glass)
+                    Rectangle().fill(Theme.soft)
                 }
             }
             .clipped()

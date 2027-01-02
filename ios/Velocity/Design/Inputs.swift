@@ -4,16 +4,16 @@ extension View {
     /// The look of everything the rider types into.
     func field() -> some View {
         text(.strong)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 20)
             .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-            .background(Theme.field, in: .rect(cornerRadius: 24))
+            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            .background(Theme.box, in: .rect(cornerRadius: 26))
     }
 
     /// Says what a field or a choice is for. It stays when the rider has typed something.
     func named(_ name: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(name).note()
+        VStack(alignment: .leading, spacing: 7) {
+            Text(name).note().padding(.leading, 4)
             self
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -79,6 +79,30 @@ struct ChipPicker<Value: Hashable>: View {
     }
 }
 
+/// The same without boxes, for what is below another choice.
+struct WordPicker<Value: Hashable>: View {
+    @Binding var selection: Value
+    let choices: [Value]
+    let name: (Value) -> String
+
+    var body: some View {
+        HStack(spacing: 20) {
+            ForEach(choices, id: \.self) { choice in
+                let isOn = choice == selection
+                Button { selection = choice } label: {
+                    Text(name(choice))
+                        .font(.hanken(isOn ? "SemiBold" : "Medium", 16.5, .headline))
+                        .foregroundStyle(isOn ? Theme.ink : Theme.dim)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.press)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+}
+
 /// On or off.
 struct SwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -91,12 +115,12 @@ struct SwitchStyle: ToggleStyle {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Circle()
-                    .fill(configuration.isOn ? AnyShapeStyle(Theme.onGradient) : AnyShapeStyle(.white))
+                    .fill(configuration.isOn ? AnyShapeStyle(Theme.onMain) : AnyShapeStyle(.white))
                     .padding(4)
                     .frame(width: 56, height: 34, alignment: configuration.isOn ? .trailing : .leading)
                     .background(
                         configuration.isOn
-                            ? AnyShapeStyle(Theme.gradient) : AnyShapeStyle(Theme.dim.opacity(0.4)),
+                            ? AnyShapeStyle(Theme.main) : AnyShapeStyle(Theme.dim.opacity(0.4)),
                         in: .capsule)
             }
         }
@@ -112,24 +136,23 @@ extension ToggleStyle where Self == SwitchStyle {
     static var velocity: SwitchStyle { SwitchStyle() }
 }
 
-/// A number with a button to make it smaller and one to make it larger. Holding a button
-/// keeps going.
-struct Counter: View {
-    let name: String
+/// Two buttons that change a number. Holding one keeps going.
+struct MoreOrLess: View {
+    /// What it counts, such as "riders".
+    let what: String
     @Binding var value: Int
     let range: ClosedRange<Int>
-    var step = 1
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text(name).text(.strong).frame(maxWidth: .infinity, alignment: .leading)
-            RoundButton(icon: .minus, name: "Fewer") { change(by: -step) }
+        HStack(spacing: 7) {
+            RoundButton(icon: .minus, name: "Fewer \(what)", size: 42) { change(by: -1) }
                 .disabled(value <= range.lowerBound)
-            RoundButton(icon: .plus, name: "More") { change(by: step) }
+                .opacity(value <= range.lowerBound ? 0.4 : 1)
+            RoundButton(icon: .plus, name: "More \(what)", size: 42) { change(by: 1) }
                 .disabled(value >= range.upperBound)
+                .opacity(value >= range.upperBound ? 0.4 : 1)
         }
         .buttonRepeatBehavior(.enabled)
-        .box(padding: 10)
     }
 
     private func change(by amount: Int) {

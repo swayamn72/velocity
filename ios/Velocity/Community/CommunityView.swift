@@ -14,9 +14,7 @@ struct CommunityView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            FullCard {
-                EmptyView()
-            } content: {
+            TabPage {
                 header
                 ChipPicker(selection: $section, choices: Section.allCases) { $0.rawValue }
                 switch section {
@@ -24,8 +22,6 @@ struct CommunityView: View {
                 case .friends: FriendsView()
                 case .clubs: ClubsView(path: $path)
                 }
-            } footer: {
-                TabBar()
             }
             .refreshable { refresh += 1 }
             .navigationDestination(for: PostLink.self) { PostView(link: $0) }
@@ -46,32 +42,12 @@ struct CommunityView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .bottom) {
-            Text("Your crew").text(.big)
-                .foregroundStyle(Theme.titleGradient)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
+        BigHeader(title: "Your crew") {
             switch section {
             case .posts: RoundButton(icon: .pencil, name: "New post", size: 50) { isWriting = true }
             case .clubs: RoundButton(icon: .plus, name: "New club", size: 50) { isCreating = true }
             case .friends: EmptyView()
             }
-        }
-        .padding(.top, 180)
-        // The picture fades into the card.
-        .background(alignment: .top) {
-            Image("crew").resizable().scaledToFill()
-                .frame(height: 226)
-                .frame(maxWidth: .infinity)
-                .clipped()
-                .mask {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0.5), .init(color: .clear, location: 0.92),
-                        ], startPoint: .top, endPoint: .bottom)
-                }
-                .padding(.horizontal, -16)
-                .accessibilityHidden(true)
         }
     }
 }
@@ -116,8 +92,10 @@ struct ClubsView: View {
 
     private func card(_ club: Club) -> some View {
         Button { path.append(club.id) } label: {
-            PictureCard(title: club.name, detail: club.subtitle, height: 160) {
-                Scenery(club: club)
+            PhotoCard(picture: club.scenery, title: club.name, height: 190) {
+                EmptyView()
+            } more: {
+                Text(club.subtitle).text(.chip)
             }
         }
         .buttonStyle(.press)
@@ -144,8 +122,10 @@ struct ClubsView: View {
 }
 
 extension Club {
+    var size: String { memberCount == 1 ? "1 member" : "\(memberCount) members" }
+
     var subtitle: String {
-        var parts = [memberCount == 1 ? "1 member" : "\(memberCount) members"]
+        var parts = [size]
         if let area { parts.insert(area, at: 0) }
         if myStatus == .requested { parts.append("waiting for the owner") }
         if let requestCount, requestCount > 0 { parts.append("\(requestCount) waiting") }

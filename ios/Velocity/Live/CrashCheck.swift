@@ -23,7 +23,7 @@ private struct CrashCheck: View {
             Text("It looks like you crashed. The group is asked for help in")
                 .multilineTextAlignment(.center)
             Text(timerInterval: Date.now...max(.now, deadline), countsDown: true)
-                .font(.custom("Sora-ExtraBold", size: 72))
+                .font(.custom("HankenGrotesk-Bold", fixedSize: 88))
                 .monospacedDigit()
                 .multilineTextAlignment(.center)
             Spacer()
@@ -39,7 +39,7 @@ private struct CrashCheck: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { Backdrop() }
+        .background { Rectangle().fill(Theme.page).ignoresSafeArea() }
         .velocityLook()
     }
 }

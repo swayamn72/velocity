@@ -4,7 +4,7 @@ import XCTest
 final class LiveScreenTests: XCTestCase {
     @MainActor private func openMap(_ demo: String, _ mode: String) -> XCUIApplication {
         let app = launch(demo, mode)
-        tap("Open ride", in: app)
+        tap("Lonavala", in: app)
         tap("Open live map", in: app)
         waitFor("Turn left", in: app)
         return app

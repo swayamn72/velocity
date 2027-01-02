@@ -1,22 +1,12 @@
 import SwiftUI
 
-/// The background behind the cards of pages without a map.
-struct Backdrop: View {
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let strength = scheme == .dark ? 0.4 : 0.55
-        ZStack {
-            Rectangle().fill(Theme.page)
-            glow(Color(hex: 0x7B4DFF).opacity(strength * 0.8), at: UnitPoint(x: 0.1, y: 0))
-            glow(Color(hex: 0xF29BE0).opacity(strength), at: UnitPoint(x: 0.95, y: 0))
-        }
-        .ignoresSafeArea()
-    }
-
-    private func glow(_ color: Color, at center: UnitPoint) -> some View {
-        RadialGradient(
-            colors: [color, color.opacity(0)], center: center, startRadius: 0, endRadius: 320)
+extension View {
+    /// What every page without a map has in common.
+    func pageLook() -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { Rectangle().fill(Theme.page).ignoresSafeArea() }
+            .withoutNavigationBar()
+            .velocityLook()
     }
 }
 
@@ -42,8 +32,6 @@ enum Leave {
     case back
     /// It opened on top of another page.
     case close
-    /// Back to the step before, on the same page.
-    case step(() -> Void)
     case none
 }
 
@@ -59,7 +47,6 @@ struct PageHeader<Actions: View>: View {
             switch leave {
             case .back: RoundButton(icon: .back, name: "Back") { dismiss() }
             case .close: RoundButton(icon: .close, name: "Close") { dismiss() }
-            case .step(let goBack): RoundButton(icon: .back, name: "Back", action: goBack)
             case .none: EmptyView()
             }
             Text(title).text(.heading)
@@ -69,7 +56,7 @@ struct PageHeader<Actions: View>: View {
                 .accessibilityAddTraits(.isHeader)
             actions
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: 48)
     }
 }
 
@@ -79,8 +66,28 @@ extension PageHeader where Actions == EmptyView {
     }
 }
 
-/// A page without a map: one large card with a header. Its content scrolls, and the footer,
-/// such as a Save button, stays.
+/// The first line of a tab, or of a page that fills the screen: its name in large letters.
+struct BigHeader<Actions: View>: View {
+    let title: String
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title).text(.big)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            actions
+        }
+        .frame(minHeight: 52)
+        .padding(.leading, 4)
+        .padding(.bottom, 4)
+    }
+}
+
+/// A page without a map. Its content scrolls below the header, and the footer, such as a Save
+/// button, stays.
 struct Page<Actions: View, Content: View, Footer: View>: View {
     private let title: String
     private let leave: Leave
@@ -100,15 +107,15 @@ struct Page<Actions: View, Content: View, Footer: View>: View {
     }
 
     var body: some View {
-        FullCard {
+        VStack(spacing: 0) {
             PageHeader(title: title, leave: leave) { actions }
-                .padding([.horizontal, .top], 16)
-                .padding(.bottom, 12)
-        } content: {
-            content
-        } footer: {
-            footer
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
+            PageScroll { content }
+            footer.padding(.horizontal, 16).padding(.vertical, 10)
         }
+        .pageLook()
     }
 }
 
@@ -139,33 +146,129 @@ extension Page where Actions == EmptyView {
     }
 }
 
-/// The card of a page without a map. The first page of a tab uses it directly.
-struct FullCard<Header: View, Content: View, Footer: View>: View {
-    @ViewBuilder let header: Header
+/// The part of a page that scrolls.
+struct PageScroll<Content: View>: View {
     @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) { content }
+                .padding(.horizontal, 16)
+                .padding(.top, 2)
+                .padding(.bottom, 18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+    }
+}
+
+/// The first page of a tab. Everything scrolls, and the tabs float over it.
+struct TabPage<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        PageScroll {
+            content
+            // The last row can be scrolled to above the tabs.
+            Color.clear.frame(height: TabBar.space - 28)
+        }
+        .padding(.top, 8)
+        .withTabs()
+        .pageLook()
+    }
+}
+
+extension View {
+    /// The tabs over the lower edge. What is behind them fades away, so that it doesn't look
+    /// cut off.
+    func withTabs(fades: Bool = true) -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottom) {
+                if fades {
+                    Rectangle().fill(Theme.page)
+                        .frame(height: TabBar.space)
+                        .mask {
+                            LinearGradient(
+                                colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                        }
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay(alignment: .bottom) { TabBar() }
+            .ignoresSafeArea(.all, edges: .bottom)
+    }
+}
+
+/// A page that starts with a large photo. Only the buttons at the top and bottom stay.
+struct PhotoPage<Content: View, Actions: View, Footer: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    /// Empty while it is loading.
+    let picture: String?
+    let title: String
+    /// Small words above the name, such as when it starts.
+    var tags: [String] = []
+    var detail: String?
+    @ViewBuilder let content: Content
+    @ViewBuilder let actions: Actions
     @ViewBuilder let footer: Footer
 
     var body: some View {
         VStack(spacing: 0) {
-            header
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) { content }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 18)
-                    .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 10) {
+                    header
+                    VStack(alignment: .leading, spacing: 10) { content }.padding(.horizontal, 16)
+                }
+                .padding(.bottom, 18)
             }
             .scrollIndicators(.hidden)
-            .scrollDismissesKeyboard(.interactively)
-            footer.padding(.horizontal, 16).padding(.vertical, 12)
+            .ignoresSafeArea(.container, edges: .top)
+            footer.padding(.horizontal, 16).padding(.vertical, 10)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .cardSurface()
-        .padding(.horizontal, 8)
-        .padding(.vertical, 8)
-        .ignoresSafeArea(.container, edges: .bottom)
-        .background { Backdrop() }
-        .withoutNavigationBar()
-        .velocityLook()
+        .overlay(alignment: .top) {
+            HStack(spacing: 8) {
+                RoundButton(icon: .back, name: "Back", floats: true) { dismiss() }
+                Spacer()
+                actions
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+        }
+        .pageLook()
+    }
+
+    private var header: some View {
+        Group {
+            if let picture { Scenery(name: picture) } else { Rectangle().fill(Theme.bar) }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 430)
+        // The time and the battery of the phone are in the colour of the page's text.
+        .overlay(alignment: .top) {
+            Rectangle().fill(Theme.page).opacity(0.6)
+                .frame(height: 120)
+                .mask {
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                }
+        }
+        .overlay { Shade(from: 0.4) }
+        .overlay(alignment: .bottomLeading) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(tags, id: \.self) { Tag(text: $0, isWhite: true) }
+                }
+                Text(title).text(.big)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                    .accessibilityAddTraits(.isHeader)
+                if let detail { Text(detail).text(.chip) }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 24)
+            .onDark()
+        }
+        .clipShape(.rect(bottomLeadingRadius: 40, bottomTrailingRadius: 40))
     }
 }
 
@@ -179,6 +282,7 @@ struct MapPage<Top: View, Content: View, Footer: View>: View {
     private let content: Content
     private let footer: Footer
     private var buttons: AnyView?
+    private var hasTabs = false
     private var pin: AnyView?
     @State private var topEdge: CGFloat = 0
     @State private var cardHeight: CGFloat = 0
@@ -196,15 +300,15 @@ struct MapPage<Top: View, Content: View, Footer: View>: View {
 
     var body: some View {
         ZStack {
-            map.covered(top: max(topEdge, 60), bottom: cardHeight)
+            map.covered(top: max(topEdge, 60), bottom: covered)
                 .overlay {
                     pin?.padding(.top, max(topEdge, 60))
-                        .padding(.bottom, cardHeight)
+                        .padding(.bottom, covered)
                         .allowsHitTesting(false)
                 }
                 .ignoresSafeArea()
             VStack(spacing: 0) {
-                top.padding(.horizontal, 12)
+                top.padding(.horizontal, 14)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: {
                         topEdge = $0
                     }
@@ -212,21 +316,22 @@ struct MapPage<Top: View, Content: View, Footer: View>: View {
                 Color.clear
                     .frame(maxWidth: .infinity, minHeight: freeMap, maxHeight: .infinity)
                     .allowsHitTesting(false)
-                    .overlay(alignment: .bottomTrailing) { buttons?.padding(.trailing, 14) }
+                    .overlay(alignment: .bottom) { buttons?.padding(.horizontal, 16) }
                 VStack(spacing: 0) {
                     FittingScroll {
-                        VStack(alignment: .leading, spacing: 13) { content }
-                            .padding([.horizontal, .top], 18)
+                        VStack(alignment: .leading, spacing: 12) { content }
+                            .padding([.horizontal, .top], 16)
                             .padding(.bottom, 12)
                             .frame(maxWidth: .infinity)
                     }
-                    footer.padding(.horizontal, 14).padding(.bottom, 10)
+                    footer.padding(.horizontal, 14).padding(.bottom, 14)
                 }
                 .cardSurface()
                 .padding(10)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
                 // The card gets all the space it needs, and the map keeps the rest.
                 .layoutPriority(1)
+                if hasTabs { TabBar() }
             }
             .ignoresSafeArea(.container, edges: .bottom)
         }
@@ -234,13 +339,24 @@ struct MapPage<Top: View, Content: View, Footer: View>: View {
         .withoutNavigationBar()
         .velocityLook()
     }
+
+    private var covered: CGFloat {
+        cardHeight + (hasTabs ? TabBar.height + TabBar.edge : 0)
+    }
 }
 
 extension MapPage {
-    /// Round buttons just above the card, on the right.
+    /// Round buttons just above the card. They share the width with a `Spacer`.
     func mapButtons(@ViewBuilder _ buttons: () -> some View) -> MapPage {
         var copy = self
-        copy.buttons = AnyView(buttons())
+        copy.buttons = AnyView(HStack(spacing: 10) { buttons() })
+        return copy
+    }
+
+    /// For the first page of a tab, which has the tabs below its card.
+    func aboveTabs() -> MapPage {
+        var copy = self
+        copy.hasTabs = true
         return copy
     }
 

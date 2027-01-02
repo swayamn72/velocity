@@ -63,7 +63,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
-        UIAppFonts: [Sora-Regular.ttf, Sora-SemiBold.ttf, Sora-Bold.ttf, Sora-ExtraBold.ttf]
+        UIAppFonts: [HankenGrotesk-Regular.ttf, HankenGrotesk-Medium.ttf, HankenGrotesk-SemiBold.ttf, HankenGrotesk-Bold.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSLocationWhenInUseUsageDescription: Velocity uses your location to find rides near you and to open the map where you are. During a live ride it is shared with your group.
         NSCameraUsageDescription: Velocity uses the camera to scan the QR code of a ride.

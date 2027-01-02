@@ -73,12 +73,13 @@ struct RideDraft: Equatable {
         startsAt = max(new ?? day, Self.quarter(after: now))
     }
 
-    /// Stays on the same day, and never goes back before now.
-    mutating func moveTime(byMinutes minutes: Int, now: Date = .now) {
-        let new = startsAt.addingTimeInterval(Double(minutes) * 60)
-        guard Calendar.current.isDate(new, inSameDayAs: startsAt), minutes > 0 || new >= now
-        else { return }
-        startsAt = new
+    /// Keeps the day. A time that has passed becomes the next full quarter.
+    mutating func moveTime(to time: Date, now: Date = .now) {
+        let calendar = Calendar.current
+        let parts = calendar.dateComponents([.hour, .minute], from: time)
+        let new = calendar.date(
+            bySettingHour: parts.hour ?? 6, minute: parts.minute ?? 0, second: 0, of: startsAt)
+        startsAt = max(new ?? startsAt, Self.quarter(after: now))
     }
 
     private static func quarter(after now: Date) -> Date {

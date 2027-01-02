@@ -15,11 +15,14 @@ struct ClubView: View {
     @State private var error: (any Error)?
 
     var body: some View {
-        Page(club?.name ?? "Club") {
+        PhotoPage(
+            picture: club?.scenery, title: club?.name ?? "Club",
+            tags: [club?.area].compactMap(\.self), detail: club?.size
+        ) {
             if let club {
-                Scenery(club: club).frame(height: 180).clipShape(.rect(cornerRadius: 26))
-                if let about = club.about { Text(about) }
-                if let area = club.area { Row(.pin, area).box() }
+                if let about = club.about {
+                    Text(about).padding(.horizontal, 6).padding(.vertical, 4)
+                }
                 Row(.crown, "Owner", club.ownerName ?? "Deleted rider").box()
                 switch club.myStatus {
                 case .approved: inside(club)
@@ -33,7 +36,7 @@ struct ClubView: View {
             }
         } actions: {
             if club?.myStatus == .approved {
-                RoundButton(icon: .more, name: "More") { question = more }
+                RoundButton(icon: .more, name: "More", floats: true) { question = more }
             }
         } footer: {
             footer
@@ -77,7 +80,7 @@ struct ClubView: View {
             NavigationLink(value: RideView.Source.ride(ride.id)) { RideRow(ride: ride) }
                 .buttonStyle(.press)
         }
-        SectionTitle(club.memberCount == 1 ? "1 member" : "\(club.memberCount) members")
+        SectionTitle(club.size)
         ForEach(members.filter { $0.status == .approved }) { rider in
             Button {
                 if isOwner, rider.userId != club.ownerId {

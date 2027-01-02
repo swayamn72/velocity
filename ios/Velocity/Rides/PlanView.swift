@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Planning a ride in three steps: where, when and who. The map shows the road all the time.
+/// Planning a ride on one page.
 struct PlanView: View {
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -9,149 +9,79 @@ struct PlanView: View {
     let onCreated: (Ride) -> Void
     let onCode: (InviteCode) -> Void
 
-    @State private var step = 1
     @State private var draft = RideDraft()
-    @State private var route: Route?
-    @State private var problem: String?
+    @State private var road = RoadFinder()
     @State private var isTypingCode = false
     @State private var isShowingMore = false
     @State private var finder = LocationFinder()
 
     var body: some View {
-        MapPage(map: map, freeMap: 150) {
-            PageHeader(title: title, leave: step == 1 ? .close : .step { step -= 1 })
-            StepBar(step: step)
-            switch step {
-            case 1:
-                WhereFields(draft: $draft, route: route)
-                if let problem { Text(problem).note() }
-                if route != nil { MapCredit() }
-            case 2:
-                WhenFields(draft: $draft, route: route)
-            default:
-                WhoFields(draft: $draft)
+        VStack(spacing: 0) {
+            PageScroll {
+                BigHeader(title: club.map { "Ride with \($0.name)" } ?? "Plan a ride") {
+                    RoundButton(icon: .close, name: "Close") { dismiss() }
+                }
+                MainFields(draft: $draft, road: road)
                 Button { isShowingMore = true } label: {
-                    Row(opening: .filter, "More choices", "Name, experience, bikes, questions").box()
+                    Row(
+                        opening: .users, "Who can join",
+                        "\(draft.visibility.label), \(draft.pace.name.lowercased()) pace"
+                    )
+                    .box()
                 }
                 .buttonStyle(.press)
-                Text("You approve everyone who isn't invited by you. Only riders who are in see "
-                    + "the exact places.").note()
             }
-        } footer: {
-            VStack(spacing: 10) { buttons }
+            .padding(.top, 8)
+            HStack(spacing: 9) { buttons }.padding(.horizontal, 16).padding(.vertical, 10)
         }
-        .animation(.snappy, value: step)
+        .pageLook()
         .task { await findStart() }
-        .task(id: draft.route) { await loadRoute() }
+        .task(id: draft.route) { await road.find(draft.route, using: session.api) }
         .sheet(isPresented: $isTypingCode) {
             JoinWithCode { code in
                 dismiss()
                 onCode(code)
             }
         }
-        .sheet(isPresented: $isShowingMore) { MoreChoices(draft: $draft) }
-    }
-
-    private var title: String {
-        switch step {
-        case 1: club.map { "Ride with \($0.name)" } ?? "Plan a ride"
-        case 2: "When?"
-        default: "Who can join?"
-        }
+        .sheet(isPresented: $isShowingMore) { WhoCanJoin(draft: $draft) }
     }
 
     @ViewBuilder
     private var buttons: some View {
-        switch step {
-        case 1:
-            Button("Next: when") { step = 2 }.buttonStyle(.go()).disabled(!draft.isComplete)
-            if club == nil, draft.end == nil {
-                Button("I have a code") { isTypingCode = true }.buttonStyle(.go(.quiet))
-            }
-        case 2:
-            Button("Next: who") { step = 3 }.buttonStyle(.go())
-        default:
-            AsyncButton {
-                var draft = draft
-                draft.clubId = club?.id
-                let ride = try await session.api.create(draft)
-                dismiss()
-                onCreated(ride)
-                // So the host hears it when someone asks to join.
-                Task { await Notifications.ask() }
-            } label: {
-                Text("Create ride")
-            }
-            .buttonStyle(.go())
+        if club == nil, draft.end == nil {
+            Button("I have a code") { isTypingCode = true }.buttonStyle(.go(.quiet))
         }
-    }
-
-    // MARK: - Map
-
-    private var map: VelocityMap {
-        let line = route?.line ?? []
-        let places = [draft.start, draft.end].compactMap(\.self).map(\.point)
-        let focus: MapFocus = switch places.count {
-        case 0: .country
-        case 1: .place(places[0], zoom: 11)
-        default: .places(line.isEmpty ? draft.route : line)
+        AsyncButton {
+            let ride = try await session.api.create(draft)
+            dismiss()
+            onCreated(ride)
+            // So the host hears it when someone asks to join.
+            Task { await Notifications.ask() }
+        } label: {
+            Text("Create ride")
         }
-        return VelocityMap(focus: focus, markers: markers, line: line)
-    }
-
-    private var markers: [MapMarker] {
-        var markers = draft.stops.enumerated().map { index, stop in
-            MapMarker(
-                id: "stop-\(index)", point: stop.point, name: "Stop: \(stop.name)"
-            ) { StopDot() }
-        }
-        if let start = draft.start {
-            markers.append(
-                MapMarker(
-                    id: "start", point: start.point, anchor: .bottom, name: "Start: \(start.name)"
-                ) { Bubble(icon: .pin, text: start.name) })
-        }
-        if let end = draft.end {
-            markers.append(
-                MapMarker(
-                    id: "end", point: end.point, anchor: .bottom, name: "Destination: \(end.name)",
-                    order: 1
-                ) { Bubble(icon: .flag, text: end.name) })
-        }
-        return markers
+        .buttonStyle(.go())
+        .disabled(!draft.isComplete)
     }
 
     /// Most rides start near home, so that is the first suggestion.
     private func findStart() async {
+        draft.clubId = club?.id
         guard draft.start == nil, let here = await finder.current() else { return }
         let place = await session.api.place(at: here)
         if draft.start == nil { draft.start = place }
     }
-
-    private func loadRoute() async {
-        route = nil
-        problem = nil
-        let places = draft.route
-        guard !places.isEmpty else { return }
-        do {
-            let found = try await session.api.route(through: places)
-            if places == draft.route { route = found }
-        } catch is CancellationError {
-        } catch APIError.refused("no_route") {
-            problem = "We found no road between these places. You can still plan the ride."
-        } catch {
-            // The ride can be made without the road. It is looked up again later.
-            if !Task.isCancelled { problem = "Can't load the road now. You can still go on." }
-        }
-    }
 }
 
-private struct MoreChoices: View {
+private struct WhoCanJoin: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var draft: RideDraft
 
     var body: some View {
-        Page("More choices", leave: .close) {
+        Page("Who can join?", leave: .close) {
+            WhoFields(draft: $draft)
+            Text("You approve everyone who isn't invited by you. Only riders who are in see "
+                + "the exact places.").note().padding(.horizontal, 4)
             ExtraFields(draft: $draft, isNew: true)
         } footer: {
             Button("Done") { dismiss() }.buttonStyle(.go()).disabled(draft.title.count > 80)

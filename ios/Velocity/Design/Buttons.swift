@@ -1,46 +1,40 @@
 import SwiftUI
 
-/// The large button of a card.
+/// The large button of a page.
 struct GoStyle: ButtonStyle {
-    enum Kind { case main, quiet, help, dark }
+    enum Kind { case main, quiet, help }
 
     @Environment(\.isEnabled) private var isEnabled
     let kind: Kind
 
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 10) { configuration.label }
-            .font(.custom("Sora-ExtraBold", size: 17.5, relativeTo: .headline))
+            .text(.button)
             .multilineTextAlignment(.center)
             .minimumScaleFactor(0.8)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .foregroundStyle(text)
-            .background(fill, in: .rect(cornerRadius: 24))
-            .overlay {
-                if kind == .quiet {
-                    RoundedRectangle(cornerRadius: 24).strokeBorder(Theme.border)
-                }
-            }
-            .contentShape(.rect(cornerRadius: 24))
-            .opacity(isEnabled ? 1 : 0.45)
+            .frame(maxWidth: .infinity, minHeight: 60)
+            .foregroundStyle(ink)
+            .background(fill, in: .capsule)
+            .contentShape(.capsule)
+            .opacity(isEnabled ? 1 : 0.4)
             .pressed(configuration.isPressed)
     }
 
-    private var text: AnyShapeStyle {
+    private var ink: AnyShapeStyle {
         switch kind {
-        case .main: AnyShapeStyle(Theme.onGradient)
+        case .main: AnyShapeStyle(Theme.onMain)
         case .quiet: AnyShapeStyle(Theme.ink)
-        case .help, .dark: AnyShapeStyle(.white)
+        case .help: AnyShapeStyle(.white)
         }
     }
 
     private var fill: AnyShapeStyle {
         switch kind {
-        case .main: AnyShapeStyle(Theme.gradient)
+        case .main: AnyShapeStyle(Theme.main)
         case .quiet: AnyShapeStyle(Theme.box)
         case .help: AnyShapeStyle(Theme.help)
-        case .dark: AnyShapeStyle(Theme.onGradient)
         }
     }
 }
@@ -52,17 +46,19 @@ struct PressStyle: ButtonStyle {
     }
 }
 
-/// A small button with only words, such as "Add stop".
+/// A small button with only words, such as "Clear".
 struct WordStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) { configuration.label }
-            .text(.strong)
-            .foregroundStyle(Theme.accent)
+        HStack(spacing: 8) { configuration.label }
+            .font(.hanken("SemiBold", 15, .subheadline))
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 16)
             .frame(minHeight: 44)
-            .contentShape(.rect)
-            .opacity(isEnabled ? 1 : 0.45)
+            .background(Theme.box, in: .capsule)
+            .contentShape(.capsule)
+            .opacity(isEnabled ? 1 : 0.4)
             .pressed(configuration.isPressed)
     }
 }
@@ -72,12 +68,13 @@ struct ChipStyle: ButtonStyle {
     let isOn: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 7) { configuration.label }
-            .font(.custom("Sora-Bold", size: 15, relativeTo: .subheadline))
-            .foregroundStyle(isOn ? AnyShapeStyle(Theme.onGradient) : AnyShapeStyle(Theme.ink))
-            .padding(.horizontal, 16)
+        HStack(spacing: 8) { configuration.label }
+            .text(.chip)
+            .lineLimit(1)
+            .foregroundStyle(isOn ? Theme.onMain : Theme.ink)
+            .padding(.horizontal, 17)
             .frame(minHeight: 44)
-            .background(isOn ? AnyShapeStyle(Theme.gradient) : AnyShapeStyle(Theme.box), in: .capsule)
+            .background(isOn ? AnyShapeStyle(Theme.main) : AnyShapeStyle(Theme.box), in: .capsule)
             .contentShape(.capsule)
             .pressed(configuration.isPressed)
     }
@@ -107,16 +104,19 @@ extension View {
     }
 }
 
-/// The look of a round button, also for links and menus.
+/// The look of a round button, also for links.
 struct RoundIcon: View {
     let icon: Icon
-    var size: CGFloat = 44
+    var size: CGFloat = 48
+    /// On a map or a photo.
+    var floats = false
 
     var body: some View {
-        Symbol(icon, size: size * 0.46)
+        Symbol(icon, size: size * 0.44)
+            .foregroundStyle(Theme.ink)
             .frame(width: size, height: size)
-            .background(Theme.glass, in: .circle)
-            .overlay { Circle().strokeBorder(Theme.border) }
+            .background(floats ? AnyShapeStyle(Theme.card) : AnyShapeStyle(Theme.box), in: .circle)
+            .shadow(color: .black.opacity(floats ? 0.2 : 0), radius: 9, y: 4)
             .contentShape(.circle)
     }
 }
@@ -125,12 +125,32 @@ struct RoundButton: View {
     let icon: Icon
     /// What it does. It is read to riders who can't see the icon.
     let name: String
-    var size: CGFloat = 44
+    var size: CGFloat = 48
+    var floats = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { RoundIcon(icon: icon, size: size) }
+        Button(action: action) { RoundIcon(icon: icon, size: size, floats: floats) }
             .buttonStyle(.press)
             .accessibilityLabel(name)
+    }
+}
+
+/// A few words on a photo, such as when the ride starts.
+struct Tag: View {
+    let text: String
+    var isWhite = false
+    /// A small dot in front, for something that is next or happening now.
+    var hasDot = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if hasDot { Circle().frame(width: 8, height: 8) }
+            Text(text).text(.chip).lineLimit(1)
+        }
+        .foregroundStyle(isWhite ? Theme.ink.light : Color.white)
+        .padding(.horizontal, 15)
+        .frame(minHeight: 38)
+        .background(isWhite ? Color.white : Theme.bar.light, in: .capsule)
     }
 }

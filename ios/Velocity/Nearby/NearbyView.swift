@@ -62,10 +62,10 @@ struct NearbyView: View {
                 order: place.id == selected ? 2 : 1, action: { selected = place.id }
             ) {
                 Symbol(kind.icon, size: place.id == selected ? 24 : 18)
-                    .foregroundStyle(Theme.onGradient)
-                    .padding(9)
-                    .background(Theme.gradient, in: .circle)
-                    .overlay { Circle().stroke(.white, lineWidth: 2) }
+                    .foregroundStyle(Theme.onMain)
+                    .padding(10)
+                    .background(Theme.main, in: .circle)
+                    .overlay { Circle().strokeBorder(Theme.card, lineWidth: 2) }
             }
         }
         if let here {
@@ -75,7 +75,7 @@ struct NearbyView: View {
                         rider: session.profile?.id ?? UUID(), photo: session.profile?.photoId,
                         size: 40
                     )
-                    .overlay { Circle().stroke(.white, lineWidth: 3) }
+                    .overlay { Circle().strokeBorder(.white, lineWidth: 3) }
                 })
         }
         return VelocityMap(focus: focus, markers: markers)

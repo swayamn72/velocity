@@ -12,6 +12,7 @@ struct RideView: View {
     @State private var route: Route?
     @State private var sheet: Sheet?
     @State private var question: Question?
+    @State private var isMapOpen = false
     @State private var live: LiveRide?
     @State private var error: (any Error)?
 
@@ -27,13 +28,12 @@ struct RideView: View {
     }
 
     var body: some View {
-        MapPage(map: map, freeMap: 170) {
-            PageHeader(title: ride?.summary.title ?? "Ride") {
-                if inviteCode != nil {
-                    RoundButton(icon: .share, name: "Share invite") { sheet = .qrCode }
-                }
-                if let more { RoundButton(icon: .more, name: "More") { question = more } }
+        PhotoPage(
+            picture: ride?.summary.scenery, title: ride?.summary.title ?? "Ride", tags: tags,
+            detail: ride.map {
+                "Hosted by \(isHost ? "you" : $0.summary.hostName ?? "a deleted rider")"
             }
+        ) {
             if let ride {
                 if let details = ride.details {
                     inside(ride.summary, details)
@@ -43,10 +43,19 @@ struct RideView: View {
             } else if error == nil {
                 Waiting()
             } else {
-                Text("Can't show this ride.").foregroundStyle(Theme.dim)
+                Nothing(icon: .offline, title: "Can't show this ride", text: "Please try again.") {
+                    Button("Try again") { Task { await load() } }.buttonStyle(.go(.quiet))
+                }
+            }
+        } actions: {
+            if inviteCode != nil {
+                RoundButton(icon: .share, name: "Share invite", floats: true) { sheet = .qrCode }
+            }
+            if let more {
+                RoundButton(icon: .more, name: "More", floats: true) { question = more }
             }
         } footer: {
-            if let ride { VStack(spacing: 10) { buttons(ride.summary, ride.details) } }
+            if let ride { buttons(ride.summary, ride.details) }
         }
         .sheet(item: $sheet) { sheet in
             if let ride, let details = ride.details {
@@ -65,11 +74,17 @@ struct RideView: View {
                 }
             }
         }
+        .fullScreenCover(isPresented: $isMapOpen) { RoadMap(map: map) }
         .fullScreenCover(item: $live, onDismiss: { Task { await load() } }) { LiveView(live: $0) }
         .ask($question)
         .errorAlert($error)
         .task { await load() }
         .onChange(of: phase) { if phase == .active { Task { await load() } } }
+    }
+
+    private var tags: [String] {
+        guard let ride = ride?.summary else { return [] }
+        return [ride.statusLabel, ride.isOver ? nil : ride.startsAt.asRideDate()].compactMap(\.self)
     }
 
     private var isHost: Bool { ride?.summary.hostId == session.profile?.id }
@@ -114,90 +129,116 @@ struct RideView: View {
         ]
     }
 
+    /// The road of the ride. Tapping it opens the large map.
+    private var road: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            map.covered(top: 56, bottom: 8)
+                // The page scrolls, also where the map is.
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .overlay {
+                    Button { isMapOpen = true } label: { Color.clear.contentShape(.rect) }
+                        .accessibilityLabel("Open the map")
+                }
+                .frame(height: 210)
+                .clipShape(.rect(cornerRadius: 26))
+            if route != nil { MapCredit().padding(.leading, 6) }
+        }
+    }
+
     // MARK: - For riders in the ride
 
     @ViewBuilder
     private func inside(_ ride: RideSummary, _ details: Ride.Details) -> some View {
+        if let count = details.requestCount, count > 0, !ride.isOver {
+            NavigationLink { RequestsView(rideId: ride.id) } label: {
+                Row(opening: .addRider, HomeView.joinText(count)).box()
+            }
+            .buttonStyle(.press)
+        }
         if ride.status == .ended {
             RideResults(ride: ride, members: details.members, myDistance: myDistance)
         } else {
-            if let label = ride.statusLabel {
-                Text(label).text(.strong).foregroundStyle(Theme.accent)
-            }
             numbers(ride)
         }
+        places(ride, details)
+        road
         NavigationLink {
             RidersView(ride: ride, members: details.members) { change($0) }
         } label: {
             Row(
                 ride.isOver ? ride.riders : "\(ride.riderCount) of \(ride.maxRiders) in",
-                "Hosted by \(isHost ? "you" : ride.hostName ?? "a deleted rider")"
+                ride.isOver ? nil : ride.placesLeft.asSentence
             ) {
                 EmptyView()
             } end: {
                 HelmetStack(members: details.members)
                 Forward()
             }
-            .box()
+            .box(padding: 13)
         }
         .buttonStyle(.press)
         .accessibilityIdentifier("riders")
-        if let count = details.requestCount, count > 0, !ride.isOver {
-            NavigationLink { RequestsView(rideId: ride.id) } label: {
-                Row(
-                    opening: .addRider,
-                    count == 1 ? "1 rider wants to join" : "\(count) riders want to join"
-                )
-                .box()
-            }
-            .buttonStyle(.press)
-        }
-        places(ride, details)
         if let requirements = ride.requirements, !ride.isOver {
             Row(.motorbike, "Good for", requirements).box()
         }
     }
 
     private func numbers(_ ride: RideSummary) -> some View {
-        let isSoon = ride.startsAt.timeIntervalSinceNow < 6 * 24 * 60 * 60
-        let day = isSoon
-            ? ride.startsAt.formatted(.dateTime.weekday(.wide))
-            : ride.startsAt.formatted(.dateTime.weekday().day().month())
-        var items = [(label: day, value: ride.startsAt.formatted(date: .omitted, time: .shortened))]
-        if let road = road(ride) { items.append((label: "Road", value: road)) }
-        items.append((label: "Pace", value: (ride.pace ?? .relaxed).name))
-        return Stats(items: items)
-    }
-
-    private func road(_ ride: RideSummary) -> String? {
-        route.map { $0.meters.asDistance } ?? ride.roadKm.map { ($0 * 1000).asDistance }
+        var facts = [Fact]()
+        if let meters = route?.meters.asDistance ?? ride.roadKm.map({ ($0 * 1000).asDistance }) {
+            facts.append(Fact(.route, meters))
+        }
+        if let route {
+            facts.append(Fact(.clock, route.seconds.asRideTime))
+        } else {
+            facts.append(Fact(.users, ride.placesLeft))
+        }
+        facts.append(Fact(.gauge, (ride.pace ?? .relaxed).name))
+        return Tiles(facts: facts)
     }
 
     /// The exact places. Tapping one opens the way there.
     private func places(_ ride: RideSummary, _ details: Ride.Details) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            place(.pin, details.start, "Meet here")
-            ForEach(Array((details.stops ?? []).enumerated()), id: \.offset) { index, stop in
-                place(.coffee, stop, arrival(ride, leg: index).map { "Around \($0)" } ?? "Stop")
-            }
+        let stops = details.stops ?? []
+        return VStack(alignment: .leading, spacing: 0) {
             place(
-                .flag, details.end,
-                arrival(ride, leg: details.stops?.count ?? 0)
-                    .map { "Around \($0), plus breaks" } ?? "Destination")
-            if route != nil { MapCredit() }
+                .pin, details.start, "Meet here",
+                ride.startsAt.formatted(date: .omitted, time: .shortened))
+            ForEach(Array(stops.enumerated()), id: \.offset) { index, stop in
+                Line()
+                place(.coffee, stop, "Stop", arrival(ride, leg: index))
+            }
+            Line()
+            place(.flag, details.end, "Destination", arrival(ride, leg: stops.count))
+            if route != nil, !ride.isOver {
+                Line()
+                Text("The times are without breaks.").note().padding(.vertical, 11)
+            }
         }
-        .box()
+        .box(padding: 4)
     }
 
-    private func place(_ icon: Icon, _ place: Place, _ detail: String) -> some View {
+    private func place(_ icon: Icon, _ place: Place, _ kind: String, _ time: String?) -> some View {
         Button {
             if let way = GoogleMaps.way(through: [place.point]) { UIApplication.shared.open(way) }
         } label: {
-            Row(icon, place.name, detail) {
-                Symbol(.navigation, size: 20).foregroundStyle(Theme.dim)
+            HStack(spacing: 14) {
+                Symbol(icon, size: 22)
+                Text(place.name).font(.hanken("Medium", 16, .body))
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let time {
+                    Text(time).text(.strong)
+                } else {
+                    Symbol(.navigation, size: 18).foregroundStyle(Theme.dim)
+                }
             }
+            .padding(.horizontal, 4)
+            .frame(minHeight: 54)
         }
         .buttonStyle(.press)
+        .accessibilityValue(kind)
         .accessibilityHint("Shows the way in Google Maps")
     }
 
@@ -213,31 +254,29 @@ struct RideView: View {
 
     @ViewBuilder
     private func outside(_ ride: RideSummary) -> some View {
-        if let label = ride.statusLabel {
-            Text(label).text(.strong).foregroundStyle(Theme.accent)
-        }
         numbers(ride)
         Row(
-            "Hosted by \(ride.hostName ?? "a deleted rider")",
-            [ride.areas, ride.clubName].compactMap(\.self).joined(separator: ", ")
+            ride.hostName ?? "Deleted rider",
+            ["Host", ride.areas, ride.clubName].compactMap(\.self).joined(separator: ", ")
         ) {
-            Helmet(rider: ride.hostId, size: 42)
+            Helmet(rider: ride.hostId)
         }
-        .box()
-        Row(
-            .users, ride.placesLeft.asSentence,
-            ride.requirements.map { "Good for: \($0)" }
-        )
-        .box()
+        .box(padding: 13)
+        if let requirements = ride.requirements {
+            Row(.motorbike, "Good for", requirements).box()
+        }
+        if ride.roughEnd != nil { road }
+        Text(explanation(ride)).note().padding(.horizontal, 6)
+    }
+
+    private func explanation(_ ride: RideSummary) -> String {
         switch ride.myStatus {
-        case .declined, .removed:
-            Text("The host said no to your request for this ride.").note()
-        case .requested:
-            Text("The host will answer soon. You'll get a notification.").note()
+        case .declined, .removed: "The host said no to your request for this ride."
+        case .requested: "The host will answer soon. You'll get a notification."
         default:
-            Text(ride.invited == true
+            ride.invited == true
                 ? "After joining, you'll see the exact places and the riders."
-                : "If the host approves, you'll see the exact places and the riders.").note()
+                : "If the host approves, you'll see the exact places and the riders."
         }
     }
 
@@ -248,18 +287,24 @@ struct RideView: View {
         if details != nil {
             switch ride.status {
             case .live:
-                Button("Open live map") { live = session.goLive(ride.id) }.buttonStyle(.go())
-                Text("Shares your location with this group, also when the screen is off, until "
-                    + "the ride ends or you stop sharing.")
-                    .note().multilineTextAlignment(.center)
+                VStack(spacing: 8) {
+                    Button("Open live map") { live = session.goLive(ride.id) }.buttonStyle(.go())
+                    Text("Shares your location with this group, also when the screen is off, until "
+                        + "the ride ends or you stop sharing.")
+                        .note().multilineTextAlignment(.center)
+                }
             case .scheduled:
                 if isHost {
-                    Button("Start ride") { question = start }.buttonStyle(.go())
-                    Button("Invite riders") { sheet = .invite }.buttonStyle(.go(.quiet))
+                    HStack(spacing: 9) {
+                        Button("Invite riders") { sheet = .invite }.buttonStyle(.go(.quiet))
+                        Button("Start ride") { question = start }.buttonStyle(.go())
+                    }
                 }
             case .ended:
-                Button("Share your ride") { sheet = .recap }.buttonStyle(.go())
-                Button("Split the costs") { sheet = .costs }.buttonStyle(.go(.quiet))
+                HStack(spacing: 9) {
+                    Button("Split the costs") { sheet = .costs }.buttonStyle(.go(.quiet))
+                    Button("Share your ride") { sheet = .recap }.buttonStyle(.go())
+                }
             case .cancelled:
                 EmptyView()
             }
@@ -378,6 +423,23 @@ struct RideView: View {
             return isInside
                 ? try await session.api.ride(summary.id) : Ride(summary: summary, details: nil)
         }
+    }
+}
+
+/// The road on the whole screen, to look at it closely.
+private struct RoadMap: View {
+    @Environment(\.dismiss) private var dismiss
+    let map: VelocityMap
+
+    var body: some View {
+        map.covered(top: 150, bottom: 60)
+            .ignoresSafeArea()
+            .overlay(alignment: .topTrailing) {
+                RoundButton(icon: .close, name: "Close", floats: true) { dismiss() }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+            }
+            .velocityLook()
     }
 }
 

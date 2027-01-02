@@ -1,30 +1,66 @@
 import SwiftUI
 
 extension View {
-    /// The large card that every screen has. What scrolls inside it stays inside.
-    func cardSurface(_ fill: some ShapeStyle = Theme.card, radius: CGFloat = 40) -> some View {
-        background(fill)
-            .clipShape(.rect(cornerRadius: radius))
-            .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.line) }
-            .shadow(color: .black.opacity(0.28), radius: 22, y: 10)
+    /// A soft shadow for what floats over the map or over the page.
+    func lifted(_ color: Color = .black) -> some View {
+        shadow(color: color.opacity(0.2), radius: 12, y: 6)
     }
 
-    /// A box inside a card.
-    func box(padding: CGFloat = 14) -> some View {
-        self.padding(.horizontal, padding + 2)
-            .padding(.vertical, padding)
+    /// A large card over the map or over another page. What scrolls inside it stays inside.
+    func cardSurface(radius: CGFloat = 38) -> some View {
+        inCard()
+            .background(Theme.card)
+            .clipShape(.rect(cornerRadius: radius))
+            .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.line) }
+            .lifted()
+    }
+
+    /// For the one thing on a page that matters most, such as the next turn. It is dark in
+    /// both modes, so what is on it is always light.
+    func darkCard(padding: CGFloat = 22) -> some View {
+        self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.box, in: .rect(cornerRadius: 22))
+            .onDark()
+            .background(Theme.bar, in: .rect(cornerRadius: 36))
+            .overlay {
+                RoundedRectangle(cornerRadius: 36).strokeBorder(.white.opacity(0.11))
+            }
+    }
+
+    /// A card on the page, or a box inside a card.
+    func box(padding: CGFloat = 16) -> some View {
+        modifier(BoxLook(padding: padding))
     }
 
     /// Something small that floats on the map.
     func floating() -> some View {
-        padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(Theme.glass, in: .rect(cornerRadius: 26))
+        inCard()
+            .padding(.horizontal, 18)
+            .padding(.vertical, 13)
+            .background(Theme.card, in: .rect(cornerRadius: 26))
             .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(Theme.line) }
-            .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+            .lifted()
     }
+}
+
+private struct BoxLook: ViewModifier {
+    @Environment(\.isInCard) private var isInCard
+    let padding: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            // What is inside gets the other colour, so that it stands out again.
+            .environment(\.isInCard, !isInCard)
+            .padding(.horizontal, padding + 2)
+            .padding(.vertical, padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.box, in: .rect(cornerRadius: isInCard ? 22 : 26))
+    }
+}
+
+/// A thin line between two rows of the same card.
+struct Line: View {
+    var body: some View { Rectangle().fill(Theme.line).frame(height: 1) }
 }
 
 /// An icon or a picture, a name with a line below it, and something at the end.
@@ -97,8 +133,9 @@ struct SectionTitle: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).text(.strong)
-            .padding(.top, 8)
+        Text(text).text(.button)
+            .padding(.top, 12)
+            .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
     }
@@ -113,7 +150,9 @@ struct Nothing<Actions: View>: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Symbol(icon, size: 34).foregroundStyle(Theme.accent)
+            Symbol(icon, size: 30)
+                .frame(width: 70, height: 70)
+                .background(Theme.box, in: .circle)
             Text(title).text(.heading).multilineTextAlignment(.center)
             Text(text).note().multilineTextAlignment(.center)
             actions.padding(.top, 6)

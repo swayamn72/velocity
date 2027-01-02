@@ -15,7 +15,7 @@ struct WalkieView: View {
                 HStack(spacing: 10) {
                     if live.canUseClosedChannel { channelButton }
                     TalkButton(walkie: walkie, name: live.name(of:))
-                    RoundButton(icon: .close, name: "Turn off walkie-talkie", size: 58) {
+                    RoundButton(icon: .close, name: "Turn off walkie-talkie", size: 56) {
                         walkie.turnOff()
                     }
                 }
@@ -40,11 +40,11 @@ struct WalkieView: View {
             VStack(spacing: 2) {
                 Symbol(walkie.channel == .group ? .users : .lock, size: 21)
                 Text(walkie.channel == .group ? "Everyone" : "Closed")
-                    .font(.custom("Sora-Bold", size: 12, relativeTo: .caption))
+                    .text(.tiny)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 16)
             .frame(minHeight: 60)
-            .background(Theme.box, in: .rect(cornerRadius: 24))
+            .background(Theme.box, in: .capsule)
         }
         .buttonStyle(.press)
         .accessibilityLabel(
@@ -81,14 +81,14 @@ private struct TalkButton: View {
             Symbol(walkie.mic == .on ? .radio : .mic)
             Text(label).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .font(.custom("Sora-ExtraBold", size: 18, relativeTo: .headline))
-        .padding(.horizontal, 14)
+        .text(.button)
+        .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: 60)
-        .foregroundStyle(walkie.mic == .on ? AnyShapeStyle(Theme.page) : AnyShapeStyle(Theme.onGradient))
-        .background(
-            walkie.mic == .on ? AnyShapeStyle(Theme.ink) : AnyShapeStyle(Theme.gradient),
-            in: .rect(cornerRadius: 24))
-        .contentShape(.rect(cornerRadius: 24))
+        // The other way round while the microphone is on.
+        .foregroundStyle(walkie.mic == .on ? Theme.main : Theme.onMain)
+        .background(walkie.mic == .on ? Theme.onMain : Theme.main, in: .capsule)
+        .overlay { Capsule().strokeBorder(Theme.main, lineWidth: 3) }
+        .contentShape(.capsule)
         .gesture(
             DragGesture(minimumDistance: 0)
                 .updating($isDown) { _, down, _ in down = true }

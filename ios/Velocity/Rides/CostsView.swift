@@ -116,19 +116,16 @@ struct CostsView: View {
 
     private func balance(_ costs: Costs) -> some View {
         let mine = costs.balance(of: session.profile?.id)
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 2) {
             Text(mine > 0 ? "You get back" : mine < 0 ? "You pay" : "You're even").text(.strong)
             Text(Rupees.text(abs(mine)))
-                // Sora has no ₹, and two fonts in one number look wrong.
-                .font(.system(size: 46, weight: .heavy))
+                // Our font has no ₹, and two fonts in one number look wrong.
+                .font(.system(size: 42, weight: .bold))
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
-            Text("\(Rupees.text(costs.total)) spent in total").text(.small)
+            Text("\(Rupees.text(costs.total)) spent in total").note()
         }
-        .foregroundStyle(Theme.onGradient)
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.gradient, in: .rect(cornerRadius: 30))
+        .darkCard()
         .accessibilityElement(children: .combine)
     }
 

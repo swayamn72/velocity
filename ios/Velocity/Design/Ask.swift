@@ -74,32 +74,19 @@ private struct Asking: ViewModifier {
     }
 }
 
-private struct QuestionCard: View {
-    @Environment(\.dismiss) private var dismiss
-    let question: Question
-    let runAfterwards: (@escaping () -> Void) -> Void
+/// A card at the bottom of the screen, as tall as what is on it.
+struct BottomCard<Content: View>: View {
+    @ViewBuilder let content: Content
     @State private var height: CGFloat = 320
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             FittingScroll {
-                VStack(spacing: 10) {
-                    Text(question.title).text(.heading).multilineTextAlignment(.center)
-                        .accessibilityAddTraits(.isHeader)
-                    if let text = question.text {
-                        Text(text).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
-                            .padding(.bottom, 4)
-                    }
-                    ForEach(Array(question.choices.enumerated()), id: \.offset) { _, choice in
-                        button(choice)
-                    }
-                    Button(question.cancel) { dismiss() }
-                        .buttonStyle(.go(question.choices.isEmpty ? .main : .quiet))
-                }
-                .padding(18)
-                .padding(.top, 4)
-                .frame(maxWidth: .infinity)
+                VStack(spacing: 10) { content }
+                    .padding(18)
+                    .padding(.top, 4)
+                    .frame(maxWidth: .infinity)
             }
             .cardSurface()
             .padding(10)
@@ -110,6 +97,28 @@ private struct QuestionCard: View {
         .presentationDetents([.height(height)])
         .presentationBackground(.clear)
         .presentationDragIndicator(.hidden)
+    }
+}
+
+private struct QuestionCard: View {
+    @Environment(\.dismiss) private var dismiss
+    let question: Question
+    let runAfterwards: (@escaping () -> Void) -> Void
+
+    var body: some View {
+        BottomCard {
+            Text(question.title).text(.heading).multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            if let text = question.text {
+                Text(text).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                    .padding(.bottom, 4)
+            }
+            ForEach(Array(question.choices.enumerated()), id: \.offset) { _, choice in
+                button(choice)
+            }
+            Button(question.cancel) { dismiss() }
+                .buttonStyle(.go(question.choices.isEmpty ? .main : .quiet))
+        }
     }
 
     private func button(_ choice: Question.Choice) -> some View {

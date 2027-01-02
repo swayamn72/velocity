@@ -27,7 +27,7 @@ struct PlacePicker: View {
         MapPage(map: map, freeMap: 160) {
             VStack(spacing: 8) {
                 HStack(spacing: 10) {
-                    RoundButton(icon: .close, name: "Close", size: 52) { dismiss() }
+                    RoundButton(icon: .close, name: "Close", size: 52, floats: true) { dismiss() }
                     HStack(spacing: 10) {
                         Symbol(.search, size: 22)
                         TextField(title, text: $query)
@@ -43,11 +43,11 @@ struct PlacePicker: View {
                             .accessibilityLabel("Clear")
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 20)
                     .frame(minHeight: 56)
-                    .background(Theme.glass, in: .rect(cornerRadius: 26))
-                    .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(Theme.line) }
-                    .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+                    .background(Theme.card, in: .capsule)
+                    .overlay { Capsule().strokeBorder(Theme.line) }
+                    .lifted()
                 }
                 if isTyping || problem != nil { found }
             }
@@ -80,7 +80,7 @@ struct PlacePicker: View {
         // The dot is the exact spot that is saved.
         let spot = center.map { center in
             MapMarker(id: "spot", point: center, name: "Chosen spot") {
-                Circle().fill(Theme.accent).frame(width: 12, height: 12)
+                Circle().fill(Theme.main).frame(width: 12, height: 12)
                     .overlay { Circle().stroke(.white, lineWidth: 2) }
             }
         }
@@ -100,9 +100,9 @@ struct PlacePicker: View {
     private var pin: some View {
         VStack(spacing: 0) {
             Symbol(.pin, size: 24)
-                .foregroundStyle(Theme.onGradient)
+                .foregroundStyle(Theme.onMain)
                 .frame(width: 50, height: 50)
-                .background(Theme.gradient, in: .circle)
+                .background(Theme.main, in: .circle)
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
             Rectangle().fill(Theme.ink).frame(width: 3, height: 16)
         }

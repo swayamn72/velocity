@@ -10,6 +10,9 @@ struct GroupList: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { time in
             Page("Riders", leave: .close) {
+                if let track = live.track {
+                    GroupLine(live: live, track: track, now: time.date).box(padding: 12)
+                }
                 ForEach(riders) { row($0, at: time.date) }
                 Text(live.track == nil
                     ? "Distances are in a straight line."
@@ -55,7 +58,7 @@ struct GroupList: View {
                     }
                 }
             }
-            .box()
+            .box(padding: 13)
         }
         .buttonStyle(.press)
         .disabled(live.locations[rider.userId] == nil)

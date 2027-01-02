@@ -22,6 +22,7 @@ final class CommunityScreenTests: XCTestCase {
     @MainActor func testInvitations() {
         inBothModes { mode in
             let app = launch("rider", mode)
+            tap("1 invitation", in: app)
             tap("Kabir invites you", in: app)
             waitFor("Join ride", in: app)
             waitForMap()
@@ -31,7 +32,8 @@ final class CommunityScreenTests: XCTestCase {
             XCTAssert(app.buttons["Join ride"].waitForNonExistence(timeout: 10))
             tap("Back", in: app)
 
-            tap("Open ride", in: app)
+            tap("Upcoming", in: app)
+            tap("Lonavala", in: app)
             tap("Invite riders", in: app)
             waitFor("Invite Rohan", in: app)
             XCTAssertFalse(app.buttons["Invite Zoya"].exists, "is already invited")

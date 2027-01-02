@@ -23,6 +23,14 @@ extension XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
+    /// Scrolls to the button with this identifier and taps it.
+    @MainActor func tapRow(_ id: String, in app: XCUIApplication) {
+        let button = app.buttons[id]
+        XCTAssert(button.waitForExistence(timeout: 20), "no \(id)")
+        for _ in 0..<6 where !button.isHittable { scrollDown(app) }
+        button.tap()
+    }
+
     /// Waits for a button and taps it. A page under a sheet can have a button with the same
     /// name, so it takes the one that can be tapped.
     @MainActor func tap(_ text: String, in app: XCUIApplication) {

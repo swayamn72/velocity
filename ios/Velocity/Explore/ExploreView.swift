@@ -37,14 +37,16 @@ struct ExploreView: View {
                 top
             } content: {
                 card
-            } footer: {
-                TabBar()
             }
             .mapButtons {
-                RoundButton(icon: .fuel, name: "Fuel, food and repair nearby", size: 52) {
+                Spacer()
+                RoundButton(
+                    icon: .fuel, name: "Fuel, food and repair nearby", size: 52, floats: true
+                ) {
                     page = .nearby
                 }
             }
+            .aboveTabs()
             .navigationDestination(for: RideView.Source.self) { RideView(source: $0) }
         }
         .fullScreenCover(item: $page) { page in
@@ -87,9 +89,9 @@ struct ExploreView: View {
         }
         .padding(.leading, 18)
         .padding(.trailing, 8)
-        .background(Theme.glass, in: .rect(cornerRadius: 28))
-        .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(Theme.line) }
-        .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+        .background(Theme.card, in: .capsule)
+        .overlay { Capsule().strokeBorder(Theme.line) }
+        .lifted()
         .padding(.top, 4)
     }
 
@@ -119,12 +121,11 @@ struct ExploreView: View {
             ) {
                 Group {
                     if let km = ride.summary.roadKm {
-                        Bubble(number: "\(km)", text: name)
+                        Bubble(number: "\(km)", text: name, isOn: isOn)
                     } else {
-                        Bubble(icon: .flag, text: name)
+                        Bubble(icon: .flag, text: name, isOn: isOn)
                     }
                 }
-                .overlay { if isOn { Capsule().strokeBorder(Theme.gradient, lineWidth: 3) } }
             }
         }
     }
@@ -152,8 +153,8 @@ struct ExploreView: View {
             .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $selected)
             .scrollIndicators(.hidden)
-            .frame(height: 190)
-            .clipShape(.rect(cornerRadius: 26))
+            .frame(height: RideCard.height)
+            .clipShape(.rect(cornerRadius: 30))
             .animation(.snappy, value: selected)
             if let ride = rides.first(where: { $0.id == selected }) ?? rides.first { button(ride.summary) }
         } else if rides != nil {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Garage tab: this rider, their bikes, and what they did.
+/// The Profile tab: this rider, what they did, and their bikes.
 struct GarageView: View {
     @Environment(Session.self) private var session
     @State private var totals: Totals?
@@ -16,25 +16,24 @@ struct GarageView: View {
 
     var body: some View {
         NavigationStack {
-            FullCard {
-                EmptyView()
-            } content: {
+            TabPage {
+                HStack {
+                    Text("Rider passport").text(.heading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
+                    NavigationLink { SettingsView() } label: { RoundIcon(icon: .settings) }
+                        .accessibilityLabel("Settings")
+                }
+                .padding(.leading, 4)
+                .padding(.bottom, 2)
                 if let profile = session.profile {
-                    header(profile)
-                    Image("garage-bike").resizable().scaledToFill()
-                        .frame(height: 190)
-                        .clipped()
-                        .padding(.horizontal, -16)
-                        .accessibilityHidden(true)
+                    passport(profile)
                     bikes(profile.bikes)
                 }
-                progress
+                badgeTiles
                 NavigationLink { ContactsView() } label: {
                     Row(opening: .phone, "Emergency contacts", contacts).box()
                 }
-                NavigationLink { SettingsView() } label: { Row(opening: .settings, "Settings").box() }
-            } footer: {
-                TabBar()
             }
             .buttonStyle(.press)
             .refreshable { await load() }
@@ -48,41 +47,72 @@ struct GarageView: View {
         }
     }
 
-    private func header(_ profile: Profile) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(profile.name ?? "").text(.big).lineLimit(1).minimumScaleFactor(0.5)
-                    .accessibilityAddTraits(.isHeader)
-                if let username = profile.username { Text("@\(username)").note() }
+    /// Tapping it explains the levels. The button on the face is next to it and not inside, so
+    /// that both can be tapped.
+    private func passport(_ profile: Profile) -> some View {
+        NavigationLink { LevelView() } label: {
+            Passport(
+                rider: profile.id, photo: profile.photoId, name: profile.name ?? "",
+                details: [
+                    level.map { "Level \($0.level), \($0.name)" }, profile.username.map { "@\($0)" },
+                ].compactMap(\.self),
+                numbers: [
+                    (totals?.distanceM.asDistance ?? "–", "ridden"),
+                    (totals.map { "\($0.rides)" } ?? "–", totals?.rides == 1 ? "ride" : "rides"),
+                    (totals.map { "\($0.hosted)" } ?? "–", "hosted"),
+                ]
+            ) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressBar(value: level?.progress ?? 0)
+                    if let level {
+                        Text("\(level.nextXp - level.xp) XP to level \(level.level + 1)").note()
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .overlay(alignment: .topLeading) {
             Button { sheet = .profile } label: {
-                RiderPicture(rider: profile.id, photo: profile.photoId, size: 64)
+                Color.clear
+                    .frame(width: Passport<EmptyView>.faceSize, height: Passport<EmptyView>.faceSize)
                     .overlay(alignment: .bottomTrailing) {
-                        Symbol(.pencil, size: 13)
-                            .foregroundStyle(Theme.onGradient)
-                            .frame(width: 26, height: 26)
-                            .background(Theme.gradient, in: .circle)
+                        Symbol(.pencil, size: 14)
+                            .foregroundStyle(Theme.ink.light)
+                            .frame(width: 28, height: 28)
+                            .background(.white, in: .circle)
                     }
             }
             .accessibilityLabel("Edit profile")
+            .padding(Passport<EmptyView>.edge)
         }
-        .padding(.top, 18)
     }
 
     @ViewBuilder
     private func bikes(_ bikes: [Bike]) -> some View {
         ForEach(bikes) { bike in
             NavigationLink { BikeView(bike: bike) } label: {
-                Row("\(bike.make) \(bike.model)", nextDate(of: bike)) {
-                    Symbol(.motorbike, size: 28)
-                } end: {
-                    Forward()
+                if bike.id == bikes.first?.id {
+                    bikeCard(bike)
+                } else {
+                    Row(opening: .motorbike, "\(bike.make) \(bike.model)", nextDate(of: bike)).box()
                 }
-                .box()
             }
         }
-        Button { sheet = .bike } label: { Row(.plus, "Add a bike").box() }
+        Button { sheet = .bike } label: { Row(opening: .plus, "Add a bike").box() }
+    }
+
+    /// White in both modes, because the picture is.
+    private func bikeCard(_ bike: Bike) -> some View {
+        VStack(spacing: 4) {
+            Row("\(bike.make) \(bike.model)", nextDate(of: bike)) {
+                EmptyView()
+            } end: {
+                Forward()
+            }
+            BikePicture(bike: bike)
+        }
+        .padding(18)
+        .onLight()
+        .background(.white, in: .rect(cornerRadius: 26))
     }
 
     /// Such as "Service due 14 February".
@@ -95,33 +125,27 @@ struct GarageView: View {
         return "\(next.0) due \(next.1.formatted(.dateTime.day().month(.wide)))"
     }
 
-    @ViewBuilder
-    private var progress: some View {
-        NavigationLink { LevelView() } label: {
-            VStack(spacing: 10) {
-                Row(level.map { "Level \($0.level)" } ?? "Level") {
-                    EmptyView()
-                } end: {
-                    if let level {
-                        Text("\(level.nextXp - level.xp) XP to level \(level.level + 1)").note()
+    /// Three that this rider has, and the next one.
+    private var badgeTiles: some View {
+        let known = badges.filter { $0.title != nil }
+        let earned = Array(known.filter(\.isEarned).suffix(3))
+        let next = Array(known.filter { !$0.isEarned }.prefix(4 - earned.count))
+        return NavigationLink { BadgesView() } label: {
+            if known.isEmpty {
+                Row(opening: .medal, "Badges").box()
+            } else {
+                HStack(spacing: 8) {
+                    ForEach(Array(earned.enumerated()), id: \.offset) { _, badge in
+                        Tile(icon: badge.icon, text: badge.title ?? "", isSmall: true)
+                    }
+                    ForEach(Array(next.enumerated()), id: \.offset) { _, badge in
+                        Tile(icon: .lock, text: badge.title ?? "", isSmall: true).opacity(0.5)
                     }
                 }
-                ProgressBar(value: level?.progress ?? 0)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .box()
         }
-        Stats(items: [
-            ("Distance", totals?.distanceM.asDistance ?? "–"),
-            ("Rides", totals.map { "\($0.rides)" } ?? "–"),
-            ("Hosted", totals.map { "\($0.hosted)" } ?? "–"),
-        ])
-        NavigationLink { BadgesView() } label: {
-            Row(opening: .medal, "Badges", earned).box()
-        }
-    }
-
-    private var earned: String? {
-        badges.isEmpty ? nil : "\(badges.filter(\.isEarned).count) earned"
+        .accessibilityLabel("Badges")
     }
 
     private var contacts: String {

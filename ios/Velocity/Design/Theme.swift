@@ -3,41 +3,25 @@ import SwiftUI
 /// Every colour of the app. To try another look, change these, and the map in `map-style/`.
 nonisolated enum Theme {
     /// Behind everything, and the land on the map.
-    static let page = Adaptive(light: Color(hex: 0xEFE9FB), dark: Color(hex: 0x160E24))
-    static let ink = Adaptive(light: Color(hex: 0x1D1230), dark: .white)
+    static let page = Adaptive(0xF5F5F3, dark: 0x0C0C0C)
+    static let ink = Adaptive(0x141414, dark: 0xF5F5F3)
     /// Less important text.
-    static let dim = Adaptive(light: Color(hex: 0x5C4F72), dark: Color(hex: 0xCFC6DC))
-    static let accent = Adaptive(light: Color(hex: 0x8A2F9E), dark: Color(hex: 0xF2A3E6))
-    /// Small things that float on the map.
-    static let glass = Adaptive(
-        light: .white.opacity(0.94), dark: Color(hex: 0x2B1E40).opacity(0.9))
+    static let dim = Adaptive(0x6B6B66, dark: 0xA3A39E)
+    /// A card on the page, and what floats on the map.
+    static let card = Adaptive(0xFFFFFF, dark: 0x1A1A1A)
     /// A box inside a card.
-    static let box = Adaptive(
-        light: Color(hex: 0x6A45C9).opacity(0.08), dark: .white.opacity(0.08))
-    /// Where the rider types, and the empty part of a bar.
-    static let field = Adaptive(
-        light: Color(hex: 0x6A45C9).opacity(0.11), dark: .white.opacity(0.12))
-    static let line = Adaptive(light: .white, dark: .white.opacity(0.18))
-    /// Around quiet buttons.
-    static let border = Adaptive(
-        light: Color(hex: 0x6A45C9).opacity(0.19), dark: .white.opacity(0.18))
-    /// The large card on every screen.
-    static let card = AdaptiveGradient(
-        light: [(0xE9DDFF, 0), (0xFFFFFF, 0.46), (0xFFF6FB, 1)],
-        dark: [(0x3A2468, 0), (0x241539, 0.42), (0x1A1029, 0.72)],
-        from: UnitPoint(x: 0.4, y: 0), to: UnitPoint(x: 0.6, y: 1))
-    /// For the most important things on a screen.
-    static let gradient = AdaptiveGradient(
-        light: neon, dark: neon, from: .leading, to: .trailing)
-    static let onGradient = Color(hex: 0x1A0F22)
-    /// The same for large text. On a light card it has to be darker.
-    static let titleGradient = AdaptiveGradient(
-        light: [(0x6A3FD6, 0), (0xB5359B, 0.6), (0xC75A1C, 1)], dark: neon,
-        from: .leading, to: .trailing)
+    static let soft = Adaptive(0xEEEEEA, dark: 0x2B2B2B)
+    /// One of the two above: boxes are white on the page, grey on something white, and white
+    /// again on something grey. So they always stand out.
+    static let box = BoxFill()
+    /// Buttons, and the choice that is on.
+    static let main = Adaptive(0x161616, dark: 0xFFFFFF)
+    static let onMain = Adaptive(0xFFFFFF, dark: 0x141414)
+    /// Dark in both modes, for the tabs and the one thing on a page that matters most.
+    static let bar = Adaptive(0x161616, dark: 0x2B2B2B)
+    static let line = Adaptive(light: .black.opacity(0.08), dark: .white.opacity(0.11))
     /// Only for asking for help, so that it never looks like anything else.
-    static let help = Color(hex: 0xE01F3D)
-
-    private static let neon: [(UInt32, Double)] = [(0xB79BFF, 0), (0xF29BE0, 0.55), (0xFFC596, 1)]
+    static let help = Color(hex: 0xE11D33)
 }
 
 /// A colour with a light and a dark version.
@@ -45,30 +29,36 @@ nonisolated struct Adaptive: ShapeStyle {
     let light: Color
     let dark: Color
 
+    init(light: Color, dark: Color) {
+        self.light = light
+        self.dark = dark
+    }
+
+    init(_ light: UInt32, dark: UInt32) {
+        self.init(light: Color(hex: light), dark: Color(hex: dark))
+    }
+
     func resolve(in environment: EnvironmentValues) -> Color {
         environment.colorScheme == .dark ? dark : light
     }
 }
 
-nonisolated struct AdaptiveGradient: ShapeStyle {
-    private let light: LinearGradient
-    private let dark: LinearGradient
-
-    /// Each colour has its place on the way, from 0 to 1.
-    init(
-        light: [(UInt32, Double)], dark: [(UInt32, Double)], from start: UnitPoint, to end: UnitPoint
-    ) {
-        func gradient(_ colors: [(UInt32, Double)]) -> LinearGradient {
-            LinearGradient(
-                stops: colors.map { Gradient.Stop(color: Color(hex: $0.0), location: $0.1) },
-                startPoint: start, endPoint: end)
-        }
-        self.light = gradient(light)
-        self.dark = gradient(dark)
+/// Use it as `Theme.box`.
+nonisolated struct BoxFill: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        (environment.isInCard ? Theme.soft : Theme.card).resolve(in: environment)
     }
+}
 
-    func resolve(in environment: EnvironmentValues) -> LinearGradient {
-        environment.colorScheme == .dark ? dark : light
+nonisolated private struct IsInCardKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+nonisolated extension EnvironmentValues {
+    /// Whether this is on something white, or its dark version.
+    var isInCard: Bool {
+        get { self[IsInCardKey.self] }
+        set { self[IsInCardKey.self] = newValue }
     }
 }
 
@@ -82,40 +72,57 @@ nonisolated extension Color {
 
 /// The sizes of text. All of them grow with the text size the rider chose in Settings.
 nonisolated enum TextKind {
-    /// A place or a number that fills the width.
+    /// Two or three words that fill the width.
     case huge
-    /// The name of a screen's main thing.
+    /// The name of a screen or of its main thing.
     case big
-    /// The name of a page.
+    /// The name of a ride on its photo.
+    case photo
+    /// The name of a page that opened from another one.
     case heading
-    /// The number in a small box.
+    /// A number that riders look for.
     case number
-    /// The name of a row, and text on buttons.
+    /// The name of a row.
     case strong
+    /// The words on a large button.
+    case button
+    case chip
     case body
     case small
+    /// The smallest text, such as under an icon.
+    case tiny
 
     var font: Font {
         switch self {
-        case .huge: .custom("Sora-ExtraBold", size: 52, relativeTo: .largeTitle)
-        case .big: .custom("Sora-ExtraBold", size: 38, relativeTo: .largeTitle)
-        case .heading: .custom("Sora-Bold", size: 22, relativeTo: .title2)
-        case .number: .custom("Sora-Bold", size: 20, relativeTo: .title3)
-        case .strong: .custom("Sora-Bold", size: 16.5, relativeTo: .headline)
-        case .body: .custom("Sora-Regular", size: 16, relativeTo: .body)
-        case .small: .custom("Sora-Regular", size: 14, relativeTo: .subheadline)
+        case .huge: .hanken("Bold", 58, .largeTitle)
+        case .big: .hanken("Bold", 40, .largeTitle)
+        case .photo: .hanken("SemiBold", 32, .title)
+        case .heading: .hanken("Bold", 23, .title2)
+        case .number: .hanken("SemiBold", 22, .title3)
+        case .strong: .hanken("SemiBold", 16.5, .headline)
+        case .button: .hanken("SemiBold", 17, .headline)
+        case .chip: .hanken("Medium", 15, .subheadline)
+        case .body: .hanken("Regular", 16, .body)
+        case .small: .hanken("Regular", 14, .subheadline)
+        case .tiny: .hanken("Medium", 13, .caption)
         }
     }
 
     /// Large letters look better closer together.
     var tracking: CGFloat {
         switch self {
-        case .huge: -2.8
-        case .big: -2
-        case .heading: -0.6
-        case .number: -0.5
-        case .strong, .body, .small: 0
+        case .huge: -2.2
+        case .big: -1.5
+        case .photo: -0.9
+        case .heading, .number: -0.5
+        case .strong, .button, .chip, .body, .small, .tiny: 0
         }
+    }
+}
+
+nonisolated extension Font {
+    static func hanken(_ weight: String, _ size: CGFloat, _ style: Font.TextStyle) -> Font {
+        .custom("HankenGrotesk-\(weight)", size: size, relativeTo: style)
     }
 }
 
@@ -133,5 +140,19 @@ extension View {
     /// of another one needs them again.
     func velocityLook() -> some View {
         text(.body).foregroundStyle(Theme.ink).tint(Color.accentColor)
+            .environment(\.isInCard, false)
+    }
+
+    /// For what is on a card that isn't a `box()`.
+    func inCard() -> some View { environment(\.isInCard, true) }
+
+    /// For what is on a photo or on a dark card, in both modes.
+    func onDark() -> some View {
+        foregroundStyle(Theme.ink).tint(.white).inCard().environment(\.colorScheme, .dark)
+    }
+
+    /// For what is on white, in both modes.
+    func onLight() -> some View {
+        foregroundStyle(Theme.ink).tint(.black).inCard().environment(\.colorScheme, .light)
     }
 }

@@ -75,11 +75,11 @@ struct BadgesView: View {
 
     private func medal(_ title: String, _ icon: Icon) -> some View {
         VStack(spacing: 8) {
-            Symbol(icon, size: 34)
-                .foregroundStyle(Theme.onGradient)
+            Symbol(icon, size: 32)
+                .foregroundStyle(Theme.onMain)
                 .frame(width: 84, height: 84)
-                .background(Theme.gradient, in: .circle)
-            Text(title).text(.small).multilineTextAlignment(.center)
+                .background(Theme.main, in: .circle)
+            Text(title).text(.tiny).multilineTextAlignment(.center)
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)

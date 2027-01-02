@@ -75,22 +75,15 @@ struct LevelView: View {
         VStack(spacing: 8) {
             if let me = session.profile {
                 RiderPicture(rider: me.id, photo: me.photoId, size: 96)
+                    .overlay { Circle().strokeBorder(.white, lineWidth: 3) }
             }
             Text("Level \(level.level)").text(.big)
             Text(level.name).text(.strong)
-            GeometryReader { space in
-                Capsule().fill(Theme.onGradient.opacity(0.18))
-                Capsule().fill(Theme.onGradient)
-                    .frame(width: max(12, space.size.width * level.progress))
-            }
-            .frame(height: 12)
-            .padding(.top, 6)
-            Text("\(level.xp) of \(level.nextXp) XP").text(.small)
+            ProgressBar(value: level.progress).padding(.top, 8)
+            Text("\(level.xp) of \(level.nextXp) XP").note()
         }
-        .foregroundStyle(Theme.onGradient)
-        .padding(20)
         .frame(maxWidth: .infinity)
-        .background(Theme.gradient, in: .rect(cornerRadius: 30))
+        .darkCard()
         .accessibilityElement(children: .combine)
     }
 

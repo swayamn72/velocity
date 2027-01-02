@@ -142,9 +142,7 @@ struct InviteScanner: View {
             }
         }
         .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { Backdrop() }
-        .velocityLook()
+        .pageLook()
         .task {
             guard DataScannerViewController.isSupported else { return }
             isAllowed = await AVCaptureDevice.requestAccess(for: .video)

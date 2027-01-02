@@ -16,8 +16,8 @@ struct HelpBanner: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
-        .background(Theme.help, in: .rect(cornerRadius: 28))
-        .shadow(color: Theme.help.opacity(0.5), radius: 16, y: 6)
+        .background(Theme.help, in: .rect(cornerRadius: 30))
+        .lifted()
         .accessibilityElement(children: .combine)
     }
 
@@ -62,7 +62,7 @@ struct MyHelpCard: View {
                         .accessibilityLabel("Way to the hospital")
                 }
             }
-            .box()
+            .box(padding: 12)
         }
         WalkieView(live: live)
         if let call = URL(string: "tel:112") {
@@ -107,7 +107,12 @@ struct SignalCard: View {
         let isHelp = signal.kind == .help
         VStack(spacing: 10) {
             HStack(spacing: 12) {
-                Symbol(signal.kind.icon, size: 28)
+                Symbol(signal.kind.icon)
+                    .foregroundStyle(
+                        isHelp ? AnyShapeStyle(Theme.help) : AnyShapeStyle(Theme.onMain))
+                    .frame(width: 48, height: 48)
+                    .background(
+                        isHelp ? AnyShapeStyle(.white) : AnyShapeStyle(Theme.main), in: .circle)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(signal.kind.message(from: name)).text(.strong)
                     Text(facts).text(.small)
@@ -130,13 +135,13 @@ struct SignalCard: View {
                 }
             }
         }
-        .foregroundStyle(isHelp ? .white : Theme.onGradient)
+        .foregroundStyle(isHelp ? AnyShapeStyle(.white) : AnyShapeStyle(Theme.ink))
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(
-            isHelp ? AnyShapeStyle(Theme.help) : AnyShapeStyle(Theme.gradient),
+            isHelp ? AnyShapeStyle(Theme.help) : AnyShapeStyle(Theme.card),
             in: .rect(cornerRadius: 26))
-        .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+        .lifted()
     }
 
     private var facts: String {
@@ -150,7 +155,7 @@ struct SignalCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, minHeight: 46)
-                .background(.white.opacity(0.2), in: .rect(cornerRadius: 18))
+                .background(.white.opacity(0.2), in: .capsule)
         }
         .buttonStyle(.press)
     }

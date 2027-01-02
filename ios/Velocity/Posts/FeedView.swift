@@ -20,14 +20,9 @@ struct FeedView: View {
     var body: some View {
         // Not a lazy one: inside a page with more than posts, scrolling it froze the app.
         VStack(alignment: .leading, spacing: 12) {
-            Button {
-                onlyFollowing.toggle()
-            } label: {
-                Text(onlyFollowing ? "From riders you follow" : "From everyone")
-                Symbol(.down, size: 18)
+            WordPicker(selection: $onlyFollowing, choices: [false, true]) {
+                $0 ? "Riders you follow" : "Everyone"
             }
-            .buttonStyle(.words)
-            .accessibilityHint("Changes whose posts you see")
             ForEach(posts ?? []) { post in
                 PostCard(
                     post: post, onOpen: { path.append(link(to: post)) },
@@ -142,20 +137,20 @@ struct PostCard: View {
                 if let text = post.text { Text(text) }
                 HStack(spacing: 18) {
                     count(
-                        .heart, post.likes,
+                        post.iLike ? .liked : .heart, post.likes,
                         post.iLike ? "Unlike, \(post.likes) likes" : "Like, \(post.likes) likes",
-                        color: post.iLike ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.ink),
                         action: like)
                     if let onOpen {
                         count(.comment, post.comments, "Comments, \(post.comments)", action: onOpen)
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .padding(.vertical, 12)
+            .inCard()
         }
         .background(Theme.box)
-        .clipShape(.rect(cornerRadius: 26))
+        .clipShape(.rect(cornerRadius: 30))
         .sheet(isPresented: $isShowingAuthor) { RiderView(id: post.authorId, leave: .close) }
         .sheet(isPresented: $isReporting) {
             ReportForm(rider: post.authorId, name: post.displayName, post: post.id)
@@ -165,12 +160,11 @@ struct PostCard: View {
     }
 
     private func count(
-        _ icon: Icon, _ number: Int, _ name: String,
-        color: AnyShapeStyle = AnyShapeStyle(Theme.ink), action: @escaping () -> Void
+        _ icon: Icon, _ number: Int, _ name: String, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                Symbol(icon, size: 22).foregroundStyle(color)
+                Symbol(icon, size: 22)
                 Text("\(number)").text(.strong)
             }
             .frame(minWidth: 44, minHeight: 44)

@@ -6,13 +6,13 @@ struct RideRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Scenery(ride: ride).frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 18))
+            Scenery(name: ride.scenery)
+                .frame(width: 68, height: 68)
+                .clipShape(.rect(cornerRadius: 20))
             VStack(alignment: .leading, spacing: 2) {
-                if let label = ride.statusLabel {
-                    Text(label).text(.small).bold().foregroundStyle(Theme.accent)
-                }
                 Text(ride.title).text(.strong)
                 Text("\(ride.startsAt.asRideDate()), \(ride.riders)").note()
+                if let label = ride.statusLabel { Text(label).text(.tiny) }
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -23,24 +23,29 @@ struct RideRow: View {
     }
 }
 
-/// A ride with a large picture.
+/// A ride with a large photo.
 struct RideCard: View {
+    nonisolated static let height: CGFloat = 216
+
     let ride: RideSummary
     /// How far away it starts.
     var distanceKm: Int?
 
     var body: some View {
-        PictureCard(title: ride.title, detail: facts, label: ride.statusLabel) {
-            Scenery(ride: ride)
+        PhotoCard(picture: ride.scenery, title: ride.title, facts: facts, height: Self.height) {
+            Tag(text: ride.startsAt.asRideDate(), hasDot: true)
+            Spacer(minLength: 8)
+            if let label = ride.statusLabel { Tag(text: label, isWhite: true) }
+        } more: {
+            EmptyView()
         }
     }
 
-    private var facts: String {
-        var parts = [ride.startsAt.asRideDate()]
-        if let km = ride.roadKm { parts.append("\(km) km") }
-        parts.append(ride.placesLeft)
-        if let distanceKm { parts.append("starts about \(max(1, distanceKm)) km away") }
-        return parts.joined(separator: ", ")
+    private var facts: [Fact] {
+        var facts = [Fact(.users, ride.placesLeft)]
+        if let km = ride.roadKm { facts.insert(Fact(.route, "\(km) km"), at: 0) }
+        if let distanceKm { facts.append(Fact(.pin, "\(max(1, distanceKm)) km away")) }
+        return facts
     }
 }
 

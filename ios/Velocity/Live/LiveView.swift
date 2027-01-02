@@ -65,7 +65,7 @@ struct LiveView: View {
                 if let help = live.myHelp {
                     HelpBanner(state: help.state)
                 } else if let guide = live.guide {
-                    TurnCard(guide: guide, speaker: live.speaker, now: now)
+                    TurnCard(guide: guide, speaker: live.speaker)
                 }
                 notices(at: now)
             }
@@ -77,9 +77,12 @@ struct LiveView: View {
             }
         }
         .mapButtons {
+            RoundButton(icon: .down, name: "Close the map", size: 52, floats: true) { dismiss() }
+            Spacer()
             RoundButton(
                 icon: look == .me ? .users : .locate,
-                name: look == .me ? "Show the whole group" : "Show where I am", size: 52
+                name: look == .me ? "Show the whole group" : "Show where I am", size: 52,
+                floats: true
             ) {
                 look = look == .me ? .group : .me
                 focusCount += 1
@@ -239,18 +242,20 @@ struct LiveView: View {
     @ViewBuilder
     private func controls(at now: Date) -> some View {
         HStack(spacing: 10) {
+            let news = groupNews(at: now)
             Button { isShowingRiders = true } label: {
-                Text(groupNews(at: now)).text(.strong)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                Row(news.text, live.guide?.nextStop(at: now)) {
+                    if let rider = news.rider ?? session.profile?.id {
+                        RiderPicture(rider: rider, photo: live.photo(of: rider), size: 48)
+                    }
+                }
+                .frame(minHeight: 48)
             }
             .buttonStyle(.press)
             .accessibilityHint("Shows how far away everyone is")
             .accessibilityIdentifier("group")
             RoundButton(icon: .more, name: "More") { question = more }
-            RoundButton(icon: .down, name: "Close the map") { dismiss() }
         }
-        if let track = live.track { GroupLine(live: live, track: track, now: now) }
         WalkieView(live: live)
         // Large, because riders wear gloves.
         HStack(spacing: 9) {
@@ -260,25 +265,44 @@ struct LiveView: View {
         }
     }
 
+    /// The rider it is about is shown next to it.
+    private struct News {
+        let text: String
+        var rider: UUID?
+    }
+
     /// The one thing about the group that matters most now.
-    private func groupNews(at now: Date) -> String {
+    private func groupNews(at now: Date) -> News {
         let me = session.profile?.id
         if let alone = live.separated.max(by: { $0.value < $1.value }) {
             let distance = alone.value.asDistance
-            return alone.key == me
-                ? "You're \(distance) from the group"
-                : "\(live.name(of: alone.key)) is \(distance) from the group"
+            return News(
+                text: alone.key == me
+                    ? "You're \(distance) from the group"
+                    : "\(live.name(of: alone.key)) is \(distance) from the group",
+                rider: alone.key)
         }
         let current = others.filter { !$0.isOld(at: now) }
-        var last: (name: String, meters: Double)?
+        var last: (rider: UUID, meters: Double)?
         for rider in current {
             if case .behind(let meters)? = live.gap(to: rider.userId), meters > (last?.meters ?? 0) {
-                last = (live.name(of: rider.userId), meters)
+                last = (rider.userId, meters)
             }
         }
-        if let last { return "\(last.name) is \(last.meters.asDistance) behind" }
-        if current.isEmpty { return others.isEmpty ? "Only you are on the map" : "The others have no signal" }
-        return current.count == 1 ? "1 rider is with you" : "\(current.count) riders are with you"
+        if let last {
+            return News(
+                text: "\(live.name(of: last.rider)) is \(last.meters.asDistance) behind",
+                rider: last.rider)
+        }
+        guard let first = current.first else {
+            return others.isEmpty
+                ? News(text: "Only you are on the map")
+                : News(text: "The others have no signal", rider: others.first?.userId)
+        }
+        return News(
+            text: current.count == 1
+                ? "1 rider is with you" : "\(current.count) riders are with you",
+            rider: first.userId)
     }
 
     private func signalButton(_ kind: SignalKind, action: @escaping () -> Void) -> some View {
@@ -287,16 +311,11 @@ struct LiveView: View {
                 Symbol(kind.icon, size: 29)
                 Text(kind.label).text(.strong)
             }
-            .frame(maxWidth: .infinity, minHeight: 84)
+            .frame(maxWidth: .infinity, minHeight: 82)
             .foregroundStyle(kind == .help ? AnyShapeStyle(.white) : AnyShapeStyle(Theme.ink))
             .background(
                 kind == .help ? AnyShapeStyle(Theme.help) : AnyShapeStyle(Theme.box),
-                in: .rect(cornerRadius: 26))
-            .overlay {
-                if kind != .help {
-                    RoundedRectangle(cornerRadius: 26).strokeBorder(Theme.border)
-                }
-            }
+                in: .rect(cornerRadius: 24))
         }
         .buttonStyle(.press)
     }

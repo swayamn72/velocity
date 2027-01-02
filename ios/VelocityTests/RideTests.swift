@@ -147,13 +147,13 @@ struct RideTests {
         #expect(try draft.startsAt == time(14, 6))
         draft.moveDay(to: try time(10, 0), now: now)
         #expect(try draft.startsAt == time(10, 9, 15), "6:00 has passed today")
-        draft.moveTime(byMinutes: -15, now: now)
-        #expect(try draft.startsAt == time(10, 9, 15))
-        draft.moveTime(byMinutes: 15, now: now)
-        #expect(try draft.startsAt == time(10, 9, 30))
+        draft.moveTime(to: try time(1, 7, 0), now: now)
+        #expect(try draft.startsAt == time(10, 9, 15), "7:00 has passed too")
+        draft.moveTime(to: try time(1, 9, 40), now: now)
+        #expect(try draft.startsAt == time(10, 9, 40))
         draft.startsAt = try time(11, 23, 45)
-        draft.moveTime(byMinutes: 15, now: now)
-        #expect(try draft.startsAt == time(11, 23, 45))
+        draft.moveTime(to: try time(1, 5, 30), now: now)
+        #expect(try draft.startsAt == time(11, 5, 30))
     }
 
     @Test func datesAreWrittenTheWayRidersSayThem() {
@@ -179,9 +179,9 @@ struct RideTests {
         let soon = ride(5, .scheduled, .approved)
         let asked = ride(1, .scheduled, .requested)
         let live = ride(-1, .live, .approved)
-        #expect(HomeView.next(of: [late, soon, asked]) == soon)
-        #expect(HomeView.next(of: [late, soon, live]) == live)
-        #expect(HomeView.next(of: [asked, ride(-5, .ended, .approved)]) == nil)
+        #expect(HomeView.upcoming(of: [late, soon, asked]) == [soon, late])
+        #expect(HomeView.upcoming(of: [late, soon, live]).first == live)
+        #expect(HomeView.upcoming(of: [asked, ride(-5, .ended, .approved)]).isEmpty)
     }
 
     @Test func theJoinFormSendsOnlyWhatTheHostAsks() async throws {
