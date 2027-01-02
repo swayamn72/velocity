@@ -106,7 +106,7 @@ struct RecapCard: View {
         }
         .background {
             if let photo {
-                Image(uiImage: photo).resizable().scaledToFill()
+                Image(uiImage: photo).filling()
             } else {
                 Scenery(name: ride.scenery)
             }

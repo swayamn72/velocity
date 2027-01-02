@@ -70,8 +70,7 @@ struct EditProfileForm: View {
     private var picture: some View {
         if let newPhoto, let image = UIImage(data: newPhoto.data) {
             Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
+                .filling()
                 .frame(width: 124, height: 124)
                 .clipShape(.circle)
                 .accessibilityLabel("Your new photo")

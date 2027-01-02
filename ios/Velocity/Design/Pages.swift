@@ -223,12 +223,19 @@ struct PhotoPage<Content: View, Actions: View, Footer: View>: View {
     @ViewBuilder let content: Content
     @ViewBuilder let actions: Actions
     @ViewBuilder let footer: Footer
+    /// The rows of the page are then below the buttons at the top.
+    @State private var isPastPhoto = false
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     header
+                        .onGeometryChange(for: Bool.self) {
+                            $0.frame(in: .scrollView).maxY < 130
+                        } action: {
+                            isPastPhoto = $0
+                        }
                     VStack(alignment: .leading, spacing: 10) { content }.padding(.horizontal, 16)
                 }
                 .padding(.bottom, 18)
@@ -245,8 +252,26 @@ struct PhotoPage<Content: View, Actions: View, Footer: View>: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
+            .background {
+                band
+                    .opacity(isPastPhoto ? 1 : 0)
+                    .animation(.easeOut(duration: 0.2), value: isPastPhoto)
+            }
         }
         .pageLook()
+    }
+
+    /// Hides the rows behind the buttons, and fades out just below them.
+    private var band: some View {
+        Rectangle().fill(Theme.page)
+            .mask {
+                LinearGradient(
+                    stops: [.init(color: .black, location: 0.82), .init(color: .clear, location: 1)],
+                    startPoint: .top, endPoint: .bottom)
+            }
+            .padding(.bottom, -22)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
     }
 
     private var header: some View {

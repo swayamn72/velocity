@@ -55,14 +55,23 @@ struct HelmetStack: View {
 
 // MARK: - Photos
 
+extension Image {
+    /// Fills the space, and sticks out of it until it is cut off. iOS still gives the part that
+    /// was cut off the taps of what is there, so the photo itself never takes any.
+    func filling() -> some View {
+        resizable().scaledToFill().allowsHitTesting(false)
+    }
+}
+
 /// A photo that fills the space it gets and never makes it bigger.
 struct Scenery: View {
     let name: String
 
     var body: some View {
         Color.clear
-            .overlay { Image(name).resizable().scaledToFill() }
+            .overlay { Image(name).filling() }
             .clipped()
+            .contentShape(.rect)
             .accessibilityHidden(true)
     }
 }

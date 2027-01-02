@@ -76,12 +76,13 @@ struct RemotePhoto: View {
         Color.clear
             .overlay {
                 if let photo = photo ?? PhotoCache.saved(id) {
-                    Image(uiImage: photo).resizable().scaledToFill()
+                    Image(uiImage: photo).filling()
                 } else {
                     Rectangle().fill(Theme.soft)
                 }
             }
             .clipped()
+            .contentShape(.rect)
             .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY < 1800 } action: {
                 if $0 { isNear = true }
             }
